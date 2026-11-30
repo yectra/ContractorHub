@@ -1,0 +1,219 @@
+import assert from 'node:assert';
+import {
+  getTodayString,
+  isPastDateTime,
+  parseTimeToMinutes,
+  formatHourToString,
+  formatTimeSlot,
+  checkIntervalOverlap,
+  findTechnicianConflict,
+  parseStartHour,
+  parseDurationHours,
+} from '../jobHelpers.ts';
+
+console.log('--- Running Scheduling Validation Unit Tests ---');
+
+// 1. Time parsing tests
+assert.strictEqual(parseTimeToMinutes('08:00 AM'), 480, '08:00 AM should be 480 min');
+assert.strictEqual(parseTimeToMinutes('09:00 AM'), 540, '09:00 AM should be 540 min');
+assert.strictEqual(parseTimeToMinutes('10:30 AM'), 630, '10:30 AM should be 630 min');
+assert.strictEqual(parseTimeToMinutes('12:00 PM'), 720, '12:00 PM should be 720 min');
+assert.strictEqual(parseTimeToMinutes('01:00 PM'), 780, '01:00 PM should be 780 min');
+assert.strictEqual(parseTimeToMinutes('03:00 PM'), 900, '03:00 PM should be 900 min');
+assert.strictEqual(parseTimeToMinutes('05:00 PM'), 1020, '05:00 PM should be 1020 min');
+console.log('✓ Time parsing to minutes passed');
+
+// 2. Format hour and time slot tests
+assert.strictEqual(formatHourToString(8), '08:00 AM');
+assert.strictEqual(formatHourToString(12), '12:00 PM');
+assert.strictEqual(formatHourToString(13), '01:00 PM');
+assert.strictEqual(formatHourToString(17), '05:00 PM');
+assert.strictEqual(formatTimeSlot(8, 10), '08:00 AM - 10:00 AM');
+assert.strictEqual(formatTimeSlot(13, 15), '01:00 PM - 03:00 PM');
+console.log('✓ Formatting helpers passed');
+
+// 3. Past Date / Time validation
+const today = getTodayString();
+const pastDate = '2020-01-01';
+const futureDate = '2099-12-31';
+
+assert.strictEqual(isPastDateTime(pastDate, '10:00 AM'), true, 'Past date should be detected as past');
+assert.strictEqual(isPastDateTime(pastDate, 10), true, 'Past date with numeric hour should be past');
+assert.strictEqual(isPastDateTime(futureDate, '08:00 AM'), false, 'Future date should not be past');
+assert.strictEqual(isPastDateTime(futureDate, 8), false, 'Future date with numeric hour should not be past');
+
+// Same day time checks
+const now = new Date();
+const currentHour = now.getHours();
+if (currentHour > 7) {
+  // An hour that has definitely passed earlier today
+  const pastHour = currentHour - 1;
+  assert.strictEqual(isPastDateTime(today, pastHour), true, `Hour ${pastHour} today should be in the past`);
+}
+if (currentHour < 23) {
+  // An hour in the future today
+  const futureHour = currentHour + 1;
+  assert.strictEqual(isPastDateTime(today, futureHour), false, `Hour ${futureHour} today should not be past`);
+}
+console.log('✓ Past date/time checks passed');
+
+// 4. Overlap check math: newStart < existingEnd && newEnd > existingStart
+// Case A: Strict overlap
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 8, targetDuration: 2, existingStart: 9, existingDuration: 2 }),
+  true,
+  '8-10 overlaps with 9-11'
+);
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 9, targetDuration: 2, existingStart: 8, existingDuration: 2 }),
+  true,
+  '9-11 overlaps with 8-10'
+);
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 8, targetDuration: 4, existingStart: 9, existingDuration: 2 }),
+  true,
+  '9-11 is enclosed in 8-12'
+);
+
+// Case B: Adjacent (back-to-back) slots do NOT overlap
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 8, targetDuration: 2, existingStart: 10, existingDuration: 2 }),
+  false,
+  '8-10 does NOT overlap with 10-12 (back to back)'
+);
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 10, targetDuration: 2, existingStart: 8, existingDuration: 2 }),
+  false,
+  '10-12 does NOT overlap with 8-10 (back to back)'
+);
+
+// Case C: Completely separated
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 8, targetDuration: 1, existingStart: 14, existingDuration: 2 }),
+  false,
+  '8-9 does not overlap with 14-16'
+);
+
+// Case D: Zero duration / point in time handling
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 9, targetDuration: 0, existingStart: 8, existingDuration: 2 }),
+  true,
+  'Point in time at 9 falls inside 8-10'
+);
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 8, targetDuration: 2, existingStart: 9, existingDuration: 0 }),
+  true,
+  'Point in time at 9 falls inside target 8-10'
+);
+assert.strictEqual(
+  checkIntervalOverlap({ targetStart: 11, targetDuration: 0, existingStart: 8, existingDuration: 2 }),
+  false,
+  'Point in time at 11 is outside 8-10'
+);
+console.log('✓ Interval overlap logic passed');
+
+// 5. findTechnicianConflict tests
+const mockScheduledJobs = [
+  {
+    id: 'job-1',
+    techId: 'tech-bob',
+    serviceRequestId: 'sr-1',
+    scheduledDate: '2026-12-01',
+    startHour: 9,
+    duration: 2, // 9:00 AM - 11:00 AM
+    status: 'Scheduled',
+  },
+  {
+    id: 'job-2',
+    techId: 'tech-bob',
+    serviceRequestId: 'sr-2',
+    scheduledDate: '2026-12-01',
+    startHour: 13,
+    duration: 3, // 1:00 PM - 4:00 PM
+    status: 'Scheduled',
+  },
+  {
+    id: 'job-3',
+    techId: 'tech-bob',
+    serviceRequestId: 'sr-3',
+    scheduledDate: '2026-12-01',
+    startHour: 16,
+    duration: 2,
+    status: 'Cancelled', // Cancelled job should NOT conflict
+  },
+  {
+    id: 'job-4',
+    techId: 'tech-alice',
+    serviceRequestId: 'sr-4',
+    scheduledDate: '2026-12-01',
+    startHour: 9,
+    duration: 2, // Alice is scheduled at 9-11
+    status: 'Scheduled',
+  },
+];
+
+// Test overlap detected on Bob: 10:00 AM - 12:00 PM overlaps with Bob's job-1 (9-11)
+const conflict1 = findTechnicianConflict({
+  techId: 'tech-bob',
+  scheduledDate: '2026-12-01',
+  startHour: 10,
+  duration: 2,
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(conflict1.hasConflict, true, 'Conflict should be detected for 10-12 overlapping 9-11');
+assert.strictEqual(conflict1.conflictingJob?.id, 'job-1');
+assert.strictEqual(conflict1.formattedSlot, '09:00 AM - 11:00 AM');
+
+// Test non-overlapping slot for Bob: 11:00 AM - 1:00 PM is between job-1 and job-2
+const noConflictBob = findTechnicianConflict({
+  techId: 'tech-bob',
+  scheduledDate: '2026-12-01',
+  startHour: 11,
+  duration: 2,
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(noConflictBob.hasConflict, false, '11-1 should not conflict with Bob');
+
+// Test different technician: Charlie at 9-11 has no conflict
+const noConflictCharlie = findTechnicianConflict({
+  techId: 'tech-charlie',
+  scheduledDate: '2026-12-01',
+  startHour: 9,
+  duration: 2,
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(noConflictCharlie.hasConflict, false, 'Charlie has no jobs scheduled');
+
+// Test different date: Bob on 2026-12-02 at 9-11 has no conflict
+const noConflictDate = findTechnicianConflict({
+  techId: 'tech-bob',
+  scheduledDate: '2026-12-02',
+  startHour: 9,
+  duration: 2,
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(noConflictDate.hasConflict, false, 'Bob has no jobs on 2026-12-02');
+
+// Test cancelled job exclusion: Bob at 16 (4 PM - 6 PM) overlaps with job-3 which is Cancelled
+const noConflictCancelled = findTechnicianConflict({
+  techId: 'tech-bob',
+  scheduledDate: '2026-12-01',
+  startHour: 16,
+  duration: 2,
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(noConflictCancelled.hasConflict, false, 'Cancelled jobs should not produce conflicts');
+
+// Test self-exclusion: Rescheduling job-1 itself from 9-11 to 9:30-11:30
+const selfExclusion = findTechnicianConflict({
+  techId: 'tech-bob',
+  scheduledDate: '2026-12-01',
+  startHour: 9,
+  duration: 2,
+  excludeJobId: 'job-1',
+  scheduledJobs: mockScheduledJobs,
+});
+assert.strictEqual(selfExclusion.hasConflict, false, 'Editing job-1 should exclude itself from conflict check');
+
+console.log('✓ findTechnicianConflict test scenarios passed');
+console.log('--- ALL VALIDATION UNIT TESTS PASSED SUCCESSFULLY ---');

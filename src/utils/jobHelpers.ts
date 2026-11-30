@@ -133,3 +133,191 @@ export function formatDisplayDate(
   }
 }
 
+/**
+ * Parses a request time string (e.g. "08:00 AM", "10:30 AM", "01:00 PM")
+ * into total minutes from midnight (0 to 1439).
+ */
+export function parseTimeToMinutes(requestTime?: string): number {
+  if (!requestTime) return 8 * 60; // Default 8:00 AM
+
+  const clean = requestTime.trim().toUpperCase();
+  const match = clean.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (match) {
+    let hour = parseInt(match[1], 10);
+    const minute = match[2] ? parseInt(match[2], 10) : 0;
+    const meridian = match[3]?.toUpperCase();
+
+    if (meridian === 'PM' && hour < 12) {
+      hour += 12;
+    } else if (meridian === 'AM' && hour === 12) {
+      hour = 0;
+    }
+    return hour * 60 + minute;
+  }
+
+  return parseStartHour(requestTime) * 60;
+}
+
+/**
+ * Formats a decimal or integer hour into 12-hour format string (e.g. 8 -> "08:00 AM", 13.5 -> "01:30 PM").
+ */
+export function formatHourToString(hour: number): string {
+  const wholeHour = Math.floor(hour);
+  const minutes = Math.round((hour - wholeHour) * 60);
+  const minuteStr = String(minutes).padStart(2, '0');
+
+  const period = wholeHour >= 12 ? 'PM' : 'AM';
+  let displayHour = wholeHour % 12;
+  if (displayHour === 0) displayHour = 12;
+
+  const hourStr = String(displayHour).padStart(2, '0');
+  return `${hourStr}:${minuteStr} ${period}`;
+}
+
+/**
+ * Formats start and end hours into a clean time slot string (e.g. "08:00 AM - 10:00 AM").
+ */
+export function formatTimeSlot(startHour: number, endHour: number): string {
+  return `${formatHourToString(startHour)} - ${formatHourToString(endHour)}`;
+}
+
+/**
+ * Checks if a scheduled date and time is in the past relative to the current local date/time.
+ * @param dateStr Date formatted as YYYY-MM-DD
+ * @param timeOrHour Either an hour number (e.g. 8, 14) or a time string (e.g. "08:00 AM", "01:00 PM")
+ */
+export function isPastDateTime(dateStr?: string, timeOrHour?: string | number): boolean {
+  if (!dateStr) return false;
+  const todayStr = getTodayString();
+  if (dateStr < todayStr) return true;
+  if (dateStr > todayStr) return false;
+
+  const now = new Date();
+  if (typeof timeOrHour === 'number') {
+    return timeOrHour < now.getHours();
+  }
+  if (typeof timeOrHour === 'string' && timeOrHour.trim()) {
+    const jobMinutes = parseTimeToMinutes(timeOrHour);
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    return jobMinutes < nowMinutes;
+  }
+  return false;
+}
+
+export interface OverlapCheckParams {
+  targetStart: number;
+  targetDuration?: number | null;
+  existingStart: number;
+  existingDuration?: number | null;
+}
+
+/**
+ * Evaluates whether two scheduling intervals overlap [targetStart, targetEnd] and [existingStart, existingEnd].
+ * Handles zero-duration / point-in-time jobs safely.
+ */
+export function checkIntervalOverlap({
+  targetStart,
+  targetDuration = 2,
+  existingStart,
+  existingDuration = 2,
+}: OverlapCheckParams): boolean {
+  const safeTargetStart = targetStart;
+  const safeTargetDuration = Math.max(0, targetDuration ?? 1);
+  const safeTargetEnd = safeTargetDuration === 0 ? safeTargetStart : safeTargetStart + safeTargetDuration;
+
+  const safeExistingStart = existingStart;
+  const safeExistingDuration = Math.max(0, existingDuration ?? 1);
+  const safeExistingEnd = safeExistingDuration === 0 ? safeExistingStart : safeExistingStart + safeExistingDuration;
+
+  if (safeTargetDuration === 0 && safeExistingDuration === 0) {
+    return safeTargetStart === safeExistingStart;
+  }
+  if (safeTargetDuration === 0) {
+    return safeTargetStart >= safeExistingStart && safeTargetStart < safeExistingEnd;
+  }
+  if (safeExistingDuration === 0) {
+    return safeExistingStart >= safeTargetStart && safeExistingStart < safeTargetEnd;
+  }
+  return safeTargetStart < safeExistingEnd && safeTargetEnd > safeExistingStart;
+}
+
+export interface ScheduledJobLike {
+  id?: string | null;
+  techId?: string | null;
+  serviceRequestId?: string | null;
+  scheduledDate?: string | null;
+  startHour?: number | null;
+  duration?: number | null;
+  status?: string | null;
+  notes?: string | null;
+}
+
+export interface ConflictCheckInput {
+  techId: string;
+  scheduledDate: string;
+  startHour: number;
+  duration?: number | null;
+  excludeJobId?: string | null;
+  excludeServiceRequestId?: string | null;
+  scheduledJobs: ScheduledJobLike[];
+}
+
+export interface ConflictResult {
+  hasConflict: boolean;
+  conflictingJob?: ScheduledJobLike;
+  conflictingStart?: number;
+  conflictingEnd?: number;
+  formattedSlot?: string;
+}
+
+/**
+ * Scans scheduled jobs for a specific technician on a given date to identify any overlapping booking.
+ */
+export function findTechnicianConflict(input: ConflictCheckInput): ConflictResult {
+  if (!input.techId || !input.scheduledDate) {
+    return { hasConflict: false };
+  }
+
+  const conflictingJob = input.scheduledJobs.find((job) => {
+    if (!job.techId || String(job.techId) !== String(input.techId)) return false;
+
+    const jobDate = job.scheduledDate || getTodayString();
+    if (jobDate !== input.scheduledDate) return false;
+
+    if (job.status === 'Cancelled') return false;
+
+    // Self-exclusion checks
+    if (input.excludeJobId) {
+      if (job.id === input.excludeJobId || job.serviceRequestId === input.excludeJobId) return false;
+    }
+    if (input.excludeServiceRequestId) {
+      if (job.serviceRequestId === input.excludeServiceRequestId || job.id === input.excludeServiceRequestId) return false;
+    }
+
+    const existingStart = job.startHour ?? 8;
+    const existingDuration = job.duration ?? 2;
+
+    return checkIntervalOverlap({
+      targetStart: input.startHour,
+      targetDuration: input.duration,
+      existingStart,
+      existingDuration,
+    });
+  });
+
+  if (conflictingJob) {
+    const start = conflictingJob.startHour ?? 8;
+    const duration = conflictingJob.duration ?? 2;
+    const end = start + Math.max(0, duration);
+    return {
+      hasConflict: true,
+      conflictingJob,
+      conflictingStart: start,
+      conflictingEnd: end,
+      formattedSlot: formatTimeSlot(start, end),
+    };
+  }
+
+  return { hasConflict: false };
+}
+

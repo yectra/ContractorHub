@@ -1,11 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Modal from './Modal';
 import styles from '../../../styles/UI/JobModal.module.scss';
 import type { Schema } from '../../../../amplify/data/resource';
-import { getTodayString } from '../../../utils/jobHelpers';
+import {
+  getTodayString,
+  isPastDateTime,
+  parseStartHour,
+  parseDurationHours,
+  findTechnicianConflict,
+  type ScheduledJobLike,
+} from '../../../utils/jobHelpers';
 
 type ServiceRequest = Schema['ServiceRequest']['type'];
 type Technician = Schema['Technician']['type'];
+type ScheduledJob = Schema['ScheduledJob']['type'];
 
 export interface JobFormData {
   service: string;
@@ -17,6 +25,7 @@ export interface JobFormData {
   requestTime: string;
   estimatedDuration: string;
   notes: string;
+  confirmConflictOverride?: boolean;
 }
 
 interface JobModalProps {
@@ -27,8 +36,26 @@ interface JobModalProps {
   job: ServiceRequest | null; // null for add job, job object for edit job
   initialScheduledDate?: string;
   technicians?: Technician[];
+  scheduledJobs?: ScheduledJob[] | ScheduledJobLike[];
+  serviceRequests?: ServiceRequest[];
   onSubmit: (jobData: JobFormData) => Promise<void>;
 }
+
+const TIME_SLOTS = [
+  { value: '08:00 AM', label: '08:00 AM (Morning)' },
+  { value: '09:00 AM', label: '09:00 AM' },
+  { value: '10:30 AM', label: '10:30 AM' },
+  { value: '01:00 PM', label: '01:00 PM (Afternoon)' },
+  { value: '03:00 PM', label: '03:00 PM' },
+  { value: '05:00 PM', label: '05:00 PM (Evening)' },
+];
+
+const getDefaultTimeSlot = (dateStr: string): string => {
+  const today = getTodayString();
+  if (dateStr > today) return '08:00 AM';
+  const available = TIME_SLOTS.find((s) => !isPastDateTime(dateStr, s.value));
+  return available ? available.value : '08:00 AM';
+};
 
 const CancelIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -41,6 +68,22 @@ const CancelIcon = () => (
 const CheckIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+const WarningIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+);
+
+const AlertCircleIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="8" x2="12" y2="12" />
+    <line x1="12" y1="16" x2="12.01" y2="16" />
   </svg>
 );
 
@@ -67,6 +110,7 @@ const INITIAL_FORM_DATA: JobFormData = {
   requestTime: '08:00 AM',
   estimatedDuration: '2 hours',
   notes: '',
+  confirmConflictOverride: false,
 };
 
 export default function JobModal({
@@ -77,11 +121,14 @@ export default function JobModal({
   job,
   initialScheduledDate,
   technicians = [],
+  scheduledJobs = [],
+  serviceRequests = [],
   onSubmit,
 }: JobModalProps) {
   const [formData, setFormData] = useState<JobFormData>(INITIAL_FORM_DATA);
-  const [errors, setErrors] = useState<{ service?: string }>({});
-  const [touched, setTouched] = useState<{ service?: boolean }>({});
+  const [errors, setErrors] = useState<{ service?: string; scheduledDate?: string; requestTime?: string }>({});
+  const [touched, setTouched] = useState<{ service?: boolean; scheduledDate?: boolean; requestTime?: boolean }>({});
+  const [confirmConflictOverride, setConfirmConflictOverride] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -89,6 +136,9 @@ export default function JobModal({
       setErrors({});
       setTouched({});
       setSubmitting(false);
+      setConfirmConflictOverride(false);
+
+      const targetDate = initialScheduledDate || getTodayString();
 
       if (job) {
         setFormData({
@@ -97,15 +147,17 @@ export default function JobModal({
           priority: (job.priority as 'high' | 'medium' | 'low') || 'low',
           status: (job.status as 'Unassigned' | 'Assigned' | 'InProgress' | 'Completed') || 'Unassigned',
           assignedTechnicianId: job.assignedTechnicianId || '',
-          scheduledDate: initialScheduledDate || getTodayString(),
-          requestTime: job.requestTime || '08:00 AM',
+          scheduledDate: targetDate,
+          requestTime: job.requestTime || getDefaultTimeSlot(targetDate),
           estimatedDuration: job.estimatedDuration || '2 hours',
           notes: job.notes || '',
+          confirmConflictOverride: false,
         });
       } else {
         setFormData({
           ...INITIAL_FORM_DATA,
-          scheduledDate: initialScheduledDate || getTodayString(),
+          scheduledDate: targetDate,
+          requestTime: getDefaultTimeSlot(targetDate),
         });
       }
     }
@@ -121,7 +173,85 @@ export default function JobModal({
     return undefined;
   };
 
+  // Past date/time validation against current active local time
+  const pastDateTimeError = useMemo(() => {
+    if (!formData.scheduledDate) {
+      return 'Scheduled date is required.';
+    }
+    const today = getTodayString();
+    if (formData.scheduledDate < today) {
+      return 'Cannot schedule a job on a past date. Please select today or a future date.';
+    }
+    if (formData.scheduledDate === today && isPastDateTime(formData.scheduledDate, formData.requestTime)) {
+      return `Cannot schedule a job in the past (${formData.requestTime} has already passed today).`;
+    }
+    return undefined;
+  }, [formData.scheduledDate, formData.requestTime]);
+
+  // Overlap and double-booking conflict detection for the assigned technician
+  const conflictInfo = useMemo(() => {
+    if (!formData.assignedTechnicianId || formData.status === 'Unassigned' || !formData.scheduledDate) {
+      return { hasConflict: false };
+    }
+
+    const startHour = parseStartHour(formData.requestTime);
+    const duration = parseDurationHours(formData.estimatedDuration);
+
+    const result = findTechnicianConflict({
+      techId: formData.assignedTechnicianId,
+      scheduledDate: formData.scheduledDate,
+      startHour,
+      duration,
+      excludeJobId: job?.id,
+      excludeServiceRequestId: job?.id,
+      scheduledJobs: scheduledJobs as ScheduledJobLike[],
+    });
+
+    if (result.hasConflict && result.conflictingJob) {
+      const techObj = technicians.find((t) => t.id === formData.assignedTechnicianId);
+      const techName = techObj?.name || 'Assigned technician';
+      const conflictingReq = serviceRequests.find(
+        (r) =>
+          r.id === result.conflictingJob?.serviceRequestId ||
+          r.id === result.conflictingJob?.id
+      );
+      const conflictTitle = conflictingReq?.service
+        ? `"${conflictingReq.service}"`
+        : `Job #${result.conflictingJob.serviceRequestId || result.conflictingJob.id || ''}`;
+
+      return {
+        hasConflict: true,
+        techName,
+        conflictTitle,
+        formattedSlot: result.formattedSlot,
+        message: `${techName} is already booked for ${conflictTitle} (${result.formattedSlot}) on ${formData.scheduledDate}.`,
+      };
+    }
+
+    return { hasConflict: false };
+  }, [
+    formData.assignedTechnicianId,
+    formData.status,
+    formData.scheduledDate,
+    formData.requestTime,
+    formData.estimatedDuration,
+    job?.id,
+    scheduledJobs,
+    technicians,
+    serviceRequests,
+  ]);
+
   const handleChange = (field: keyof JobFormData, value: string) => {
+    // Reset override confirmation whenever technician, date, time, or duration changes
+    if (
+      field === 'assignedTechnicianId' ||
+      field === 'scheduledDate' ||
+      field === 'requestTime' ||
+      field === 'estimatedDuration'
+    ) {
+      setConfirmConflictOverride(false);
+    }
+
     setFormData((prev) => {
       const updated = { ...prev, [field]: value };
       // Automatically set status to Assigned if a technician is selected and previous status was Unassigned
@@ -134,14 +264,14 @@ export default function JobModal({
     });
 
     if (field === 'service' && touched.service) {
-      setErrors({ service: validateService(value) });
+      setErrors((prev) => ({ ...prev, service: validateService(value) }));
     }
   };
 
   const handleBlur = (field: keyof JobFormData) => {
     if (field === 'service') {
       setTouched((prev) => ({ ...prev, service: true }));
-      setErrors({ service: validateService(formData.service) });
+      setErrors((prev) => ({ ...prev, service: validateService(formData.service) }));
     }
   };
 
@@ -150,6 +280,7 @@ export default function JobModal({
     setFormData(INITIAL_FORM_DATA);
     setErrors({});
     setTouched({});
+    setConfirmConflictOverride(false);
     onClose();
   };
 
@@ -157,10 +288,20 @@ export default function JobModal({
     e.preventDefault();
 
     const serviceError = validateService(formData.service);
-    setTouched({ service: true });
+    setTouched({ service: true, scheduledDate: true, requestTime: true });
     setErrors({ service: serviceError });
 
     if (serviceError) {
+      return;
+    }
+
+    // Block submission if date/time is in the past
+    if (pastDateTimeError) {
+      return;
+    }
+
+    // Block submission if there is an unconfirmed double-booking conflict
+    if (conflictInfo.hasConflict && !confirmConflictOverride) {
       return;
     }
 
@@ -170,11 +311,13 @@ export default function JobModal({
         ...formData,
         service: formData.service.trim(),
         notes: formData.notes.trim(),
+        confirmConflictOverride,
       });
       // Reset state on successful submission
       setFormData(INITIAL_FORM_DATA);
       setErrors({});
       setTouched({});
+      setConfirmConflictOverride(false);
     } catch (err) {
       console.error('Error in JobModal submit:', err);
       // Keep modal open so user can rectify and retry
@@ -184,6 +327,10 @@ export default function JobModal({
   };
 
   const title = job ? 'Edit Job Details' : 'Quick-Create New Job';
+  const isSubmitBlocked =
+    submitting ||
+    !!pastDateTimeError ||
+    (conflictInfo.hasConflict && !confirmConflictOverride);
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={title}>
@@ -318,9 +465,10 @@ export default function JobModal({
             <input
               id="job-date-input"
               type="date"
+              min={getTodayString()}
               value={formData.scheduledDate}
               onChange={(e) => handleChange('scheduledDate', e.target.value)}
-              className={styles.formInput}
+              className={`${styles.formInput} ${pastDateTimeError && formData.scheduledDate < getTodayString() ? styles.inputError : ''}`}
               disabled={submitting}
             />
           </div>
@@ -333,15 +481,19 @@ export default function JobModal({
               id="job-time-select"
               value={formData.requestTime}
               onChange={(e) => handleChange('requestTime', e.target.value)}
-              className={styles.formSelect}
+              className={`${styles.formSelect} ${pastDateTimeError && formData.scheduledDate === getTodayString() ? styles.inputError : ''}`}
               disabled={submitting}
             >
-              <option value="08:00 AM">08:00 AM (Morning)</option>
-              <option value="09:00 AM">09:00 AM</option>
-              <option value="10:30 AM">10:30 AM</option>
-              <option value="01:00 PM">01:00 PM (Afternoon)</option>
-              <option value="03:00 PM">03:00 PM</option>
-              <option value="05:00 PM">05:00 PM (Evening)</option>
+              {TIME_SLOTS.map((slot) => {
+                const isPast =
+                  formData.scheduledDate === getTodayString() &&
+                  isPastDateTime(formData.scheduledDate, slot.value);
+                return (
+                  <option key={slot.value} value={slot.value} disabled={isPast}>
+                    {slot.label} {isPast ? '(Past Time)' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -364,6 +516,38 @@ export default function JobModal({
             </select>
           </div>
         </div>
+
+        {/* Past Date/Time Validation Message */}
+        {pastDateTimeError && (
+          <div className={styles.pastWarningBox} role="alert">
+            <AlertCircleIcon />
+            <span>{pastDateTimeError}</span>
+          </div>
+        )}
+
+        {/* Technician Overlap / Double-Booking Conflict Alert & Confirmation */}
+        {conflictInfo.hasConflict && (
+          <div className={styles.conflictWarningBox} role="alert">
+            <div className={styles.conflictWarningHeader}>
+              <WarningIcon />
+              <span>Technician Double-Booking Conflict Detected</span>
+            </div>
+            <p className={styles.conflictWarningMessage}>{conflictInfo.message}</p>
+            <div className={styles.conflictOverrideRow}>
+              <label className={styles.conflictOverrideLabel}>
+                <input
+                  type="checkbox"
+                  id="confirm-conflict-override"
+                  className={styles.conflictOverrideCheckbox}
+                  checked={confirmConflictOverride}
+                  onChange={(e) => setConfirmConflictOverride(e.target.checked)}
+                  disabled={submitting}
+                />
+                Confirm intentional double-booking override for this technician
+              </label>
+            </div>
+          </div>
+        )}
 
         {/* Job Notes / Special Instructions */}
         <div className={styles.formGroup}>
@@ -394,11 +578,22 @@ export default function JobModal({
             id="job-modal-submit-btn"
             type="submit"
             className={styles.buttonPrimaryLarge}
-            disabled={submitting}
+            disabled={isSubmitBlocked}
+            title={
+              pastDateTimeError
+                ? pastDateTimeError
+                : conflictInfo.hasConflict && !confirmConflictOverride
+                ? 'Please resolve the scheduling conflict or confirm the double-booking override.'
+                : undefined
+            }
           >
             {submitting ? (
               <>
                 <SpinnerIcon /> {job ? 'Saving Changes...' : 'Creating Job...'}
+              </>
+            ) : conflictInfo.hasConflict && !confirmConflictOverride ? (
+              <>
+                <WarningIcon /> Override Required to Save
               </>
             ) : (
               <>

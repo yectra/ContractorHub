@@ -2,7 +2,15 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from "react-router-dom";
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { useClients, useServiceRequests, useTechnicians, useScheduledJobs } from '../../hooks/useDispatchData';
-import { parseStartHour, parseDurationHours, getTodayString, mapServiceStatusToJobStatus, formatDisplayDate } from '../../utils/jobHelpers';
+import {
+  parseStartHour,
+  parseDurationHours,
+  getTodayString,
+  mapServiceStatusToJobStatus,
+  formatDisplayDate,
+  isPastDateTime,
+  findTechnicianConflict,
+} from '../../utils/jobHelpers';
 import { formatJobNumber } from '../../utils/formatters';
 import type { Schema } from '../../../amplify/data/resource';
 import styles from '../../styles/UI/ClientRecord.module.scss';
@@ -321,15 +329,43 @@ export default function ClientCRMRecord(): React.JSX.Element {
     if (!selectedClient) return;
 
     try {
+      const scheduledDate = formData.scheduledDate || getTodayString();
+
+      // Enforce past date/time validation
+      if (isPastDateTime(scheduledDate, formData.requestTime)) {
+        setErrorAlert(`Cannot schedule a job for a past date or time (${scheduledDate} ${formData.requestTime || ''}).`);
+        setTimeout(() => setErrorAlert(null), 5000);
+        return;
+      }
+
+      const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';
+
+      // Enforce technician overlap / double-booking validation
+      if (isAssigned) {
+        const startHour = parseStartHour(formData.requestTime);
+        const duration = parseDurationHours(formData.estimatedDuration);
+        const conflict = findTechnicianConflict({
+          techId: formData.assignedTechnicianId,
+          scheduledDate,
+          startHour,
+          duration,
+          scheduledJobs,
+        });
+
+        if (conflict.hasConflict && !formData.confirmConflictOverride) {
+          const techName = technicians.find((t) => t.id === formData.assignedTechnicianId)?.name || 'Technician';
+          setErrorAlert(`Scheduling conflict: ${techName} already has an overlapping job during ${conflict.formattedSlot} on ${scheduledDate}. Please confirm override or choose another time slot.`);
+          setTimeout(() => setErrorAlert(null), 5000);
+          return;
+        }
+      }
+
       const clientAddress = [
         selectedClient.address,
         selectedClient.city,
         selectedClient.state,
         selectedClient.zipCode
       ].filter(Boolean).join(', ');
-
-      const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';
-      const scheduledDate = formData.scheduledDate || getTodayString();
 
       const created = await createServiceRequest({
         client: selectedClient.name,
@@ -457,6 +493,39 @@ export default function ClientCRMRecord(): React.JSX.Element {
   const handleEditJobSubmit = async (formData: JobFormData): Promise<void> => {
     if (!selectedJob || !selectedJob.id) return;
     try {
+      const existingSchedJob = scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id);
+      const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';
+      const scheduledDate = formData.scheduledDate || existingSchedJob?.scheduledDate || getTodayString();
+
+      // Enforce past date/time validation
+      if (isPastDateTime(scheduledDate, formData.requestTime)) {
+        setErrorAlert(`Cannot schedule a job for a past date or time (${scheduledDate} ${formData.requestTime || ''}).`);
+        setTimeout(() => setErrorAlert(null), 5000);
+        return;
+      }
+
+      // Enforce technician overlap / double-booking validation
+      if (isAssigned) {
+        const startHour = parseStartHour(formData.requestTime);
+        const duration = parseDurationHours(formData.estimatedDuration);
+        const conflict = findTechnicianConflict({
+          techId: formData.assignedTechnicianId,
+          scheduledDate,
+          startHour,
+          duration,
+          excludeJobId: selectedJob.id,
+          excludeServiceRequestId: selectedJob.id,
+          scheduledJobs,
+        });
+
+        if (conflict.hasConflict && !formData.confirmConflictOverride) {
+          const techName = technicians.find((t) => t.id === formData.assignedTechnicianId)?.name || 'Technician';
+          setErrorAlert(`Scheduling conflict: ${techName} already has an overlapping job during ${conflict.formattedSlot} on ${scheduledDate}. Please confirm override or choose another time slot.`);
+          setTimeout(() => setErrorAlert(null), 5000);
+          return;
+        }
+      }
+
       await updateServiceRequest(selectedJob.id, {
         service: formData.service,
         type: formData.type,
@@ -469,10 +538,6 @@ export default function ClientCRMRecord(): React.JSX.Element {
       });
 
       // Synchronize ScheduledJob on the Calendar
-      const existingSchedJob = scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id);
-      const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';
-      const scheduledDate = formData.scheduledDate || existingSchedJob?.scheduledDate || getTodayString();
-
       if (isAssigned) {
         const startHour = parseStartHour(formData.requestTime);
         const duration = parseDurationHours(formData.estimatedDuration);
@@ -1185,6 +1250,8 @@ export default function ClientCRMRecord(): React.JSX.Element {
         job={null}
         initialScheduledDate={getTodayString()}
         technicians={technicians}
+        scheduledJobs={scheduledJobs}
+        serviceRequests={serviceRequests}
         onSubmit={handleCreateJobSubmit}
       />
 
@@ -1205,6 +1272,8 @@ export default function ClientCRMRecord(): React.JSX.Element {
             : getTodayString()
         }
         technicians={technicians}
+        scheduledJobs={scheduledJobs}
+        serviceRequests={serviceRequests}
         onSubmit={handleEditJobSubmit}
       />
 

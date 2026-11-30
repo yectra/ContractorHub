@@ -68,6 +68,13 @@ import AppLayout from './layout/AppLayout';
 import styles from '../styles/UI/Dashboard.module.scss';
 import modalStyles from '../styles/UI/DispatchCenter.module.scss';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
+import {
+  getTodayString,
+  parseDurationHours,
+  isPastDateTime,
+  findTechnicianConflict,
+  formatTimeSlot,
+} from '../utils/jobHelpers';
 
 // Hours for the schedule grid (7 AM to 7 PM inclusive - 13 hourly slots)
 const hours = Array.from({ length: 13 }, (_, i) => i + 7);
@@ -96,32 +103,6 @@ const compactSelectSx = {
     paddingRight: '28px !important',
     lineHeight: '18px',
   },
-};
-
-const getTodayString = () => {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-const parseDurationHours = (estimatedDuration?: string | null, fallback = 2): number => {
-  if (!estimatedDuration) return fallback;
-  const match = estimatedDuration.match(/\d+(\.\d+)?/);
-  if (match) {
-    const val = parseFloat(match[0]);
-    return val > 0 ? Math.round(val) : fallback;
-  }
-  return fallback;
-};
-
-const isPastDateTime = (dateStr: string, hour: number): boolean => {
-  const now = new Date();
-  const todayStr = getTodayString();
-  if (dateStr < todayStr) return true;
-  if (dateStr > todayStr) return false;
-  return hour < now.getHours();
 };
 
 export interface DispatchChecklistItem {
@@ -1690,44 +1671,39 @@ export const DispatchCenter: React.FC = () => {
       id: data.id,
     });
 
-    const conflictingJob = scheduledJobs.find((scheduledJob) => {
-      if (String(scheduledJob.techId) !== String(techId)) return false;
+    const excludeJobId = data.type === 'job' ? (jobItem?.id || data.id) : existingJobItem?.id;
+    const excludeServiceRequestId = data.type === 'request' ? data.id : (jobItem?.serviceRequestId || data.id);
 
-      const jobDate = scheduledJob.scheduledDate || getTodayString();
-      if (jobDate !== selectedDate) return false;
-
-      if (scheduledJob.status === 'Cancelled') return false;
-
-      if (data.type === 'job') {
-        if (scheduledJob.id === data.id || scheduledJob.serviceRequestId === data.id) return false;
-        if (jobItem && scheduledJob.id === jobItem.id) return false;
-      }
-      if (data.type === 'request') {
-        if (scheduledJob.serviceRequestId === data.id) return false;
-        if (existingJobItem && scheduledJob.id === existingJobItem.id) return false;
-      }
-
-      const existingStart = scheduledJob.startHour;
-      const existingDuration = scheduledJob.duration || 2;
-      const existingEnd = existingStart + existingDuration;
-
-      const overlaps = targetStart < existingEnd && targetEnd > existingStart;
-      if (overlaps) {
-        console.warn('[DispatchCenter] Conflict detected with job:', {
-          conflictingJobId: scheduledJob.id,
-          existingStart,
-          existingEnd,
-          targetStart,
-          targetEnd,
-        });
-      }
-      return overlaps;
+    const conflictResult = findTechnicianConflict({
+      techId,
+      scheduledDate: selectedDate,
+      startHour,
+      duration: jobDuration,
+      excludeJobId,
+      excludeServiceRequestId,
+      scheduledJobs,
     });
 
-    if (conflictingJob) {
+    if (conflictResult.hasConflict && conflictResult.conflictingJob) {
+      const conflictingJob = conflictResult.conflictingJob;
+      const techName = getTechnicianName(techId);
+      const conflictingReq = serviceRequests.find(
+        (r) =>
+          r.id === conflictingJob.serviceRequestId ||
+          r.id === conflictingJob.id
+      );
+      const conflictJobLabel = conflictingReq?.service
+        ? `"${conflictingReq.service}"`
+        : formatJobNumber(conflictingJob, scheduledJobs);
+
+      const conflictSlot = conflictResult.formattedSlot || formatTimeSlot(
+        conflictingJob.startHour ?? 8,
+        (conflictingJob.startHour ?? 8) + (conflictingJob.duration ?? 2)
+      );
+
       console.warn('[DispatchCenter] Drop rejected due to conflict with job:', conflictingJob.id);
       showNotification_(
-        'Scheduling conflict: This technician already has a job assigned during this time slot.',
+        `Scheduling conflict: ${techName} is already booked for ${conflictJobLabel} (${conflictSlot}) on ${selectedDate}.`,
         'warning'
       );
       return;
@@ -2033,8 +2009,14 @@ export const DispatchCenter: React.FC = () => {
                 size="small"
                 slotProps={{
                   inputLabel: { shrink: true },
+                  htmlInput: { min: getTodayString() },
                 }}
               />
+              {selectedDate < getTodayString() && (
+                <Alert severity="warning" sx={{ mt: 1, fontSize: '0.75rem', py: 0.5 }}>
+                  Viewing past date ({selectedDate}). Scheduling and rescheduling to past dates is blocked.
+                </Alert>
+              )}
               {srError && (
                 <Alert severity="error" className={styles.dashboardAlertError}>
                   {srError}
