@@ -116,11 +116,13 @@ const getChecklistForJob = (jobId: string, notes?: string | null): ChecklistItem
     try {
       const parsed = JSON.parse(notes.replace('CHECKLIST:', ''));
       if (Array.isArray(parsed) && parsed.length > 0) {
-        dispatcherTemplate = parsed.map((item) => ({
-          id: String(item.id ?? `step-${Math.random()}`),
-          text: String(item.text ?? ''),
-          checked: Boolean(item.checked ?? item.completed ?? false),
-        }));
+        dispatcherTemplate = parsed
+          .filter((item) => item != null && typeof item.text === 'string' && item.text.trim().length > 0)
+          .map((item) => ({
+            id: String(item.id ?? `step-${Math.random()}`),
+            text: String(item.text).trim(),
+            checked: Boolean(item.checked ?? item.completed ?? false),
+          }));
       }
     } catch {
       // Malformed JSON — skip
@@ -591,6 +593,11 @@ export default function FieldExecution() {
 
       setCommentsFeed((prev) => [...prev, newComment]);
       setComment('');
+      try {
+        localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
+      } catch {
+        // ignore
+      }
       setSuccessAlert('Technician notes submitted and saved successfully!');
       setTimeout(() => setSuccessAlert(null), 3000);
     } catch (err) {

@@ -1033,18 +1033,24 @@
   margin-bottom: 12px;
   max-height: 180px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 4px;
+  min-width: 0;
 }
 
 .checklistItemRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 6px 10px;
   border-radius: 6px;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   transition: background-color 0.15s ease;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .checklistItemChecked {
@@ -1064,6 +1070,8 @@
   justify-content: center;
   font-size: 0.65rem;
   font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .checklistStepBadgeChecked {
@@ -1072,8 +1080,13 @@
 
 .checklistItemText {
   flex: 1;
+  min-width: 0;
   font-size: 0.78rem !important;
   color: #334155;
+  line-height: 1.4 !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .checklistItemTextChecked {
@@ -1227,6 +1240,9 @@
   margin-bottom: 12px;
   max-height: 180px;
   overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  min-width: 0;
 }
 
 .commentFeedItem {
@@ -1234,6 +1250,10 @@
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   padding: 8px 10px;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .commentFeedHeader {
@@ -1241,24 +1261,33 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 4px;
+  min-width: 0;
+  gap: 8px;
 }
 
 .commentFeedAuthor {
   font-weight: 600;
   font-size: 0.72rem;
   color: #1e293b;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .commentFeedTime {
   font-size: 0.68rem;
   color: #64748b;
+  flex-shrink: 0;
 }
 
 .commentFeedBody {
   font-size: 0.75rem;
   color: #334155;
+  line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .previewImage {

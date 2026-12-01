@@ -346,6 +346,7 @@
   border-radius: 8px;
   border: 1px solid #f1f5f9;
   overflow: hidden;
+  min-width: 0;
 }
 
 .checklistHeader {
@@ -378,13 +379,17 @@
 
 .checklistItem {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   padding: 10px 12px;
   border-bottom: 1px solid #eef2f7;
   cursor: pointer;
   transition: background-color 0.15s ease;
   user-select: none;
   background-color: #ffffff;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 
   &:hover {
     background-color: #f8fafc;
@@ -415,6 +420,7 @@
   flex-shrink: 0;
   transition: all 0.2s ease;
   color: transparent;
+  margin-top: 1px;
 
   &.checked {
     border-color: #10b981;
@@ -427,9 +433,13 @@
   font-size: 0.82rem;
   color: #1e293b;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.4;
   flex: 1;
+  min-width: 0;
   padding-left: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   transition: color 0.15s ease;
 
   &.checked {
@@ -450,6 +460,8 @@
   width: 90px;
   display: flex;
   justify-content: flex-end;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .profileDetail {
@@ -860,7 +872,9 @@
   margin-bottom: 14px;
   max-height: 260px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 4px;
+  min-width: 0;
 }
 
 .commentFeedItem {
@@ -871,23 +885,33 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .commentFeedHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-width: 0;
+  gap: 8px;
 }
 
 .commentFeedAuthor {
   font-weight: 600;
   font-size: 0.78rem;
   color: #1e293b;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .commentFeedTime {
   font-size: 0.7rem;
   color: #94a3b8;
+  flex-shrink: 0;
 }
 
 .commentFeedBody {
@@ -896,6 +920,8 @@
   line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .emptyCommentsNotice {

@@ -1049,12 +1049,17 @@ export async function addJobComment(
 ): Promise<TechnicianComment> {
   if (!jobId) throw new Error('Job ID is required to add comment');
 
-  const text = typeof commentData === 'string' ? commentData : commentData.text;
+  const rawText = typeof commentData === 'string' ? commentData : commentData.text;
+  const text = (rawText || '').trim();
+  if (!text) {
+    throw new Error('Comment cannot be empty or whitespace only');
+  }
+
   const author = typeof commentData === 'object' && commentData.author ? commentData.author : 'Technician';
 
   const newComment: TechnicianComment = {
     id: `c-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    text: (text || '').trim(),
+    text,
     author,
     createdAt: new Date().toISOString(),
   };
@@ -1101,11 +1106,13 @@ export async function updateChecklist(
 ): Promise<TechnicianChecklistItem[]> {
   if (!jobId) throw new Error('Job ID is required to update checklist');
 
-  const normalized: TechnicianChecklistItem[] = (checklistData || []).map((item, idx) => ({
-    id: String(item.id || `step-${idx + 1}`),
-    text: String(item.text || ''),
-    checked: Boolean(item.checked),
-  }));
+  const normalized: TechnicianChecklistItem[] = (checklistData || [])
+    .filter((item) => item != null && typeof item.text === 'string' && item.text.trim().length > 0)
+    .map((item, idx) => ({
+      id: String(item.id || `step-${idx + 1}`),
+      text: String(item.text).trim(),
+      checked: Boolean(item.checked),
+    }));
 
   setLocal(`checklist_job_${jobId}`, normalized);
 

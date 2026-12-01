@@ -123,6 +123,15 @@ export interface JobChecklistEditorProps {
   onNotification?: (message: string, type?: 'success' | 'error' | 'warning') => void;
 }
 
+const isValidChecklistItem = (item: any): boolean =>
+  item != null && typeof item.text === 'string' && item.text.trim().length > 0;
+
+const mapChecklistItem = (item: any, idx: number): DispatchChecklistItem => ({
+  id: String(item.id || `step-${idx + 1}`),
+  text: String(item.text).trim(),
+  checked: Boolean(item.checked || item.completed || false),
+});
+
 const parseChecklistFromNotes = (
   notes: string | null | undefined,
   jobId?: string | null
@@ -132,11 +141,7 @@ const parseChecklistFromNotes = (
       try {
         const parsed = JSON.parse(notes.replace('CHECKLIST:', ''));
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((item: any, idx: number) => ({
-            id: String(item.id || `step-${idx + 1}`),
-            text: String(item.text || ''),
-            checked: Boolean(item.checked || item.completed || false),
-          }));
+          return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
         }
       } catch {
         // Fall through
@@ -146,18 +151,10 @@ const parseChecklistFromNotes = (
         const parsed = JSON.parse(notes);
         if (parsed) {
           if (Array.isArray(parsed.checklist) && parsed.checklist.length > 0) {
-            return parsed.checklist.map((item: any, idx: number) => ({
-              id: String(item.id || `step-${idx + 1}`),
-              text: String(item.text || ''),
-              checked: Boolean(item.checked || item.completed || false),
-            }));
+            return parsed.checklist.filter(isValidChecklistItem).map(mapChecklistItem);
           }
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item: any, idx: number) => ({
-              id: String(item.id || `step-${idx + 1}`),
-              text: String(item.text || ''),
-              checked: Boolean(item.checked || item.completed || false),
-            }));
+            return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
           }
         }
       } catch {
@@ -173,11 +170,7 @@ const parseChecklistFromNotes = (
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((item: any, idx: number) => ({
-            id: String(item.id || `step-${idx + 1}`),
-            text: String(item.text || ''),
-            checked: Boolean(item.checked || item.completed || false),
-          }));
+          return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
         }
       }
     } catch {
@@ -437,6 +430,7 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
     return [];
   });
   const [newItemText, setNewItemText] = useState('');
+  const [inputError, setInputError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   // Sync draft items when modal opens or job changes
@@ -450,6 +444,7 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
         setDraftItems([]);
       }
       setNewItemText('');
+      setInputError(null);
     }
   }, [open, jobId]);
 
@@ -466,7 +461,11 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
         e.preventDefault();
       }
       const text = newItemText.trim();
-      if (!text) return;
+      if (!text) {
+        setInputError('Step description cannot be empty or whitespace only.');
+        return;
+      }
+      setInputError(null);
 
       const newItem: DispatchChecklistItem = {
         id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
@@ -547,6 +546,10 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (!newItemText.trim()) {
+        setInputError('Step description cannot be empty or whitespace only.');
+        return;
+      }
       handleAddItem(e);
     }
   };
@@ -661,10 +664,16 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
               size="small"
               placeholder="e.g. Inspect HVAC compressor & verify coolant pressure"
               value={newItemText}
-              onChange={(e) => setNewItemText(e.target.value)}
+              onChange={(e) => {
+                setNewItemText(e.target.value);
+                if (inputError && e.target.value.trim()) {
+                  setInputError(null);
+                }
+              }}
               onKeyDown={handleKeyDown}
               disabled={isSaving}
               autoComplete="off"
+              error={!!inputError}
             />
             <Button
               id="add-checklist-item-btn"
@@ -677,6 +686,12 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
               + Add Step
             </Button>
           </Box>
+
+          {inputError && (
+            <Typography variant="caption" className={modalStyles.inputErrorMessage} role="alert">
+              {inputError}
+            </Typography>
+          )}
 
           {draftItems.length > 0 && (
             <Typography variant="caption" className={modalStyles.stepCounter}>
@@ -1497,7 +1512,10 @@ export const DispatchCenter: React.FC = () => {
 
   const handleChecklistSave = async (savedItems?: DispatchChecklistItem[]) => {
     if (!checklistModalJobId) return;
-    const items = Array.isArray(savedItems) ? savedItems : checklistDraftItems;
+    const rawItems = Array.isArray(savedItems) ? savedItems : checklistDraftItems;
+    const items = rawItems
+      .filter((i) => i != null && typeof i.text === 'string' && i.text.trim().length > 0)
+      .map((i) => ({ ...i, text: i.text.trim() }));
     try {
       const currentJob = scheduledJobs.find((j) => j.id === checklistModalJobId);
       const currentReq = serviceRequests.find((r) => r.id === checklistModalJobId);
