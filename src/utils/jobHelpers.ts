@@ -321,3 +321,43 @@ export function findTechnicianConflict(input: ConflictCheckInput): ConflictResul
   return { hasConflict: false };
 }
 
+/**
+ * Returns the minimum selectable calendar date (YYYY-MM-DD) going `monthsBack` months
+ * into the past from the reference date (defaults to today), clamping day-of-month
+ * safely for shorter target months (e.g., May 31 -> Feb 28/29).
+ */
+export function getCalendarMinDateString(
+  monthsBack = 3,
+  referenceDate: Date = new Date()
+): string {
+  const year = referenceDate.getFullYear();
+  const month = referenceDate.getMonth();
+  const day = referenceDate.getDate();
+
+  const targetMonthStart = new Date(year, month - monthsBack, 1);
+  const targetYear = targetMonthStart.getFullYear();
+  const targetMonth = targetMonthStart.getMonth();
+  const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.min(day, daysInTargetMonth);
+
+  const yyyy = targetYear;
+  const mm = String(targetMonth + 1).padStart(2, '0');
+  const dd = String(clampedDay).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * Checks whether a YYYY-MM-DD date string is within the allowed calendar range
+ * (from `monthsBack` months ago through any future date).
+ */
+export function isDateWithinCalendarRange(
+  dateStr: string,
+  monthsBack = 3,
+  referenceDate: Date = new Date()
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const minDate = getCalendarMinDateString(monthsBack, referenceDate);
+  return dateStr >= minDate;
+}
+
+

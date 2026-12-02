@@ -11,6 +11,7 @@ import {
   updateChecklist,
 } from '../../services/api';
 import type { TechnicianComment } from '../../services/api';
+import { CHECKLIST_STEP_MAX_LENGTH, stripInvisibleChars } from '../../utils/validation';
 
 // Zero-dependency SVG Icons matching CRM design system
 const PhoneIcon = () => (
@@ -117,10 +118,17 @@ const getChecklistForJob = (jobId: string, notes?: string | null): ChecklistItem
       const parsed = JSON.parse(notes.replace('CHECKLIST:', ''));
       if (Array.isArray(parsed) && parsed.length > 0) {
         dispatcherTemplate = parsed
-          .filter((item) => item != null && typeof item.text === 'string' && item.text.trim().length > 0)
+          .filter(
+            (item) =>
+              item != null &&
+              typeof item.text === 'string' &&
+              stripInvisibleChars(item.text).trim().length > 0
+          )
           .map((item) => ({
             id: String(item.id ?? `step-${Math.random()}`),
-            text: String(item.text).trim(),
+            text: stripInvisibleChars(String(item.text))
+              .trim()
+              .slice(0, CHECKLIST_STEP_MAX_LENGTH),
             checked: Boolean(item.checked ?? item.completed ?? false),
           }));
       }

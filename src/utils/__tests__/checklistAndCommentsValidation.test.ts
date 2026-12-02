@@ -1,89 +1,107 @@
 import assert from 'node:assert';
+import {
+  CHECKLIST_STEP_MAX_LENGTH,
+  stripInvisibleChars,
+  validateChecklistStep,
+} from '../validation.ts';
 
 console.log('--- Running Checklist & Comment Input Validation Tests ---');
-
-// Helper function mirroring the validation logic in JobChecklistEditor
-function validateChecklistStepInput(input: string): { isValid: boolean; trimmedText: string; error?: string } {
-  const trimmed = (input || '').trim();
-  if (!trimmed) {
-    return {
-      isValid: false,
-      trimmedText: '',
-      error: 'Step description cannot be empty or whitespace only.',
-    };
-  }
-  return {
-    isValid: true,
-    trimmedText: trimmed,
-  };
-}
 
 // Helper function mirroring parseChecklistFromNotes filtering logic
 function parseAndFilterChecklist(rawItems: any[]): Array<{ id: string; text: string; checked: boolean }> {
   return (rawItems || [])
-    .filter((item) => item != null && typeof item.text === 'string' && item.text.trim().length > 0)
+    .filter(
+      (item) =>
+        item != null &&
+        typeof item.text === 'string' &&
+        stripInvisibleChars(item.text).trim().length > 0
+    )
     .map((item, idx) => ({
       id: String(item.id || `step-${idx + 1}`),
-      text: String(item.text).trim(),
+      text: stripInvisibleChars(String(item.text))
+        .trim()
+        .slice(0, CHECKLIST_STEP_MAX_LENGTH),
       checked: Boolean(item.checked || item.completed || false),
     }));
 }
 
-// 1. Whitespace and empty input tests
-const emptyInputs = ['', '   ', '\t', '\n', '  \t  \n  ', '     '];
+// 1. Whitespace, empty, and invisible/zero-width space tests
+const emptyInputs = [
+  '',
+  '   ',
+  '\t',
+  '\n',
+  '  \t  \n  ',
+  '     ',
+  '\u200B',
+  '\u200C\u200D',
+  '\uFEFF',
+  '  \u200B  \uFEFF  ',
+];
 for (const emptyInput of emptyInputs) {
-  const result = validateChecklistStepInput(emptyInput);
-  assert.strictEqual(result.isValid, false, `Input "${emptyInput}" should be invalid`);
+  const result = validateChecklistStep(emptyInput);
+  assert.strictEqual(result.valid, false, `Input "${JSON.stringify(emptyInput)}" should be invalid`);
   assert.strictEqual(result.error, 'Step description cannot be empty or whitespace only.');
 }
-console.log('✓ Empty and whitespace-only inputs correctly blocked');
+console.log('✓ Empty, whitespace-only, and zero-width invisible inputs correctly blocked');
 
-// 2. Legitimate text, punctuation, and emoji tests
+// 2. Legitimate text, punctuation, emojis, and embedded zero-width stripping
 const validInputs = [
   { raw: '  Inspect HVAC filter  ', expected: 'Inspect HVAC filter' },
-  { raw: 'Check line-voltage: 120V / 240V ± 5%', expected: 'Check line-voltage: 120V / 240V ± 5%' },
+  { raw: 'Check\u200B line-voltage: 120V / 240V ± 5%', expected: 'Check line-voltage: 120V / 240V ± 5%' },
   { raw: '🔧 Inspect compressor & verify coolant pressure [Unit #1]', expected: '🔧 Inspect compressor & verify coolant pressure [Unit #1]' },
   { raw: 'Test shut-off valve: A/C -> "main" \'drain\' (OK? ✅ ❄️)', expected: 'Test shut-off valve: A/C -> "main" \'drain\' (OK? ✅ ❄️)' },
   { raw: 'Emergency shut-down protocol 🚨 #445-B', expected: 'Emergency shut-down protocol 🚨 #445-B' },
 ];
 
 for (const { raw, expected } of validInputs) {
-  const result = validateChecklistStepInput(raw);
-  assert.strictEqual(result.isValid, true, `Input "${raw}" should be valid`);
-  assert.strictEqual(result.trimmedText, expected, `Trimmed text should match expected`);
+  const result = validateChecklistStep(raw);
+  assert.strictEqual(result.valid, true, `Input "${raw}" should be valid`);
+  assert.strictEqual(result.text, expected, `Sanitized text should match expected`);
 }
 console.log('✓ Legitimate text with punctuation and emojis correctly validated');
 
-// 3. Excessively long text (500+ characters)
-const longStepText = 'A'.repeat(550) + ' ' + '🔧 Very long procedural instruction with emojis & symbols '.repeat(10);
-const longResult = validateChecklistStepInput(longStepText);
-assert.strictEqual(longResult.isValid, true, 'Long 500+ character string should be valid input');
-assert.strictEqual(longResult.trimmedText.length, longStepText.trim().length);
-console.log('✓ 500+ character checklist step handled safely without crash or truncation');
+// 3. 250-character maximum limit enforcement
+assert.strictEqual(CHECKLIST_STEP_MAX_LENGTH, 250);
 
-// 4. Checklist parsing and filtering: blank rows should never be created or restored
+const exact250 = 'A'.repeat(250);
+const exact250Result = validateChecklistStep(exact250);
+assert.strictEqual(exact250Result.valid, true, 'Exact 250-character step should be valid');
+assert.strictEqual(exact250Result.text.length, 250);
+
+const over250 = 'B'.repeat(251);
+const over250Result = validateChecklistStep(over250);
+assert.strictEqual(over250Result.valid, false, '251-character step should be rejected by validation');
+assert.strictEqual(over250Result.text.length, 250, 'Clamped fallback text should not exceed 250 chars');
+assert.strictEqual(over250Result.error, 'Step description cannot exceed 250 characters.');
+console.log('✓ 250-character checklist step limit strictly enforced');
+
+// 4. Checklist parsing and filtering: blank/invisible rows removed and long items bounded to 250
 const messyLegacyItems = [
   { id: '1', text: 'Valid step 1', checked: false },
   { id: '2', text: '', checked: false },
   { id: '3', text: '   ', checked: false },
   { id: '4', text: '\t\n', checked: true },
+  { id: '4b', text: '\u200B\uFEFF', checked: false },
   null,
   undefined,
   { id: '5', text: 'Valid step 2 with emoji ⚡', checked: true },
+  { id: '6', text: 'C'.repeat(300), checked: false },
 ];
 
 const cleaned = parseAndFilterChecklist(messyLegacyItems);
-assert.strictEqual(cleaned.length, 2, 'Only the 2 non-blank items should survive filtering');
+assert.strictEqual(cleaned.length, 3, 'Only the 3 non-blank items should survive filtering');
 assert.strictEqual(cleaned[0].text, 'Valid step 1');
 assert.strictEqual(cleaned[1].text, 'Valid step 2 with emoji ⚡');
 assert.strictEqual(cleaned[1].checked, true);
-console.log('✓ Legacy and dirty checklist items cleaned of blank/whitespace rows');
+assert.strictEqual(cleaned[2].text.length, 250, 'Stored step text must be bounded to 250 characters');
+console.log('✓ Legacy and dirty checklist items cleaned of blank/invisible rows and clamped to 250 chars');
 
 // 5. JSON serialization and deserialization with CHECKLIST: prefix
 const checklistPayload = [
   { id: 'step-1', text: '🔧 Check coolant lines & compressor pressure (100% OK)', checked: false },
   { id: 'step-2', text: 'Drain line cleared -> verified with water test "Pass" ✅', checked: true },
-  { id: 'step-3', text: 'Paragraph step: ' + 'B'.repeat(300), checked: false },
+  { id: 'step-3', text: 'Paragraph step: ' + 'B'.repeat(200), checked: false },
 ];
 
 const serialized = `CHECKLIST:${JSON.stringify(checklistPayload)}`;

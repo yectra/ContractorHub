@@ -10,6 +10,8 @@ import {
   validatePhone,
   validateNumericField,
   validateEstimatedDuration,
+  CHECKLIST_STEP_MAX_LENGTH,
+  stripInvisibleChars,
 } from '../utils/validation';
 
 // Detect if Amplify is configured with a backend
@@ -1156,10 +1158,17 @@ export async function updateChecklist(
   if (!jobId) throw new Error('Job ID is required to update checklist');
 
   const normalized: TechnicianChecklistItem[] = (checklistData || [])
-    .filter((item) => item != null && typeof item.text === 'string' && item.text.trim().length > 0)
+    .filter(
+      (item) =>
+        item != null &&
+        typeof item.text === 'string' &&
+        stripInvisibleChars(item.text).trim().length > 0
+    )
     .map((item, idx) => ({
       id: String(item.id || `step-${idx + 1}`),
-      text: String(item.text).trim(),
+      text: stripInvisibleChars(String(item.text))
+        .trim()
+        .slice(0, CHECKLIST_STEP_MAX_LENGTH),
       checked: Boolean(item.checked),
     }));
 

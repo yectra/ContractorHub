@@ -1,6 +1,8 @@
 import assert from 'node:assert';
 import {
   getTodayString,
+  getCalendarMinDateString,
+  isDateWithinCalendarRange,
   isPastDateTime,
   parseTimeToMinutes,
   formatHourToString,
@@ -216,4 +218,22 @@ const selfExclusion = findTechnicianConflict({
 assert.strictEqual(selfExclusion.hasConflict, false, 'Editing job-1 should exclude itself from conflict check');
 
 console.log('✓ findTechnicianConflict test scenarios passed');
+
+// 6. 3-month past + future calendar date range checks
+const refDec2 = new Date(2026, 11, 2); // Dec 2, 2026
+assert.strictEqual(getCalendarMinDateString(3, refDec2), '2026-09-02', '3 months before Dec 2, 2026 is Sep 2, 2026');
+
+const refMay31 = new Date(2026, 4, 31); // May 31, 2026 (non-leap year)
+assert.strictEqual(getCalendarMinDateString(3, refMay31), '2026-02-28', 'May 31 - 3 months clamps to Feb 28 in non-leap year');
+
+const refMay31Leap = new Date(2024, 4, 31); // May 31, 2024 (leap year)
+assert.strictEqual(getCalendarMinDateString(3, refMay31Leap), '2024-02-29', 'May 31 - 3 months clamps to Feb 29 in leap year');
+
+assert.strictEqual(isDateWithinCalendarRange('2026-09-02', 3, refDec2), true, 'Boundary date 3 months ago should be within range');
+assert.strictEqual(isDateWithinCalendarRange('2026-10-15', 3, refDec2), true, 'Past date within 3 months should be allowed');
+assert.strictEqual(isDateWithinCalendarRange('2026-12-02', 3, refDec2), true, 'Today should be allowed');
+assert.strictEqual(isDateWithinCalendarRange('2027-06-15', 3, refDec2), true, 'Future date should be allowed');
+assert.strictEqual(isDateWithinCalendarRange('2026-09-01', 3, refDec2), false, 'Date older than 3 months should be rejected');
+console.log('✓ 3-month past + future calendar range helpers passed');
+
 console.log('--- ALL VALIDATION UNIT TESTS PASSED SUCCESSFULLY ---');

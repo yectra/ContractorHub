@@ -70,12 +70,19 @@ import modalStyles from '../styles/UI/DispatchCenter.module.scss';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
 import {
   getTodayString,
+  getCalendarMinDateString,
+  isDateWithinCalendarRange,
   parseDurationHours,
   isPastDateTime,
   findTechnicianConflict,
   formatTimeSlot,
 } from '../utils/jobHelpers';
-import { validateRequiredText } from '../utils/validation';
+import {
+  validateRequiredText,
+  CHECKLIST_STEP_MAX_LENGTH,
+  stripInvisibleChars,
+  validateChecklistStep,
+} from '../utils/validation';
 
 // Hours for the schedule grid (7 AM to 7 PM inclusive - 13 hourly slots)
 const hours = Array.from({ length: 13 }, (_, i) => i + 7);
@@ -125,11 +132,15 @@ export interface JobChecklistEditorProps {
 }
 
 const isValidChecklistItem = (item: any): boolean =>
-  item != null && typeof item.text === 'string' && item.text.trim().length > 0;
+  item != null &&
+  typeof item.text === 'string' &&
+  stripInvisibleChars(item.text).trim().length > 0;
 
 const mapChecklistItem = (item: any, idx: number): DispatchChecklistItem => ({
   id: String(item.id || `step-${idx + 1}`),
-  text: String(item.text).trim(),
+  text: stripInvisibleChars(String(item.text))
+    .trim()
+    .slice(0, CHECKLIST_STEP_MAX_LENGTH),
   checked: Boolean(item.checked || item.completed || false),
 });
 
@@ -434,43 +445,56 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
   const [inputError, setInputError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Sync draft items when modal opens or job changes
+  // Sync modal-local draft items ONLY when modal opens or target job changes.
+  // Keeps unsaved edits isolated from background refreshes and the right panel until Save.
   useEffect(() => {
     if (open) {
-      if (controlledItems !== undefined) {
-        setDraftItems(controlledItems);
-      } else if (jobNotes) {
-        setDraftItems(parseChecklistFromNotes(jobNotes, jobId));
-      } else {
-        setDraftItems([]);
-      }
+      const initial =
+        controlledItems !== undefined
+          ? controlledItems
+          : jobNotes
+          ? parseChecklistFromNotes(jobNotes, jobId)
+          : [];
+      setDraftItems(initial.filter(isValidChecklistItem).map(mapChecklistItem));
       setNewItemText('');
       setInputError(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, jobId]);
 
-  // Keep internal draftItems in sync if controlled items prop changes from outside
-  useEffect(() => {
-    if (open && controlledItems !== undefined) {
-      setDraftItems(controlledItems);
+  const handleNewItemChange = (rawValue: string) => {
+    const cleaned = stripInvisibleChars(rawValue);
+    if (cleaned.length > CHECKLIST_STEP_MAX_LENGTH) {
+      setNewItemText(cleaned.slice(0, CHECKLIST_STEP_MAX_LENGTH));
+      setInputError(
+        `Maximum ${CHECKLIST_STEP_MAX_LENGTH} characters allowed (extra characters were truncated).`
+      );
+      return;
     }
-  }, [open, controlledItems]);
+
+    setNewItemText(cleaned);
+    if (inputError && cleaned.trim().length > 0) {
+      setInputError(null);
+    }
+  };
 
   const handleAddItem = useCallback(
-    async (e?: React.MouseEvent | React.KeyboardEvent) => {
+    (e?: React.MouseEvent | React.KeyboardEvent) => {
       if (e) {
         e.preventDefault();
       }
-      const text = newItemText.trim();
-      if (!text) {
-        setInputError('Step description cannot be empty or whitespace only.');
+      const validation = validateChecklistStep(newItemText);
+      if (!validation.valid) {
+        setInputError(
+          validation.error || 'Step description cannot be empty or whitespace only.'
+        );
         return;
       }
       setInputError(null);
 
       const newItem: DispatchChecklistItem = {
         id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-        text,
+        text: validation.text,
         checked: false,
       };
 
@@ -481,37 +505,12 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
       if (onItemsChange) {
         onItemsChange(updated);
       }
-
-      // Persist locally for immediate feedback across views
-      if (jobId) {
-        try {
-          localStorage.setItem(`checklist_job_${jobId}`, JSON.stringify(updated));
-        } catch {
-          // Ignore storage restrictions
-        }
-      }
-
-      // Persist to backend / AWS Amplify Data API if job is specified
-      if (jobId) {
-        try {
-          if (updateScheduledJob) {
-            await updateScheduledJob(jobId, {
-              notes: `CHECKLIST:${JSON.stringify(updated)}`,
-            });
-          } else {
-            await updateChecklist(jobId, updated);
-          }
-          console.log('[JobChecklistEditor] Successfully added and persisted step:', newItem);
-        } catch (apiErr) {
-          console.error('[JobChecklistEditor] Failed to persist new step to backend:', apiErr);
-        }
-      }
     },
-    [newItemText, draftItems, onItemsChange, jobId, updateScheduledJob]
+    [newItemText, draftItems, onItemsChange]
   );
 
   const handleRemoveItem = useCallback(
-    async (id: string, e?: React.MouseEvent) => {
+    (id: string, e?: React.MouseEvent) => {
       if (e) {
         e.preventDefault();
       }
@@ -520,37 +519,13 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
       if (onItemsChange) {
         onItemsChange(updated);
       }
-
-      if (jobId) {
-        try {
-          localStorage.setItem(`checklist_job_${jobId}`, JSON.stringify(updated));
-        } catch {
-          // Ignore storage restrictions
-        }
-        try {
-          if (updateScheduledJob) {
-            await updateScheduledJob(jobId, {
-              notes: `CHECKLIST:${JSON.stringify(updated)}`,
-            });
-          } else {
-            await updateChecklist(jobId, updated);
-          }
-          console.log('[JobChecklistEditor] Successfully removed step and synced:', id);
-        } catch (apiErr) {
-          console.error('[JobChecklistEditor] Failed to sync removed step to backend:', apiErr);
-        }
-      }
     },
-    [draftItems, onItemsChange, jobId, updateScheduledJob]
+    [draftItems, onItemsChange]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (!newItemText.trim()) {
-        setInputError('Step description cannot be empty or whitespace only.');
-        return;
-      }
       handleAddItem(e);
     }
   };
@@ -559,22 +534,35 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
     e.preventDefault();
     if (isSaving) return;
 
+    const sanitizedItems = draftItems
+      .filter(isValidChecklistItem)
+      .map(mapChecklistItem);
+
     try {
       setIsSaving(true);
       if (onSave) {
-        await onSave(draftItems);
+        await onSave(sanitizedItems);
       } else if (jobId && updateScheduledJob) {
-        const payload = JSON.stringify(draftItems);
+        const payload = JSON.stringify(sanitizedItems);
         await updateScheduledJob(jobId, {
           notes: `CHECKLIST:${payload}`,
         });
 
         try {
-          localStorage.removeItem(`checklist_job_${jobId}`);
+          localStorage.setItem(`checklist_job_${jobId}`, payload);
         } catch {
           // Ignore storage restrictions
         }
 
+        if (onNotification) {
+          onNotification(
+            '✅ Checklist saved! Technician will see the updated steps immediately.',
+            'success'
+          );
+        }
+        onClose();
+      } else if (jobId) {
+        await updateChecklist(jobId, sanitizedItems);
         if (onNotification) {
           onNotification(
             '✅ Checklist saved! Technician will see the updated steps immediately.',
@@ -594,6 +582,9 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
       setIsSaving(false);
     }
   };
+
+  const isAddDisabled =
+    stripInvisibleChars(newItemText).trim().length === 0 || isSaving;
 
   return (
     <Modal
@@ -665,34 +656,46 @@ export const JobChecklistEditor: React.FC<JobChecklistEditorProps> = ({
               size="small"
               placeholder="e.g. Inspect HVAC compressor & verify coolant pressure"
               value={newItemText}
-              onChange={(e) => {
-                setNewItemText(e.target.value);
-                if (inputError && e.target.value.trim()) {
-                  setInputError(null);
-                }
-              }}
+              onChange={(e) => handleNewItemChange(e.target.value)}
               onKeyDown={handleKeyDown}
               disabled={isSaving}
               autoComplete="off"
               error={!!inputError}
+              slotProps={{
+                htmlInput: {
+                  maxLength: CHECKLIST_STEP_MAX_LENGTH,
+                },
+              }}
             />
             <Button
               id="add-checklist-item-btn"
               type="button"
               variant="contained"
               onClick={(e) => handleAddItem(e)}
-              disabled={!newItemText.trim() || isSaving}
+              disabled={isAddDisabled}
               className={modalStyles.addButton}
             >
               + Add Step
             </Button>
           </Box>
 
-          {inputError && (
-            <Typography variant="caption" className={modalStyles.inputErrorMessage} role="alert">
-              {inputError}
+          <Box className={modalStyles.inputMetaRow}>
+            {inputError && (
+              <Typography variant="caption" className={modalStyles.inputErrorMessage} role="alert">
+                {inputError}
+              </Typography>
+            )}
+            <Typography
+              variant="caption"
+              className={`${modalStyles.charCounter} ${
+                newItemText.length >= CHECKLIST_STEP_MAX_LENGTH
+                  ? modalStyles.charCounterLimit
+                  : ''
+              }`}
+            >
+              {newItemText.length}/{CHECKLIST_STEP_MAX_LENGTH}
             </Typography>
-          )}
+          </Box>
 
           {draftItems.length > 0 && (
             <Typography variant="caption" className={modalStyles.stepCounter}>
@@ -944,8 +947,28 @@ export const DispatchCenter: React.FC = () => {
     [setSelectedRequest, setRightPanelOpen]
   );
 
+  const minCalendarDate = getCalendarMinDateString(3);
+
   const handleDateChange = (newDate: string) => {
-    setSelectedDate(newDate || getTodayString());
+    const target = newDate || getTodayString();
+    if (!isDateWithinCalendarRange(target, 3)) {
+      showNotification_(
+        `Calendar history is limited to 3 months back (${minCalendarDate}).`,
+        'warning'
+      );
+      setSelectedDate(minCalendarDate);
+      return;
+    }
+    setSelectedDate(target);
+  };
+
+  const handleStepDate = (offsetDays: number) => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const next = new Date(y, (m || 1) - 1, (d || 1) + offsetDays);
+    const yyyy = next.getFullYear();
+    const mm = String(next.getMonth() + 1).padStart(2, '0');
+    const dd = String(next.getDate()).padStart(2, '0');
+    handleDateChange(`${yyyy}-${mm}-${dd}`);
   };
 
   const handleCreateTechnician = async (techData: CreateTechnicianData) => {
@@ -1525,8 +1548,15 @@ export const DispatchCenter: React.FC = () => {
     setShowNotification(true);
   };
 
-  const openChecklistModal = (jobId: string, jobNotes?: string | null) => {
-    setChecklistDraftItems(parseChecklistFromNotes(jobNotes, jobId));
+  const openChecklistModal = (
+    jobId: string,
+    jobNotes?: string | null,
+    currentItems?: DispatchChecklistItem[]
+  ) => {
+    const initialItems = Array.isArray(currentItems)
+      ? currentItems.filter(isValidChecklistItem).map(mapChecklistItem)
+      : parseChecklistFromNotes(jobNotes, jobId);
+    setChecklistDraftItems(initialItems);
     setChecklistModalJobId(jobId);
     setChecklistModalOpen(true);
   };
@@ -1535,8 +1565,8 @@ export const DispatchCenter: React.FC = () => {
     if (!checklistModalJobId) return;
     const rawItems = Array.isArray(savedItems) ? savedItems : checklistDraftItems;
     const items = rawItems
-      .filter((i) => i != null && typeof i.text === 'string' && i.text.trim().length > 0)
-      .map((i) => ({ ...i, text: i.text.trim() }));
+      .filter(isValidChecklistItem)
+      .map(mapChecklistItem);
     try {
       const currentJob = scheduledJobs.find((j) => j.id === checklistModalJobId);
       const currentReq = serviceRequests.find((r) => r.id === checklistModalJobId);
@@ -1587,12 +1617,13 @@ export const DispatchCenter: React.FC = () => {
         // Ignore storage restrictions
       }
 
-      // Update active relations state immediately
+      // Commit updated checklist to the right panel only after Save succeeds
       setSelectedJobRelations((prev) => ({
         technicianPhotos: prev?.technicianPhotos || [],
         comments: prev?.comments || [],
         checklistItems: items,
       }));
+      setChecklistDraftItems(items);
 
       showNotification_(
         '✅ Checklist saved! Technician will see the updated steps immediately.',
@@ -2048,12 +2079,12 @@ export const DispatchCenter: React.FC = () => {
                 size="small"
                 slotProps={{
                   inputLabel: { shrink: true },
-                  htmlInput: { min: getTodayString() },
+                  htmlInput: { min: minCalendarDate },
                 }}
               />
               {selectedDate < getTodayString() && (
-                <Alert severity="warning" sx={{ mt: 1, fontSize: '0.75rem', py: 0.5 }}>
-                  Viewing past date ({selectedDate}). Scheduling and rescheduling to past dates is blocked.
+                <Alert severity="info" sx={{ mt: 1, fontSize: '0.75rem', py: 0.5 }}>
+                  Viewing historical schedule ({selectedDate}). Past dates up to 3 months back are viewable; scheduling new jobs onto past time slots is disabled.
                 </Alert>
               )}
               {srError && (
@@ -2182,21 +2213,64 @@ export const DispatchCenter: React.FC = () => {
             <Typography variant="h5" className={styles.dashboardCenterTitle}>
               Dispatch Command Center
             </Typography>
-            <Chip
-              label={new Date(selectedDate + 'T00:00:00').toLocaleDateString(
-                undefined,
-                {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <IconButton
+                size="small"
+                aria-label="Previous day"
+                onClick={() => handleStepDate(-1)}
+                disabled={selectedDate <= minCalendarDate}
+                title={
+                  selectedDate <= minCalendarDate
+                    ? `Earliest available date (${minCalendarDate})`
+                    : 'Previous day'
                 }
+                sx={{ border: '1px solid #e2e8f0', width: 28, height: 28 }}
+              >
+                <ChevronLeftIcon fontSize="small" />
+              </IconButton>
+              <Chip
+                label={new Date(selectedDate + 'T00:00:00').toLocaleDateString(
+                  undefined,
+                  {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  }
+                )}
+                color="primary"
+                variant="outlined"
+                size="small"
+                className={styles.dashboardDateChip}
+              />
+              <IconButton
+                size="small"
+                aria-label="Next day"
+                onClick={() => handleStepDate(1)}
+                title="Next day"
+                sx={{ border: '1px solid #e2e8f0', width: 28, height: 28 }}
+              >
+                <ChevronRightIcon fontSize="small" />
+              </IconButton>
+              {selectedDate !== getTodayString() && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => handleDateChange(getTodayString())}
+                  sx={{
+                    minWidth: 'auto',
+                    px: 1,
+                    py: 0.25,
+                    height: 28,
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    textTransform: 'none',
+                  }}
+                >
+                  Today
+                </Button>
               )}
-              color="primary"
-              variant="outlined"
-              size="small"
-              className={styles.dashboardDateChip}
-            />
+            </Box>
           </Box>
           <Typography variant="body2" className={styles.dashboardSubtitle}>
             Drag and drop service requests to schedule technicians
@@ -2772,7 +2846,7 @@ export const DispatchCenter: React.FC = () => {
 
                   {(() => {
                     const activeChecklistItems =
-                      selectedJobRelations?.checklistItems && selectedJobRelations.checklistItems.length > 0
+                      selectedJobRelations !== null
                         ? selectedJobRelations.checklistItems
                         : rightPanelJob?.notes || selectedServiceReq?.notes
                         ? parseChecklistFromNotes(
@@ -2815,7 +2889,8 @@ export const DispatchCenter: React.FC = () => {
                           onManageClick={() =>
                             openChecklistModal(
                               rightPanelJob?.id || selectedServiceReq?.id || selectedRequest || '',
-                              rightPanelJob?.notes || selectedServiceReq?.notes
+                              rightPanelJob?.notes || selectedServiceReq?.notes,
+                              activeChecklistItems
                             )
                           }
                         />
@@ -2958,7 +3033,6 @@ export const DispatchCenter: React.FC = () => {
         onClose={() => setChecklistModalOpen(false)}
         jobId={checklistModalJobId}
         items={checklistDraftItems}
-        onItemsChange={setChecklistDraftItems}
         onSave={handleChecklistSave}
         updateScheduledJob={updateScheduledJob}
         onNotification={showNotification_}

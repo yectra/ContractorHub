@@ -299,3 +299,48 @@ export function validateZipCode(
 
   return undefined;
 }
+
+export const CHECKLIST_STEP_MAX_LENGTH = 250;
+
+/**
+ * Strips invisible and zero-width characters (U+200B..U+200D, U+FEFF)
+ * that could otherwise bypass empty/whitespace checks.
+ */
+export function stripInvisibleChars(value: string | null | undefined): string {
+  return (value ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+}
+
+/**
+ * Normalizes and validates a checklist step input.
+ * - Strips invisible/zero-width spaces.
+ * - Rejects empty or whitespace-only text.
+ * - Enforces the 250-character maximum length.
+ */
+export function validateChecklistStep(
+  rawValue: string | null | undefined
+): { valid: boolean; text: string; error?: string } {
+  const cleaned = stripInvisibleChars(rawValue);
+  const trimmed = cleaned.trim();
+
+  if (trimmed.length === 0) {
+    return {
+      valid: false,
+      text: '',
+      error: 'Step description cannot be empty or whitespace only.',
+    };
+  }
+
+  if (trimmed.length > CHECKLIST_STEP_MAX_LENGTH) {
+    return {
+      valid: false,
+      text: trimmed.slice(0, CHECKLIST_STEP_MAX_LENGTH),
+      error: `Step description cannot exceed ${CHECKLIST_STEP_MAX_LENGTH} characters.`,
+    };
+  }
+
+  return {
+    valid: true,
+    text: trimmed,
+  };
+}
+
