@@ -4,6 +4,13 @@ import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../amplify/data/resource';
 import outputs from '../../amplify_outputs.json';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
+import {
+  validateRequiredText,
+  validateEmail,
+  validatePhone,
+  validateNumericField,
+  validateEstimatedDuration,
+} from '../utils/validation';
 
 // Detect if Amplify is configured with a backend
 export const isAmplifyConfigured = Boolean(
@@ -468,6 +475,17 @@ export const serviceRequestAPI = {
   },
 
   async createServiceRequest(data: any) {
+    const validationError =
+      validateRequiredText(data?.client, 'Client', 1) ||
+      validateRequiredText(data?.service, 'Service description', 3) ||
+      validateRequiredText(data?.location, 'Location', 2) ||
+      (data?.estimatedDuration !== undefined
+        ? validateEstimatedDuration(data.estimatedDuration)
+        : undefined);
+    if (validationError) {
+      throw new Error(validationError);
+    }
+
     if (client) {
       const response = await client.models.ServiceRequest.create(data);
       return response.data;
@@ -486,6 +504,17 @@ export const serviceRequestAPI = {
   },
 
   async updateServiceRequest(id: string, data: any) {
+    const validationError =
+      (data?.client !== undefined ? validateRequiredText(data.client, 'Client', 1) : undefined) ||
+      (data?.service !== undefined ? validateRequiredText(data.service, 'Service description', 3) : undefined) ||
+      (data?.location !== undefined ? validateRequiredText(data.location, 'Location', 2) : undefined) ||
+      (data?.estimatedDuration !== undefined
+        ? validateEstimatedDuration(data.estimatedDuration)
+        : undefined);
+    if (validationError) {
+      throw new Error(validationError);
+    }
+
     if (client) {
       const response = await client.models.ServiceRequest.update({ id, ...data });
       return response.data;
@@ -742,6 +771,15 @@ export const scheduledJobAPI = {
   },
 
   async createScheduledJob(data: any) {
+    const durationError = validateNumericField(data?.duration, {
+      fieldLabel: 'Job duration',
+      required: true,
+      allowZero: false,
+    });
+    if (durationError) {
+      throw new Error(durationError);
+    }
+
     if (client) {
       const response = await client.models.ScheduledJob.create(data);
       return response.data;
@@ -761,6 +799,17 @@ export const scheduledJobAPI = {
   },
 
   async updateScheduledJob(id: string, data: any) {
+    if (data?.duration !== undefined) {
+      const durationError = validateNumericField(data.duration, {
+        fieldLabel: 'Job duration',
+        required: true,
+        allowZero: false,
+      });
+      if (durationError) {
+        throw new Error(durationError);
+      }
+    }
+
     if (client) {
       const response = await client.models.ScheduledJob.update({ id, ...data });
       return response.data;
@@ -1175,6 +1224,19 @@ export const clientAPI = {
   },
 
   async createClient(data: any) {
+    const validationError =
+      validateRequiredText(data?.name, 'Client name', 2) ||
+      validateEmail(data?.email, { required: false }) ||
+      validatePhone(data?.phone, { required: false, minDigits: 7, maxDigits: 15 }) ||
+      validateNumericField(data?.outstandingBalance, {
+        fieldLabel: 'Outstanding balance',
+        required: false,
+        allowZero: true,
+      });
+    if (validationError) {
+      throw new Error(validationError);
+    }
+
     if (client) {
       const response = await client.models.Client.create(data);
       return response.data;
@@ -1194,6 +1256,23 @@ export const clientAPI = {
   },
 
   async updateClient(id: string, data: any) {
+    const validationError =
+      (data?.name !== undefined ? validateRequiredText(data.name, 'Client name', 2) : undefined) ||
+      (data?.email !== undefined ? validateEmail(data.email, { required: false }) : undefined) ||
+      (data?.phone !== undefined
+        ? validatePhone(data.phone, { required: false, minDigits: 7, maxDigits: 15 })
+        : undefined) ||
+      (data?.outstandingBalance !== undefined
+        ? validateNumericField(data.outstandingBalance, {
+            fieldLabel: 'Outstanding balance',
+            required: false,
+            allowZero: true,
+          })
+        : undefined);
+    if (validationError) {
+      throw new Error(validationError);
+    }
+
     if (client) {
       const response = await client.models.Client.update({ id, ...data });
       return response.data;

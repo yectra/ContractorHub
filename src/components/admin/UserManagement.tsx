@@ -56,6 +56,11 @@ import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import styles from '../../styles/UI/UserManagement.module.scss';
 
 import { technicianAPI } from '../../services/api';
+import {
+  validateRequiredText,
+  validateEmail,
+  validatePhone,
+} from '../../utils/validation';
 
 // Types definition
 export interface UserAccount {
@@ -172,6 +177,8 @@ export default function UserManagement() {
   const [formStatus, setFormStatus] = useState<'Active' | 'Inactive'>('Active');
   const [formSpecialty, setFormSpecialty] = useState<'Plumbing' | 'HVAC' | 'Electrical' | 'General'>('General');
   const [formPermissions, setFormPermissions] = useState<string[]>(ROLE_PRESETS.Technician);
+  const [formErrors, setFormErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
+  const [formTouched, setFormTouched] = useState<{ name?: boolean; email?: boolean; phone?: boolean }>({});
 
   // Push Token Viewer States
   const [tokenDialogOpen, setTokenDialogOpen] = useState<boolean>(false);
@@ -293,6 +300,8 @@ export default function UserManagement() {
     setFormStatus('Active');
     setFormSpecialty('General');
     setFormPermissions([...ROLE_PRESETS.Technician]);
+    setFormErrors({});
+    setFormTouched({});
     setModalOpen(true);
   };
 
@@ -306,6 +315,8 @@ export default function UserManagement() {
     setFormStatus(user.status);
     setFormSpecialty(user.specialty || 'General');
     setFormPermissions(user.permissions || [...ROLE_PRESETS[user.role]]);
+    setFormErrors({});
+    setFormTouched({});
     setModalOpen(true);
   };
 
@@ -359,8 +370,15 @@ export default function UserManagement() {
     const cleanEmail = formEmail.trim().toLowerCase();
     const cleanPhone = formPhone.trim();
 
-    if (!cleanName || !cleanEmail || !cleanPhone) {
-      showSnackbar('Please fill all mandatory fields (Name, Email, Phone)', 'error');
+    const nameErr = validateRequiredText(formName, 'Full name', 2);
+    const emailErr = validateEmail(formEmail, { required: true });
+    const phoneErr = validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 });
+
+    setFormTouched({ name: true, email: true, phone: true });
+    setFormErrors({ name: nameErr, email: emailErr, phone: phoneErr });
+
+    if (nameErr || emailErr || phoneErr) {
+      showSnackbar(nameErr || emailErr || phoneErr || 'Please fix validation errors before submitting', 'error');
       return;
     }
 
@@ -1085,6 +1103,7 @@ export default function UserManagement() {
         <Box
           component="form"
           onSubmit={handleSubmitForm}
+          noValidate
           sx={{
             bgcolor: '#ffffff',
             borderRadius: '12px',
@@ -1139,7 +1158,25 @@ export default function UserManagement() {
                 required
                 placeholder="e.g. John Doe"
                 value={formName}
-                onChange={(e) => setFormName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormName(val);
+                  if (formTouched.name) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      name: validateRequiredText(val, 'Full name', 2),
+                    }));
+                  }
+                }}
+                onBlur={() => {
+                  setFormTouched((prev) => ({ ...prev, name: true }));
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    name: validateRequiredText(formName, 'Full name', 2),
+                  }));
+                }}
+                error={Boolean(formTouched.name && formErrors.name)}
+                helperText={formTouched.name ? formErrors.name : undefined}
                 sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px' } }}
               />
 
@@ -1150,7 +1187,25 @@ export default function UserManagement() {
                 required
                 placeholder="e.g. john@contractorsaas.com"
                 value={formEmail}
-                onChange={(e) => setFormEmail(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormEmail(val);
+                  if (formTouched.email) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      email: validateEmail(val, { required: true }),
+                    }));
+                  }
+                }}
+                onBlur={() => {
+                  setFormTouched((prev) => ({ ...prev, email: true }));
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    email: validateEmail(formEmail, { required: true }),
+                  }));
+                }}
+                error={Boolean(formTouched.email && formErrors.email)}
+                helperText={formTouched.email ? formErrors.email : undefined}
                 sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px' } }}
               />
 
@@ -1160,7 +1215,25 @@ export default function UserManagement() {
                 required
                 placeholder="e.g. 555-0199"
                 value={formPhone}
-                onChange={(e) => setFormPhone(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormPhone(val);
+                  if (formTouched.phone) {
+                    setFormErrors((prev) => ({
+                      ...prev,
+                      phone: validatePhone(val, { required: true, minDigits: 7, maxDigits: 15 }),
+                    }));
+                  }
+                }}
+                onBlur={() => {
+                  setFormTouched((prev) => ({ ...prev, phone: true }));
+                  setFormErrors((prev) => ({
+                    ...prev,
+                    phone: validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 }),
+                  }));
+                }}
+                error={Boolean(formTouched.phone && formErrors.phone)}
+                helperText={formTouched.phone ? formErrors.phone : undefined}
                 sx={{ '& .MuiOutlinedInput-root': { borderRadius: '8px' } }}
               />
 

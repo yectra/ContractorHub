@@ -12,6 +12,15 @@ import {
   findTechnicianConflict,
 } from '../../utils/jobHelpers';
 import { formatJobNumber } from '../../utils/formatters';
+import {
+  validateRequiredText,
+  validateEmail,
+  validatePhone,
+  validateNumericField,
+  validateGpsCoordinates,
+  validateZipCode,
+  validateEstimatedDuration,
+} from '../../utils/validation';
 import type { Schema } from '../../../amplify/data/resource';
 import styles from '../../styles/UI/ClientRecord.module.scss';
 import AppLayout from '../layout/AppLayout';
@@ -229,22 +238,44 @@ export default function ClientCRMRecord(): React.JSX.Element {
     return 'PENDING';
   }, [selectedClient]);
 
+  const validateClientFormSubmission = (formData: ClientFormData): string | undefined => {
+    return (
+      validateRequiredText(formData.name, 'Client name', 2) ||
+      validateEmail(formData.email, { required: false }) ||
+      validatePhone(formData.phone, { required: false, minDigits: 7, maxDigits: 15 }) ||
+      validateZipCode(formData.zipCode) ||
+      validateGpsCoordinates(formData.gps) ||
+      validateNumericField(formData.outstandingBalance, {
+        fieldLabel: 'Outstanding balance',
+        required: false,
+        allowZero: true,
+      })
+    );
+  };
+
   // Handle Edit Profile Save
   const handleEditProfileSubmit = async (formData: ClientFormData): Promise<void> => {
     if (!selectedClient || !selectedClient.id) return;
+
+    const validationError = validateClientFormSubmission(formData);
+    if (validationError) {
+      setErrorAlert(validationError);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(validationError);
+    }
 
     try {
       const gpsLine = `GPS: ${formData.gps}`;
       const finalNotes = formData.notes.trim() ? `${formData.notes.trim()}\n${gpsLine}` : gpsLine;
 
       await updateClient(selectedClient.id, {
-        name: formData.name,
-        phone: formData.phone,
-        email: formData.email,
-        address: formData.address,
-        city: formData.city,
-        state: formData.state,
-        zipCode: formData.zipCode,
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        address: formData.address.trim(),
+        city: formData.city.trim(),
+        state: formData.state.trim(),
+        zipCode: formData.zipCode.trim(),
         outstandingBalance: formData.outstandingBalance,
         preferenceNotes: formData.preferenceNotes,
         notes: finalNotes,
@@ -263,6 +294,13 @@ export default function ClientCRMRecord(): React.JSX.Element {
 
   // Handle Create Client
   const handleCreateClientSubmit = async (formData: ClientFormData): Promise<void> => {
+    const validationError = validateClientFormSubmission(formData);
+    if (validationError) {
+      setErrorAlert(validationError);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(validationError);
+    }
+
     try {
       const gpsLine = `GPS: ${formData.gps}`;
       const finalNotes = formData.preferenceNotes.trim() 
@@ -270,13 +308,13 @@ export default function ClientCRMRecord(): React.JSX.Element {
         : gpsLine;
 
       const created = await createClient({
-        name: formData.name,
-        phone: formData.phone,
-        email: formData.email,
-        address: formData.address,
-        city: formData.city,
-        state: formData.state,
-        zipCode: formData.zipCode,
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        address: formData.address.trim(),
+        city: formData.city.trim(),
+        state: formData.state.trim(),
+        zipCode: formData.zipCode.trim(),
         outstandingBalance: formData.outstandingBalance,
         preferenceNotes: formData.preferenceNotes,
         notes: finalNotes,
@@ -324,9 +362,30 @@ export default function ClientCRMRecord(): React.JSX.Element {
     }
   };
 
+  const validateJobFormSubmission = (formData: JobFormData): string | undefined => {
+    const serviceError = validateRequiredText(formData.service, 'Service description', 3);
+    if (serviceError) return serviceError;
+
+    const durationError = validateEstimatedDuration(formData.estimatedDuration);
+    if (durationError) return durationError;
+
+    if (formData.status !== 'Unassigned' && !formData.assignedTechnicianId?.trim()) {
+      return 'Please assign a technician when status is not Unassigned.';
+    }
+
+    return undefined;
+  };
+
   // Handle Quick Create Job
   const handleCreateJobSubmit = async (formData: JobFormData): Promise<void> => {
     if (!selectedClient) return;
+
+    const fieldValidationError = validateJobFormSubmission(formData);
+    if (fieldValidationError) {
+      setErrorAlert(fieldValidationError);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(fieldValidationError);
+    }
 
     try {
       const scheduledDate = formData.scheduledDate || getTodayString();
@@ -492,6 +551,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
   // Handle Edit Job Submit
   const handleEditJobSubmit = async (formData: JobFormData): Promise<void> => {
     if (!selectedJob || !selectedJob.id) return;
+
+    const fieldValidationError = validateJobFormSubmission(formData);
+    if (fieldValidationError) {
+      setErrorAlert(fieldValidationError);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(fieldValidationError);
+    }
+
     try {
       const existingSchedJob = scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id);
       const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';

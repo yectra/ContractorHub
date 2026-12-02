@@ -10,6 +10,10 @@ import {
   findTechnicianConflict,
   type ScheduledJobLike,
 } from '../../../utils/jobHelpers';
+import {
+  validateRequiredText,
+  validateEstimatedDuration,
+} from '../../../utils/validation';
 
 type ServiceRequest = Schema['ServiceRequest']['type'];
 type Technician = Schema['Technician']['type'];
@@ -126,8 +130,20 @@ export default function JobModal({
   onSubmit,
 }: JobModalProps) {
   const [formData, setFormData] = useState<JobFormData>(INITIAL_FORM_DATA);
-  const [errors, setErrors] = useState<{ service?: string; scheduledDate?: string; requestTime?: string }>({});
-  const [touched, setTouched] = useState<{ service?: boolean; scheduledDate?: boolean; requestTime?: boolean }>({});
+  const [errors, setErrors] = useState<{
+    service?: string;
+    scheduledDate?: string;
+    requestTime?: string;
+    estimatedDuration?: string;
+    assignedTechnicianId?: string;
+  }>({});
+  const [touched, setTouched] = useState<{
+    service?: boolean;
+    scheduledDate?: boolean;
+    requestTime?: boolean;
+    estimatedDuration?: boolean;
+    assignedTechnicianId?: boolean;
+  }>({});
   const [confirmConflictOverride, setConfirmConflictOverride] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -164,11 +180,15 @@ export default function JobModal({
   }, [job, isOpen, initialScheduledDate]);
 
   const validateService = (value: string): string | undefined => {
-    if (!value.trim()) {
-      return 'Service description is required.';
-    }
-    if (value.trim().length < 3) {
-      return 'Service description must be at least 3 characters.';
+    return validateRequiredText(value, 'Service description', 3);
+  };
+
+  const validateTechnicianForStatus = (
+    techId: string,
+    status: JobFormData['status']
+  ): string | undefined => {
+    if (status !== 'Unassigned' && !techId.trim()) {
+      return 'Please assign a technician when status is not Unassigned.';
     }
     return undefined;
   };
@@ -252,19 +272,37 @@ export default function JobModal({
       setConfirmConflictOverride(false);
     }
 
-    setFormData((prev) => {
-      const updated = { ...prev, [field]: value };
-      // Automatically set status to Assigned if a technician is selected and previous status was Unassigned
-      if (field === 'assignedTechnicianId' && value && prev.status === 'Unassigned') {
-        updated.status = 'Assigned';
-      } else if (field === 'assignedTechnicianId' && !value && prev.status === 'Assigned') {
-        updated.status = 'Unassigned';
-      }
-      return updated;
-    });
+    const nextTech =
+      field === 'assignedTechnicianId' ? value : formData.assignedTechnicianId;
+    let nextStatus =
+      field === 'status' ? (value as JobFormData['status']) : formData.status;
+
+    if (field === 'assignedTechnicianId' && value && formData.status === 'Unassigned') {
+      nextStatus = 'Assigned';
+    } else if (field === 'assignedTechnicianId' && !value && formData.status === 'Assigned') {
+      nextStatus = 'Unassigned';
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+      status: nextStatus,
+    }));
 
     if (field === 'service' && touched.service) {
       setErrors((prev) => ({ ...prev, service: validateService(value) }));
+    }
+    if (field === 'estimatedDuration' && touched.estimatedDuration) {
+      setErrors((prev) => ({
+        ...prev,
+        estimatedDuration: validateEstimatedDuration(value),
+      }));
+    }
+    if ((field === 'assignedTechnicianId' || field === 'status') && touched.assignedTechnicianId) {
+      setErrors((prev) => ({
+        ...prev,
+        assignedTechnicianId: validateTechnicianForStatus(nextTech, nextStatus),
+      }));
     }
   };
 
@@ -272,6 +310,21 @@ export default function JobModal({
     if (field === 'service') {
       setTouched((prev) => ({ ...prev, service: true }));
       setErrors((prev) => ({ ...prev, service: validateService(formData.service) }));
+    } else if (field === 'estimatedDuration') {
+      setTouched((prev) => ({ ...prev, estimatedDuration: true }));
+      setErrors((prev) => ({
+        ...prev,
+        estimatedDuration: validateEstimatedDuration(formData.estimatedDuration),
+      }));
+    } else if (field === 'assignedTechnicianId' || field === 'status') {
+      setTouched((prev) => ({ ...prev, assignedTechnicianId: true }));
+      setErrors((prev) => ({
+        ...prev,
+        assignedTechnicianId: validateTechnicianForStatus(
+          formData.assignedTechnicianId,
+          formData.status
+        ),
+      }));
     }
   };
 
@@ -288,10 +341,30 @@ export default function JobModal({
     e.preventDefault();
 
     const serviceError = validateService(formData.service);
-    setTouched({ service: true, scheduledDate: true, requestTime: true });
-    setErrors({ service: serviceError });
+    const durationError = validateEstimatedDuration(formData.estimatedDuration);
+    const technicianError = validateTechnicianForStatus(
+      formData.assignedTechnicianId,
+      formData.status
+    );
+    const requestTimeError = !formData.requestTime?.trim()
+      ? 'Requested time slot is required.'
+      : undefined;
 
-    if (serviceError) {
+    setTouched({
+      service: true,
+      scheduledDate: true,
+      requestTime: true,
+      estimatedDuration: true,
+      assignedTechnicianId: true,
+    });
+    setErrors({
+      service: serviceError,
+      estimatedDuration: durationError,
+      assignedTechnicianId: technicianError,
+      requestTime: requestTimeError,
+    });
+
+    if (serviceError || durationError || technicianError || requestTimeError) {
       return;
     }
 
@@ -425,7 +498,8 @@ export default function JobModal({
               id="job-technician-select"
               value={formData.assignedTechnicianId}
               onChange={(e) => handleChange('assignedTechnicianId', e.target.value)}
-              className={styles.formSelect}
+              onBlur={() => handleBlur('assignedTechnicianId')}
+              className={`${styles.formSelect} ${errors.assignedTechnicianId ? styles.inputError : ''}`}
               disabled={submitting}
             >
               <option value="">Unassigned (Queue)</option>
@@ -435,6 +509,9 @@ export default function JobModal({
                 </option>
               ))}
             </select>
+            {errors.assignedTechnicianId && (
+              <span className={styles.errorMessage}>{errors.assignedTechnicianId}</span>
+            )}
           </div>
 
           <div className={styles.formGroupFlex1}>
@@ -445,6 +522,7 @@ export default function JobModal({
               id="job-status-select"
               value={formData.status}
               onChange={(e) => handleChange('status', e.target.value as 'Unassigned' | 'Assigned' | 'InProgress' | 'Completed')}
+              onBlur={() => handleBlur('status')}
               className={styles.formSelect}
               disabled={submitting}
             >
@@ -481,7 +559,7 @@ export default function JobModal({
               id="job-time-select"
               value={formData.requestTime}
               onChange={(e) => handleChange('requestTime', e.target.value)}
-              className={`${styles.formSelect} ${pastDateTimeError && formData.scheduledDate === getTodayString() ? styles.inputError : ''}`}
+              className={`${styles.formSelect} ${(pastDateTimeError && formData.scheduledDate === getTodayString()) || errors.requestTime ? styles.inputError : ''}`}
               disabled={submitting}
             >
               {TIME_SLOTS.map((slot) => {
@@ -495,6 +573,9 @@ export default function JobModal({
                 );
               })}
             </select>
+            {errors.requestTime && (
+              <span className={styles.errorMessage}>{errors.requestTime}</span>
+            )}
           </div>
 
           <div className={styles.formGroupFlex1}>
@@ -505,7 +586,8 @@ export default function JobModal({
               id="job-duration-select"
               value={formData.estimatedDuration}
               onChange={(e) => handleChange('estimatedDuration', e.target.value)}
-              className={styles.formSelect}
+              onBlur={() => handleBlur('estimatedDuration')}
+              className={`${styles.formSelect} ${errors.estimatedDuration ? styles.inputError : ''}`}
               disabled={submitting}
             >
               <option value="1 hour">1 hour</option>
@@ -514,6 +596,9 @@ export default function JobModal({
               <option value="4 hours">4 hours</option>
               <option value="Full Day">Full Day</option>
             </select>
+            {errors.estimatedDuration && (
+              <span className={styles.errorMessage}>{errors.estimatedDuration}</span>
+            )}
           </div>
         </div>
 

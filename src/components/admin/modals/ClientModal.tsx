@@ -2,6 +2,14 @@ import React, { useState, useEffect } from 'react';
 import Modal from './Modal';
 import styles from '../../../styles/UI/ClientModal.module.scss';
 import type { Schema } from '../../../../amplify/data/resource';
+import {
+  validateRequiredText,
+  validateEmail,
+  validatePhone,
+  validateNumericField,
+  validateGpsCoordinates,
+  validateZipCode,
+} from '../../../utils/validation';
 
 type Client = Schema['Client']['type'];
 
@@ -71,12 +79,14 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
   const [formData, setFormData] = useState<ClientFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<{ [key: string]: string | undefined }>({});
   const [touched, setTouched] = useState<{ [key: string]: boolean | undefined }>({});
+  const [balanceBadInput, setBalanceBadInput] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setErrors({});
       setTouched({});
+      setBalanceBadInput(false);
       setSubmitting(false);
 
       if (client) {
@@ -103,43 +113,54 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
     }
   }, [client, isOpen]);
 
-  const validateField = (field: string, value: string): string | undefined => {
+  const validateField = (field: string, value: string, isBadNumberInput = false): string | undefined => {
     switch (field) {
       case 'name':
-        if (!value.trim()) return 'Client name is required.';
-        if (value.trim().length < 2) return 'Client name must be at least 2 characters.';
-        return undefined;
+        return validateRequiredText(value, 'Client name', 2);
       case 'email':
-        if (value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) {
-          return 'Please enter a valid email address.';
-        }
-        return undefined;
+        return validateEmail(value, { required: false });
       case 'phone':
-        if (value.trim() && value.replace(/[^\d]/g, '').length < 7) {
-          return 'Please enter a valid phone number (minimum 7 digits).';
-        }
-        return undefined;
+        return validatePhone(value, { required: false, minDigits: 7, maxDigits: 15 });
+      case 'zipCode':
+        return validateZipCode(value);
+      case 'gps':
+        return validateGpsCoordinates(value);
       case 'outstandingBalance':
-        if (value && (isNaN(Number(value)) || Number(value) < 0)) {
-          return 'Outstanding balance must be a non-negative number.';
+        if (isBadNumberInput) {
+          return 'Outstanding balance must be a valid number.';
         }
-        return undefined;
+        // Explicitly allow 0.00 (paid-in-full balance) while blocking negative values, NaN, Infinity, and non-numeric strings
+        return validateNumericField(value, {
+          fieldLabel: 'Outstanding balance',
+          required: false,
+          allowZero: true,
+        });
       default:
         return undefined;
     }
   };
 
-  const handleChange = (field: keyof ClientFormData, value: string) => {
+  const handleChange = (field: keyof ClientFormData, value: string, isBadNumberInput = false) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    if (touched[field]) {
-      const error = validateField(field, value);
+    if (field === 'outstandingBalance') {
+      setBalanceBadInput(isBadNumberInput);
+    }
+    if (touched[field] || isBadNumberInput) {
+      if (isBadNumberInput) {
+        setTouched((prev) => ({ ...prev, [field]: true }));
+      }
+      const error = validateField(field, value, isBadNumberInput);
       setErrors((prev) => ({ ...prev, [field]: error }));
     }
   };
 
   const handleBlur = (field: keyof ClientFormData) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
-    const error = validateField(field, formData[field]);
+    const error = validateField(
+      field,
+      formData[field],
+      field === 'outstandingBalance' ? balanceBadInput : false
+    );
     setErrors((prev) => ({ ...prev, [field]: error }));
   };
 
@@ -148,6 +169,7 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
     setFormData(INITIAL_FORM_DATA);
     setErrors({});
     setTouched({});
+    setBalanceBadInput(false);
     onClose();
   };
 
@@ -158,12 +180,16 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
     const nameError = validateField('name', formData.name);
     const emailError = validateField('email', formData.email);
     const phoneError = validateField('phone', formData.phone);
-    const balanceError = validateField('outstandingBalance', formData.outstandingBalance);
+    const zipError = validateField('zipCode', formData.zipCode);
+    const gpsError = validateField('gps', formData.gps);
+    const balanceError = validateField('outstandingBalance', formData.outstandingBalance, balanceBadInput);
 
     const validationErrors = {
       name: nameError,
       email: emailError,
       phone: phoneError,
+      zipCode: zipError,
+      gps: gpsError,
       outstandingBalance: balanceError,
     };
 
@@ -171,13 +197,18 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
       name: true,
       email: true,
       phone: true,
+      zipCode: true,
+      gps: true,
       outstandingBalance: true,
     });
     setErrors(validationErrors);
 
-    if (nameError || emailError || phoneError || balanceError) {
+    if (nameError || emailError || phoneError || zipError || gpsError || balanceError) {
       return;
     }
+
+    const trimmedBalance = formData.outstandingBalance.trim();
+    const formattedBalance = trimmedBalance ? Number(trimmedBalance).toFixed(2) : '0.00';
 
     setSubmitting(true);
     try {
@@ -191,7 +222,7 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
         state: formData.state.trim(),
         zipCode: formData.zipCode.trim(),
         gps: formData.gps.trim(),
-        outstandingBalance: formData.outstandingBalance || '0.00',
+        outstandingBalance: formattedBalance,
         preferenceNotes: formData.preferenceNotes.trim(),
         notes: formData.notes.trim(),
       });
@@ -199,6 +230,7 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
       setFormData(INITIAL_FORM_DATA);
       setErrors({});
       setTouched({});
+      setBalanceBadInput(false);
     } catch (err) {
       console.error('Error in ClientModal submit:', err);
       // Keep modal open so user can rectify and retry
@@ -324,9 +356,11 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
               placeholder="07001"
               value={formData.zipCode}
               onChange={(e) => handleChange('zipCode', e.target.value)}
-              className={styles.formInput}
+              onBlur={() => handleBlur('zipCode')}
+              className={`${styles.formInput} ${errors.zipCode ? styles.inputError : ''}`}
               disabled={submitting}
             />
+            {errors.zipCode && <span className={styles.errorMessage}>{errors.zipCode}</span>}
           </div>
         </div>
 
@@ -342,9 +376,11 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
               placeholder="37.7749, -122.4194"
               value={formData.gps}
               onChange={(e) => handleChange('gps', e.target.value)}
-              className={styles.formInput}
+              onBlur={() => handleBlur('gps')}
+              className={`${styles.formInput} ${errors.gps ? styles.inputError : ''}`}
               disabled={submitting}
             />
+            {errors.gps && <span className={styles.errorMessage}>{errors.gps}</span>}
           </div>
           <div className={styles.formGroupFlex1}>
             <label className={styles.formLabel} htmlFor="client-balance-input">
@@ -357,7 +393,13 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
               min="0"
               placeholder="0.00"
               value={formData.outstandingBalance}
-              onChange={(e) => handleChange('outstandingBalance', e.target.value)}
+              onChange={(e) =>
+                handleChange(
+                  'outstandingBalance',
+                  e.target.value,
+                  Boolean(e.target.validity?.badInput)
+                )
+              }
               onBlur={() => handleBlur('outstandingBalance')}
               className={`${styles.formInput} ${errors.outstandingBalance ? styles.inputError : ''}`}
               disabled={submitting}

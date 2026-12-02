@@ -49,6 +49,11 @@ import CheckIcon from '@mui/icons-material/Check';
 import styles from '../styles/UI/TechnicianManagement.module.scss';
 import { technicianAPI, scheduledJobAPI } from '../services/api';
 import type { Schema } from '../../amplify/data/resource';
+import {
+  validateRequiredText,
+  validateEmail,
+  validatePhone,
+} from '../utils/validation';
 
 export type TechnicianSpecialty = 'Plumbing' | 'HVAC' | 'Electrical' | 'General';
 
@@ -267,17 +272,11 @@ export default function TechnicianManagement() {
   const validateField = (field: 'name' | 'email' | 'phone', value: string) => {
     switch (field) {
       case 'name':
-        if (!value.trim()) return 'Technician name is required.';
-        if (value.trim().length < 2) return 'Name must be at least 2 characters.';
-        return undefined;
+        return validateRequiredText(value, 'Technician name', 2);
       case 'email':
-        if (!value.trim()) return 'Email address is required.';
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) return 'Please enter a valid email address.';
-        return undefined;
+        return validateEmail(value, { required: true });
       case 'phone':
-        if (!value.trim()) return 'Phone number is required.';
-        if (value.replace(/[^\d]/g, '').length < 7) return 'Please enter a valid phone number (min 7 digits).';
-        return undefined;
+        return validatePhone(value, { required: true, minDigits: 7, maxDigits: 15 });
       default:
         return undefined;
     }

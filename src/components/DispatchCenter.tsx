@@ -75,6 +75,7 @@ import {
   findTechnicianConflict,
   formatTimeSlot,
 } from '../utils/jobHelpers';
+import { validateRequiredText } from '../utils/validation';
 
 // Hours for the schedule grid (7 AM to 7 PM inclusive - 13 hourly slots)
 const hours = Array.from({ length: 13 }, (_, i) => i + 7);
@@ -1060,6 +1061,7 @@ export const DispatchCenter: React.FC = () => {
   const [editStatus, setEditStatus] = useState<
     'Unassigned' | 'Assigned' | 'InProgress' | 'Completed'
   >('Unassigned');
+  const [editErrors, setEditErrors] = useState<{ service?: string; location?: string }>({});
   const [syncedServiceReqKey, setSyncedServiceReqKey] = useState<string | null>(
     null
   );
@@ -1085,8 +1087,10 @@ export const DispatchCenter: React.FC = () => {
     setEditNotes(selectedServiceReq.notes || '');
     setEditType(selectedServiceReq.type || 'Scheduled');
     setEditStatus(selectedServiceReq.status || 'Unassigned');
+    setEditErrors({});
   } else if (!selectedServiceReq && syncedServiceReqKey) {
     setSyncedServiceReqKey(null);
+    setEditErrors({});
   }
 
   // Linked scheduled job for checklist manager and inspection details
@@ -1258,6 +1262,23 @@ export const DispatchCenter: React.FC = () => {
       return;
     }
 
+    const serviceError = validateRequiredText(editService, 'Service description', 3);
+    const locationError = validateRequiredText(editLocation, 'Location', 2);
+
+    if (serviceError || locationError) {
+      setEditErrors({ service: serviceError, location: locationError });
+      showNotification_(
+        serviceError || locationError || 'Please complete all required work order fields.',
+        'error'
+      );
+      return;
+    }
+
+    setEditErrors({});
+    const trimmedService = editService.trim();
+    const trimmedLocation = editLocation.trim();
+    const trimmedNotes = editNotes.trim();
+
     try {
       setIsSaving(true);
       const associated = scheduledJobs.find(
@@ -1286,10 +1307,10 @@ export const DispatchCenter: React.FC = () => {
       );
       if (reqExistsInSr) {
         await updateServiceRequest(selectedServiceReq.id!, {
-          service: editService,
+          service: trimmedService,
           priority: editPriority,
-          location: editLocation,
-          notes: editNotes,
+          location: trimmedLocation,
+          notes: trimmedNotes,
           type: editType,
           status: editStatus,
           assignedTechnicianId:
@@ -1310,7 +1331,7 @@ export const DispatchCenter: React.FC = () => {
 
           await updateScheduledJob(associated.id!, {
             status: jobStatus,
-            notes: editNotes,
+            notes: trimmedNotes,
           });
         }
       }
@@ -2471,8 +2492,26 @@ export const DispatchCenter: React.FC = () => {
                     <Box className={styles.dashboardFormStack}>
                       <TextField
                         label="Service Description"
+                        required
                         value={editService}
-                        onChange={(e) => setEditService(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditService(val);
+                          if (editErrors.service) {
+                            setEditErrors((prev) => ({
+                              ...prev,
+                              service: validateRequiredText(val, 'Service description', 3),
+                            }));
+                          }
+                        }}
+                        onBlur={() =>
+                          setEditErrors((prev) => ({
+                            ...prev,
+                            service: validateRequiredText(editService, 'Service description', 3),
+                          }))
+                        }
+                        error={Boolean(editErrors.service)}
+                        helperText={editErrors.service}
                         fullWidth
                         size="small"
                         disabled={isSaving}
@@ -2481,8 +2520,26 @@ export const DispatchCenter: React.FC = () => {
 
                       <TextField
                         label="Location"
+                        required
                         value={editLocation}
-                        onChange={(e) => setEditLocation(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditLocation(val);
+                          if (editErrors.location) {
+                            setEditErrors((prev) => ({
+                              ...prev,
+                              location: validateRequiredText(val, 'Location', 2),
+                            }));
+                          }
+                        }}
+                        onBlur={() =>
+                          setEditErrors((prev) => ({
+                            ...prev,
+                            location: validateRequiredText(editLocation, 'Location', 2),
+                          }))
+                        }
+                        error={Boolean(editErrors.location)}
+                        helperText={editErrors.location}
                         fullWidth
                         size="small"
                         disabled={isSaving}
