@@ -53,6 +53,8 @@ import {
   validateRequiredText,
   validateEmail,
   validatePhone,
+  normalizeDuplicateText,
+  normalizePhoneDigits,
 } from '../utils/validation';
 
 export type TechnicianSpecialty = 'Plumbing' | 'HVAC' | 'Electrical' | 'General';
@@ -272,11 +274,20 @@ export default function TechnicianManagement() {
   const validateField = (field: 'name' | 'email' | 'phone', value: string) => {
     switch (field) {
       case 'name':
-        return validateRequiredText(value, 'Technician name', 2);
+        return validateRequiredText(value, 'Technician name', 2) ||
+          (technicians.some((tech) =>
+            tech.id !== editingTech?.id && normalizeDuplicateText(tech.name) === normalizeDuplicateText(value)
+          ) ? 'A technician with this name already exists.' : undefined);
       case 'email':
-        return validateEmail(value, { required: true });
+        return validateEmail(value, { required: true }) ||
+          (technicians.some((tech) =>
+            tech.id !== editingTech?.id && normalizeDuplicateText(tech.email) === normalizeDuplicateText(value)
+          ) ? 'A technician with this email already exists.' : undefined);
       case 'phone':
-        return validatePhone(value, { required: true, minDigits: 7, maxDigits: 15 });
+        return validatePhone(value, { required: true, minDigits: 7, maxDigits: 15 }) ||
+          (technicians.some((tech) =>
+            tech.id !== editingTech?.id && normalizePhoneDigits(tech.phone) === normalizePhoneDigits(value)
+          ) ? 'A technician with this phone number already exists.' : undefined);
       default:
         return undefined;
     }
@@ -629,8 +640,7 @@ export default function TechnicianManagement() {
                 </FormControl>
               </Box>
 
-              {/* Blue Create Technician button */}
-              <Box className={styles.createButtonContainer}>
+              {/* <Box className={styles.createButtonContainer}>
                 <Button
                   id="create-technician-action-btn"
                   variant="contained"
@@ -640,7 +650,7 @@ export default function TechnicianManagement() {
                 >
                   + Create Technician
                 </Button>
-              </Box>
+              </Box> */}
             </Box>
           </Box>
 
@@ -920,7 +930,7 @@ export default function TechnicianManagement() {
         </Paper>
       </Box>
 
-      {/* â”€â”€ CREATE & EDIT TECHNICIAN MODAL â”€â”€ */}
+      {/* CREATE & EDIT TECHNICIAN MODAL */}
       <Modal
         open={modalOpen}
         onClose={handleCloseModal}
@@ -952,7 +962,7 @@ export default function TechnicianManagement() {
                     {formData.name.trim() || 'New Technician'}
                   </Typography>
                   <Typography className={styles.previewMeta}>
-                    {formData.specialty} â€¢ {formData.isAvailable ? 'Active (On Duty)' : 'Inactive (Off Duty)'}
+                    {formData.specialty}  {formData.isAvailable ? 'Active (On Duty)' : 'Inactive (Off Duty)'}
                   </Typography>
                 </Box>
               </Box>

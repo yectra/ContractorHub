@@ -127,6 +127,13 @@ export function normalizePhoneDigits(value: string | null | undefined): string {
 }
 
 /**
+ * Normalizes text identifiers for duplicate checks.
+ */
+export function normalizeDuplicateText(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
  * Validates a phone number by checking allowed formatting characters,
  * rejecting alphabetic characters, and enforcing valid digit counts (default 7–15).
  */

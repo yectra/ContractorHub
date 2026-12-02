@@ -6,6 +6,7 @@ import {
   validateRequiredText,
   validateEmail,
   validatePhone,
+  normalizeDuplicateText,
   validateNumericField,
   validateGpsCoordinates,
   validateZipCode,
@@ -31,6 +32,7 @@ interface ClientModalProps {
   isOpen: boolean;
   onClose: () => void;
   client: Client | null; // null for add client, client object for edit client
+  existingClients?: Client[];
   onSubmit: (clientData: ClientFormData) => Promise<void>;
 }
 
@@ -75,7 +77,7 @@ const INITIAL_FORM_DATA: ClientFormData = {
   notes: '',
 };
 
-export default function ClientModal({ isOpen, onClose, client, onSubmit }: ClientModalProps) {
+export default function ClientModal({ isOpen, onClose, client, existingClients = [], onSubmit }: ClientModalProps) {
   const [formData, setFormData] = useState<ClientFormData>(INITIAL_FORM_DATA);
   const [errors, setErrors] = useState<{ [key: string]: string | undefined }>({});
   const [touched, setTouched] = useState<{ [key: string]: boolean | undefined }>({});
@@ -115,8 +117,17 @@ export default function ClientModal({ isOpen, onClose, client, onSubmit }: Clien
 
   const validateField = (field: string, value: string, isBadNumberInput = false): string | undefined => {
     switch (field) {
-      case 'name':
-        return validateRequiredText(value, 'Client name', 2);
+      case 'name': {
+        const requiredError = validateRequiredText(value, 'Client name', 2);
+        if (requiredError) return requiredError;
+        const normalizedName = normalizeDuplicateText(value);
+        const duplicate = existingClients.some(
+          (existingClient) =>
+            (!client?.id || existingClient.id !== client.id) &&
+            normalizeDuplicateText(existingClient.name) === normalizedName
+        );
+        return duplicate ? 'A client with this name already exists.' : undefined;
+      }
       case 'email':
         return validateEmail(value, { required: false });
       case 'phone':

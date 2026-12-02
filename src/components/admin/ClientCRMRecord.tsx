@@ -16,6 +16,7 @@ import {
   validateRequiredText,
   validateEmail,
   validatePhone,
+  normalizeDuplicateText,
   validateNumericField,
   validateGpsCoordinates,
   validateZipCode,
@@ -257,6 +258,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
   const handleEditProfileSubmit = async (formData: ClientFormData): Promise<void> => {
     if (!selectedClient || !selectedClient.id) return;
 
+    const normalizedName = normalizeDuplicateText(formData.name);
+    if (clients.some((client) => client.id !== selectedClient.id && normalizeDuplicateText(client.name) === normalizedName)) {
+      const message = 'A client with this name already exists.';
+      setErrorAlert(message);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(message);
+    }
+
     const validationError = validateClientFormSubmission(formData);
     if (validationError) {
       setErrorAlert(validationError);
@@ -294,6 +303,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
 
   // Handle Create Client
   const handleCreateClientSubmit = async (formData: ClientFormData): Promise<void> => {
+    const normalizedName = normalizeDuplicateText(formData.name);
+    if (clients.some((client) => normalizeDuplicateText(client.name) === normalizedName)) {
+      const message = 'A client with this name already exists.';
+      setErrorAlert(message);
+      setTimeout(() => setErrorAlert(null), 5000);
+      throw new Error(message);
+    }
+
     const validationError = validateClientFormSubmission(formData);
     if (validationError) {
       setErrorAlert(validationError);
@@ -909,7 +926,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
           <div className={`${styles.card} ${styles.mainPanelCard}`}>
               <div className={styles.sectionTitle}>
                 <span>Financial Summary Panel</span>
-                <span className={styles.sectionSubtitle}>Live billing data</span>
+                {/* <span className={styles.sectionSubtitle}>Live billing data</span> */}
               </div>
               <div className={styles.metricGrid}>
               <div className={`${styles.metricCard} ${styles.statsCard} ${styles.outstandingInvoicesCard}`}>
@@ -1286,13 +1303,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
         isOpen={showEditModal}
         onClose={() => setShowEditModal(false)}
         client={selectedClient}
+        existingClients={clients}
         onSubmit={handleEditProfileSubmit}
       />
-
       <ClientModal
         isOpen={showNewClientModal}
         onClose={() => setShowNewClientModal(false)}
         client={null}
+        existingClients={clients}
         onSubmit={handleCreateClientSubmit}
       />
 

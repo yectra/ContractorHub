@@ -3042,6 +3042,7 @@ export const DispatchCenter: React.FC = () => {
       <CreateTechnicianModal
         isOpen={createTechModalOpen}
         onClose={() => setCreateTechModalOpen(false)}
+        existingTechnicians={technicians}
         onSubmit={handleCreateTechnician}
       />
 

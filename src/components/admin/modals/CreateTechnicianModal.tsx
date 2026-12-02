@@ -5,6 +5,8 @@ import {
   validateRequiredText,
   validateEmail,
   validatePhone,
+  normalizeDuplicateText,
+  normalizePhoneDigits,
 } from '../../../utils/validation';
 
 export type TechnicianSpecialty = 'Plumbing' | 'HVAC' | 'Electrical' | 'General';
@@ -22,6 +24,7 @@ export interface CreateTechnicianData {
 interface CreateTechnicianModalProps {
   isOpen: boolean;
   onClose: () => void;
+  existingTechnicians: Array<{ name?: string | null; email?: string | null; phone?: string | null }>;
   onSubmit: (technicianData: CreateTechnicianData) => Promise<void>;
 }
 
@@ -72,7 +75,7 @@ const INITIAL_FORM_STATE = {
   color: '#2563eb',
 };
 
-export default function CreateTechnicianModal({ isOpen, onClose, onSubmit }: CreateTechnicianModalProps) {
+export default function CreateTechnicianModal({ isOpen, onClose, existingTechnicians, onSubmit }: CreateTechnicianModalProps) {
   const [formData, setFormData] = useState(INITIAL_FORM_STATE);
   const [errors, setErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
   const [touched, setTouched] = useState<{ name?: boolean; email?: boolean; phone?: boolean }>({});
@@ -104,11 +107,20 @@ export default function CreateTechnicianModal({ isOpen, onClose, onSubmit }: Cre
   const validateField = (field: 'name' | 'email' | 'phone', value: string) => {
     switch (field) {
       case 'name':
-        return validateRequiredText(value, 'Technician name', 2);
+        return validateRequiredText(value, 'Technician name', 2) ||
+          (existingTechnicians.some((technician) =>
+            normalizeDuplicateText(technician.name) === normalizeDuplicateText(value)
+          ) ? 'A technician with this name already exists.' : undefined);
       case 'email':
-        return validateEmail(value, { required: true });
+        return validateEmail(value, { required: true }) ||
+          (existingTechnicians.some((technician) =>
+            normalizeDuplicateText(technician.email) === normalizeDuplicateText(value)
+          ) ? 'A technician with this email already exists.' : undefined);
       case 'phone':
-        return validatePhone(value, { required: true, minDigits: 7, maxDigits: 15 });
+        return validatePhone(value, { required: true, minDigits: 7, maxDigits: 15 }) ||
+          (existingTechnicians.some((technician) =>
+            normalizePhoneDigits(technician.phone) === normalizePhoneDigits(value)
+          ) ? 'A technician with this phone number already exists.' : undefined);
       default:
         return undefined;
     }

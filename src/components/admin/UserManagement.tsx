@@ -60,6 +60,8 @@ import {
   validateRequiredText,
   validateEmail,
   validatePhone,
+  normalizeDuplicateText,
+  normalizePhoneDigits,
 } from '../../utils/validation';
 
 // Types definition
@@ -370,9 +372,18 @@ export default function UserManagement() {
     const cleanEmail = formEmail.trim().toLowerCase();
     const cleanPhone = formPhone.trim();
 
-    const nameErr = validateRequiredText(formName, 'Full name', 2);
-    const emailErr = validateEmail(formEmail, { required: true });
-    const phoneErr = validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 });
+    const nameErr = validateRequiredText(formName, 'Full name', 2) ||
+      (users.some((user) =>
+        user.id !== selectedUser?.id && normalizeDuplicateText(user.name) === normalizeDuplicateText(cleanName)
+      ) ? 'A user with this name already exists.' : undefined);
+    const emailErr = validateEmail(formEmail, { required: true }) ||
+      (users.some((user) =>
+        user.id !== selectedUser?.id && normalizeDuplicateText(user.email) === normalizeDuplicateText(cleanEmail)
+      ) ? 'A user with this email already exists.' : undefined);
+    const phoneErr = validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 }) ||
+      (users.some((user) =>
+        user.id !== selectedUser?.id && normalizePhoneDigits(user.phone) === normalizePhoneDigits(cleanPhone)
+      ) ? 'A user with this phone number already exists.' : undefined);
 
     setFormTouched({ name: true, email: true, phone: true });
     setFormErrors({ name: nameErr, email: emailErr, phone: phoneErr });
@@ -749,7 +760,7 @@ export default function UserManagement() {
                 </FormControl>
               </Box>
 
-              <Box className={styles.createButtonContainer}>
+              {/* <Box className={styles.createButtonContainer}>
                 <Button
                   variant="contained"
                   color="primary"
@@ -759,7 +770,7 @@ export default function UserManagement() {
                 >
                   Create User
                 </Button>
-              </Box>
+              </Box> */}
             </Box>
           </Box>
 
@@ -1164,7 +1175,10 @@ export default function UserManagement() {
                   if (formTouched.name) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      name: validateRequiredText(val, 'Full name', 2),
+                      name: validateRequiredText(val, 'Full name', 2) ||
+                        (users.some((user) =>
+                          user.id !== selectedUser?.id && normalizeDuplicateText(user.name) === normalizeDuplicateText(val)
+                        ) ? 'A user with this name already exists.' : undefined),
                     }));
                   }
                 }}
@@ -1172,7 +1186,10 @@ export default function UserManagement() {
                   setFormTouched((prev) => ({ ...prev, name: true }));
                   setFormErrors((prev) => ({
                     ...prev,
-                    name: validateRequiredText(formName, 'Full name', 2),
+                    name: validateRequiredText(formName, 'Full name', 2) ||
+                      (users.some((user) =>
+                        user.id !== selectedUser?.id && normalizeDuplicateText(user.name) === normalizeDuplicateText(formName)
+                      ) ? 'A user with this name already exists.' : undefined),
                   }));
                 }}
                 error={Boolean(formTouched.name && formErrors.name)}
@@ -1193,7 +1210,10 @@ export default function UserManagement() {
                   if (formTouched.email) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      email: validateEmail(val, { required: true }),
+                      email: validateEmail(val, { required: true }) ||
+                        (users.some((user) =>
+                          user.id !== selectedUser?.id && normalizeDuplicateText(user.email) === normalizeDuplicateText(val)
+                        ) ? 'A user with this email already exists.' : undefined),
                     }));
                   }
                 }}
@@ -1201,7 +1221,10 @@ export default function UserManagement() {
                   setFormTouched((prev) => ({ ...prev, email: true }));
                   setFormErrors((prev) => ({
                     ...prev,
-                    email: validateEmail(formEmail, { required: true }),
+                    email: validateEmail(formEmail, { required: true }) ||
+                      (users.some((user) =>
+                        user.id !== selectedUser?.id && normalizeDuplicateText(user.email) === normalizeDuplicateText(formEmail)
+                      ) ? 'A user with this email already exists.' : undefined),
                   }));
                 }}
                 error={Boolean(formTouched.email && formErrors.email)}
@@ -1221,7 +1244,10 @@ export default function UserManagement() {
                   if (formTouched.phone) {
                     setFormErrors((prev) => ({
                       ...prev,
-                      phone: validatePhone(val, { required: true, minDigits: 7, maxDigits: 15 }),
+                      phone: validatePhone(val, { required: true, minDigits: 7, maxDigits: 15 }) ||
+                        (users.some((user) =>
+                          user.id !== selectedUser?.id && normalizePhoneDigits(user.phone) === normalizePhoneDigits(val)
+                        ) ? 'A user with this phone number already exists.' : undefined),
                     }));
                   }
                 }}
@@ -1229,7 +1255,10 @@ export default function UserManagement() {
                   setFormTouched((prev) => ({ ...prev, phone: true }));
                   setFormErrors((prev) => ({
                     ...prev,
-                    phone: validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 }),
+                    phone: validatePhone(formPhone, { required: true, minDigits: 7, maxDigits: 15 }) ||
+                      (users.some((user) =>
+                        user.id !== selectedUser?.id && normalizePhoneDigits(user.phone) === normalizePhoneDigits(formPhone)
+                      ) ? 'A user with this phone number already exists.' : undefined),
                   }));
                 }}
                 error={Boolean(formTouched.phone && formErrors.phone)}
