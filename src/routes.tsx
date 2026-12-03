@@ -78,12 +78,18 @@ export const router = createBrowserRouter([
   },
   {
     path: '/technician',
-    element: (
-      <RoleGuard allowedRoles={['Technician', 'Admin']}>
-        <FieldExecution />
-      </RoleGuard>
-    ),
+    element: <AppLayout activePage="tech-dashboard" hideSubHeader />,
     errorElement: <RouteErrorBoundary />,
+    children: [
+      {
+        index: true,
+        element: (
+          <RoleGuard allowedRoles={['Technician', 'Admin']}>
+            <FieldExecution />
+          </RoleGuard>
+        ),
+      },
+    ],
   },
   {
     path: '*',

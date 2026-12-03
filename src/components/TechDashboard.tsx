@@ -323,8 +323,7 @@ export default function TechDashboard() {
       title="Technician Schedule"
       subtitle="Live Calendar & Assigned Job Execution"
       activePage="tech-dashboard"
-      showBackButton
-      backTo="/admin"
+      showBackButton={false}
       fullWidth
       noScroll
     >
