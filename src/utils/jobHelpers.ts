@@ -3,6 +3,7 @@
  * Provides consistent date, hour, duration parsing and status mappings
  * between Client CRM records and the Dispatch Dashboard timeline.
  */
+import { CHECKLIST_STEP_MAX_LENGTH, stripInvisibleChars } from './validation.ts';
 
 /**
  * Returns today's date formatted as YYYY-MM-DD
@@ -358,6 +359,79 @@ export function isDateWithinCalendarRange(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
   const minDate = getCalendarMinDateString(monthsBack, referenceDate);
   return dateStr >= minDate;
+}
+
+export interface NormalizedChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+}
+
+/**
+ * Parses raw job/request notes (`CHECKLIST:[...]` or JSON object/array)
+ * into a structured notes object without losing checklist, comments, or photos.
+ */
+export function parseNotesObject(notes?: string | null): Record<string, unknown> {
+  if (!notes || typeof notes !== 'string') return {};
+  const trimmed = notes.trim();
+  if (!trimmed) return {};
+
+  if (trimmed.startsWith('CHECKLIST:')) {
+    try {
+      const parsed = JSON.parse(trimmed.replace('CHECKLIST:', ''));
+      if (Array.isArray(parsed)) {
+        return { checklist: parsed, checklistItems: parsed };
+      }
+    } catch {
+      return {};
+    }
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return { checklist: parsed, checklistItems: parsed };
+    }
+    if (parsed && typeof parsed === 'object') {
+      return { ...(parsed as Record<string, unknown>) };
+    }
+  } catch {
+    return { comment: trimmed };
+  }
+
+  return {};
+}
+
+/**
+ * Extracts normalized checklist items from a job/request notes string.
+ * Supports `CHECKLIST:[...]`, JSON `{ checklist / checklistItems: [...] }`, and JSON arrays `[...]`.
+ */
+export function extractChecklistFromNotes(notes?: string | null): NormalizedChecklistItem[] {
+  const obj = parseNotesObject(notes);
+  const raw = Array.isArray(obj.checklistItems)
+    ? obj.checklistItems
+    : Array.isArray(obj.checklist)
+    ? obj.checklist
+    : [];
+
+  return raw
+    .filter((item: unknown): item is Record<string, unknown> => {
+      if (item == null || typeof item !== 'object') return false;
+      const rec = item as Record<string, unknown>;
+      const rawText = rec.text ?? rec.title ?? rec.name;
+      return typeof rawText === 'string' && stripInvisibleChars(rawText).trim().length > 0;
+    })
+    .map((item, idx) => {
+      const rawText = String(item.text ?? item.title ?? item.name ?? '');
+      return {
+        id: String(item.id || `step-${idx + 1}`),
+        text: stripInvisibleChars(rawText)
+          .trim()
+          .slice(0, CHECKLIST_STEP_MAX_LENGTH),
+        checked: Boolean(item.checked ?? item.completed ?? false),
+      };
+    });
 }
 
 

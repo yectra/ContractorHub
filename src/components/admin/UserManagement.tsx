@@ -1235,6 +1235,7 @@ export default function UserManagement() {
               <TextField
                 fullWidth
                 label="Phone Number"
+                type="tel"
                 required
                 placeholder="e.g. 555-0199"
                 value={formPhone}

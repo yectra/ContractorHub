@@ -1352,9 +1352,31 @@ export const DispatchCenter: React.FC = () => {
           if (editStatus === 'InProgress') jobStatus = 'InProgress';
           else if (editStatus === 'Completed') jobStatus = 'Completed';
 
+          let finalScheduledNotes = trimmedNotes;
+          if (associated.notes && !trimmedNotes.startsWith('CHECKLIST:')) {
+            try {
+              const assocParsed = associated.notes.startsWith('CHECKLIST:')
+                ? { checklist: JSON.parse(associated.notes.replace('CHECKLIST:', '')) }
+                : JSON.parse(associated.notes);
+              if (
+                assocParsed &&
+                typeof assocParsed === 'object' &&
+                !Array.isArray(assocParsed) &&
+                (Array.isArray(assocParsed.checklist) || Array.isArray(assocParsed.checklistItems))
+              ) {
+                finalScheduledNotes = JSON.stringify({
+                  ...assocParsed,
+                  ...(trimmedNotes ? { initialNotes: trimmedNotes } : {}),
+                });
+              }
+            } catch {
+              // Keep trimmedNotes if associated.notes is plain text
+            }
+          }
+
           await updateScheduledJob(associated.id!, {
             status: jobStatus,
-            notes: trimmedNotes,
+            notes: finalScheduledNotes,
           });
         }
       }
@@ -1568,8 +1590,12 @@ export const DispatchCenter: React.FC = () => {
       .filter(isValidChecklistItem)
       .map(mapChecklistItem);
     try {
-      const currentJob = scheduledJobs.find((j) => j.id === checklistModalJobId);
-      const currentReq = serviceRequests.find((r) => r.id === checklistModalJobId);
+      const currentJob = scheduledJobs.find(
+        (j) => j.id === checklistModalJobId || j.serviceRequestId === checklistModalJobId
+      );
+      const currentReq = serviceRequests.find(
+        (r) => r.id === checklistModalJobId || r.id === currentJob?.serviceRequestId
+      );
 
       let updatedNotes = `CHECKLIST:${JSON.stringify(items)}`;
       const sourceNotes = currentJob?.notes || currentReq?.notes;
@@ -1588,15 +1614,17 @@ export const DispatchCenter: React.FC = () => {
         }
       }
 
-      if (currentJob) {
-        await updateScheduledJob(checklistModalJobId, {
+      if (currentJob?.id) {
+        await updateScheduledJob(currentJob.id, {
           notes: updatedNotes,
         });
-      } else if (currentReq) {
-        await updateServiceRequest(checklistModalJobId, {
+      }
+      if (currentReq?.id) {
+        await updateServiceRequest(currentReq.id, {
           notes: updatedNotes,
         });
-      } else {
+      }
+      if (!currentJob?.id && !currentReq?.id) {
         try {
           await updateScheduledJob(checklistModalJobId, {
             notes: updatedNotes,
@@ -1609,10 +1637,14 @@ export const DispatchCenter: React.FC = () => {
       }
 
       try {
-        localStorage.setItem(
-          `checklist_job_${checklistModalJobId}`,
-          JSON.stringify(items)
+        const idsToCache = Array.from(
+          new Set(
+            [checklistModalJobId, currentJob?.id, currentReq?.id].filter(Boolean) as string[]
+          )
         );
+        for (const idKey of idsToCache) {
+          localStorage.setItem(`checklist_job_${idKey}`, JSON.stringify(items));
+        }
       } catch {
         // Ignore storage restrictions
       }
@@ -1789,6 +1821,7 @@ export const DispatchCenter: React.FC = () => {
             techId,
             startHour,
             scheduledDate: selectedDate,
+            ...( !existingJob.notes && request.notes ? { notes: request.notes } : {} ),
           });
         } else {
           // Structural transfer: unique record identifier remains fully intact
@@ -1799,6 +1832,7 @@ export const DispatchCenter: React.FC = () => {
             duration: jobDuration,
             status: 'Scheduled',
             scheduledDate: selectedDate,
+            ...(request.notes ? { notes: request.notes } : {}),
           });
         }
 

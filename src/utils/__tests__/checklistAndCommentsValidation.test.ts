@@ -4,6 +4,10 @@ import {
   stripInvisibleChars,
   validateChecklistStep,
 } from '../validation.ts';
+import {
+  parseNotesObject,
+  extractChecklistFromNotes,
+} from '../jobHelpers.ts';
 
 console.log('--- Running Checklist & Comment Input Validation Tests ---');
 
@@ -128,5 +132,30 @@ assert.strictEqual(
   'Observed low refrigerant pressure on secondary evaporator coil ❄️🔧'
 );
 console.log('✓ Comment whitespace validation and trimming passed');
+
+// 7. Cross-view checklist extraction & preservation (DispatchCenter -> FieldExecution)
+const dispatcherPrefixNotes = `CHECKLIST:${JSON.stringify([
+  { id: 's1', text: 'Inspect breaker panel', checked: false },
+  { id: 's2', text: 'Verify voltage', checked: true },
+  { id: 's3', text: '   \u200B   ', checked: false },
+])}`;
+
+const extractedFromPrefix = extractChecklistFromNotes(dispatcherPrefixNotes);
+assert.strictEqual(extractedFromPrefix.length, 2);
+assert.strictEqual(extractedFromPrefix[0].text, 'Inspect breaker panel');
+assert.strictEqual(extractedFromPrefix[1].checked, true);
+
+// Adding a comment or photo on a CHECKLIST:-prefixed job must preserve the checklist
+const preservedNotesObj = parseNotesObject(dispatcherPrefixNotes);
+preservedNotesObj.comment = 'Breaker looks clean';
+const reExtractedAfterComment = extractChecklistFromNotes(JSON.stringify(preservedNotesObj));
+assert.strictEqual(reExtractedAfterComment.length, 2);
+assert.strictEqual(reExtractedAfterComment[0].text, 'Inspect breaker panel');
+assert.strictEqual(reExtractedAfterComment[1].text, 'Verify voltage');
+
+// Plain text notes yield empty checklist without throwing
+assert.deepStrictEqual(extractChecklistFromNotes('Gate code #1234'), []);
+assert.deepStrictEqual(extractChecklistFromNotes(null), []);
+console.log('✓ Dispatcher -> Technician checklist extraction & notes preservation passed');
 
 console.log('--- ALL CHECKLIST & COMMENT TESTS PASSED SUCCESSFULLY ---');

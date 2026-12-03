@@ -1018,6 +1018,7 @@ export default function TechnicianManagement() {
                   </label>
                   <TextField
                     id="tech-form-phone"
+                    type="tel"
                     size="small"
                     placeholder="e.g. 555-0199"
                     value={formData.phone}

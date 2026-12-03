@@ -9,6 +9,7 @@ import {
   deleteJobPhoto,
   addJobComment,
   updateChecklist,
+  extractChecklistFromNotes,
 } from '../../services/api';
 import type { TechnicianComment } from '../../services/api';
 import { CHECKLIST_STEP_MAX_LENGTH, stripInvisibleChars } from '../../utils/validation';
@@ -87,6 +88,22 @@ interface UploadedPhoto {
   name: string;
 }
 
+const MAX_PHOTO_SIZE_BYTES = 25 * 1024 * 1024;
+const PHOTO_FORMAT_WARNING =
+  'Unsupported image format. Use JPEG, PNG, or WebP files; only files up to 25MB are allowed.';
+const SUPPORTED_PHOTO_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+const isSupportedPhotoFormat = (file: File): boolean => {
+  const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+  const expectedType = SUPPORTED_PHOTO_TYPES[extension];
+  return Boolean(expectedType) && (!file.type || file.type.toLowerCase() === expectedType);
+};
+
 const DEFAULT_STEPS: ChecklistItem[] = [
   { id: '1', text: 'Confirm site contact and review work scope', checked: false },
   { id: '2', text: 'Perform safety inspection and locate shut-off valves', checked: false },
@@ -110,56 +127,60 @@ const readCachedArray = <T,>(key: string, fallback: T[]): T[] => {
   }
 };
 
-const getChecklistForJob = (jobId: string, notes?: string | null): ChecklistItem[] => {
-  // Step 1: Parse dispatcher's template from job notes
-  let dispatcherTemplate: ChecklistItem[] | null = null;
-  if (notes?.startsWith('CHECKLIST:')) {
-    try {
-      const parsed = JSON.parse(notes.replace('CHECKLIST:', ''));
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        dispatcherTemplate = parsed
-          .filter(
-            (item) =>
-              item != null &&
-              typeof item.text === 'string' &&
-              stripInvisibleChars(item.text).trim().length > 0
-          )
-          .map((item) => ({
-            id: String(item.id ?? `step-${Math.random()}`),
-            text: stripInvisibleChars(String(item.text))
-              .trim()
-              .slice(0, CHECKLIST_STEP_MAX_LENGTH),
-            checked: Boolean(item.checked ?? item.completed ?? false),
-          }));
-      }
-    } catch {
-      // Malformed JSON — skip
-    }
-  }
+const getChecklistForJob = (
+  jobId: string,
+  notes?: string | null,
+  secondaryNotes?: string | null,
+  serviceRequestId?: string | null
+): ChecklistItem[] => {
+  // Step 1: Parse dispatcher's template from ScheduledJob notes or linked ServiceRequest notes
+  const primaryTemplate = extractChecklistFromNotes(notes);
+  const secondaryTemplate =
+    primaryTemplate.length > 0 ? [] : extractChecklistFromNotes(secondaryNotes);
+  const dispatcherTemplate =
+    primaryTemplate.length > 0
+      ? primaryTemplate
+      : secondaryTemplate.length > 0
+      ? secondaryTemplate
+      : null;
 
-  // Step 2: Load cached technician progress
+  // Step 2: Load cached technician progress (checking both jobId and serviceRequestId keys)
   let cachedItems: ChecklistItem[] | null = null;
-  const cached = localStorage.getItem(`checklist_job_${jobId}`);
-  if (cached) {
-    try {
-      const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed)) cachedItems = parsed;
-    } catch {
-      // Corrupted cache — ignore
+  const cacheKeys = Array.from(
+    new Set([jobId, serviceRequestId].filter(Boolean) as string[])
+  );
+  for (const keyId of cacheKeys) {
+    const cached = localStorage.getItem(`checklist_job_${keyId}`);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cachedItems = parsed
+            .filter(
+              (item) =>
+                item != null &&
+                typeof item.text === 'string' &&
+                stripInvisibleChars(item.text).trim().length > 0
+            )
+            .map((item, idx) => ({
+              id: String(item.id ?? `step-${idx + 1}`),
+              text: stripInvisibleChars(String(item.text))
+                .trim()
+                .slice(0, CHECKLIST_STEP_MAX_LENGTH),
+              checked: Boolean(item.checked ?? item.completed ?? false),
+            }));
+          if (cachedItems.length > 0) break;
+        }
+      } catch {
+        // Corrupted cache — ignore
+      }
     }
   }
 
-  // Step 3 & 4: Merge dispatcher template with technician's checked progress
+  // Step 3 & 4: Merge dispatcher template (authoritative text & order) with technician's checked progress
   if (dispatcherTemplate) {
     if (!cachedItems) {
       return dispatcherTemplate;
-    }
-
-    const templateIds = dispatcherTemplate.map((i) => i.id).sort().join(',');
-    const cachedIds = cachedItems.map((i) => i.id).sort().join(',');
-
-    if (templateIds === cachedIds) {
-      return cachedItems;
     }
 
     const checkedMap = new Map(cachedItems.map((i) => [i.id, i.checked]));
@@ -170,7 +191,7 @@ const getChecklistForJob = (jobId: string, notes?: string | null): ChecklistItem
   }
 
   // Step 5: Fall back to cache or defaults
-  if (cachedItems) return cachedItems;
+  if (cachedItems && cachedItems.length > 0) return cachedItems;
   return DEFAULT_STEPS;
 };
 
@@ -285,6 +306,7 @@ export default function FieldExecution() {
         serviceName: request?.service || 'General Service',
         address: request?.location || 'Unknown Address',
         phone: '555-0199',
+        serviceRequestNotes: request?.notes || null,
       };
     });
   }, [scheduledJobs, serviceRequests]);
@@ -332,8 +354,13 @@ export default function FieldExecution() {
 
     let isSubscribed = true;
 
-    // Fast-path: immediate cache load to prevent flicker
-    const cachedChecklist = getChecklistForJob(effectiveSelectedJobId, selectedJob?.notes);
+    // Fast-path: immediate cache/notes load to prevent flicker
+    const cachedChecklist = getChecklistForJob(
+      effectiveSelectedJobId,
+      selectedJob?.notes,
+      selectedJob?.serviceRequestNotes,
+      selectedJob?.serviceRequestId
+    );
     const cachedComment = getCommentForJob(effectiveSelectedJobId, selectedJob?.notes);
     const cachedPhotos = readCachedArray<UploadedPhoto>(`photos_job_${effectiveSelectedJobId}`, []);
     const cachedQueue = readCachedArray<QueuedUpload>(`upload_queue_${effectiveSelectedJobId}`, []);
@@ -388,7 +415,12 @@ export default function FieldExecution() {
     return () => {
       isSubscribed = false;
     };
-  }, [effectiveSelectedJobId, selectedJob?.notes]);
+  }, [
+    effectiveSelectedJobId,
+    selectedJob?.notes,
+    selectedJob?.serviceRequestNotes,
+    selectedJob?.serviceRequestId,
+  ]);
 
   const handleToggleStep = async (stepId: string) => {
     if (!effectiveSelectedJobId) return;
@@ -425,6 +457,7 @@ export default function FieldExecution() {
       const reader = new FileReader();
       reader.onload = (event) => {
         const img = new Image();
+        img.onerror = () => reject(new Error(PHOTO_FORMAT_WARNING));
         img.onload = () => {
           const canvas = document.createElement('canvas');
           let width = img.width;
@@ -475,12 +508,32 @@ export default function FieldExecution() {
   // Core file upload selection handler
   const handlePhotoSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
-    if (!files || files.length === 0 || !effectiveSelectedJobId) return;
-
-    setIsUploading(true);
-    setErrorAlert(null);
+    if (!files || files.length === 0) return;
 
     const file = files[0];
+    if (file.size > MAX_PHOTO_SIZE_BYTES) {
+      setErrorAlert('Image must be 25MB or smaller. Only files up to 25MB are allowed.');
+      setSuccessAlert(null);
+      event.target.value = '';
+      return;
+    }
+
+    if (!isSupportedPhotoFormat(file)) {
+      setErrorAlert(PHOTO_FORMAT_WARNING);
+      setSuccessAlert(null);
+      event.target.value = '';
+      return;
+    }
+
+    setErrorAlert(null);
+    setSuccessAlert(null);
+    if (!effectiveSelectedJobId) {
+      event.target.value = '';
+      return;
+    }
+
+    setIsUploading(true);
+
     try {
       const compressedBlob = await compressImageFile(file);
       const fileName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
@@ -511,7 +564,9 @@ export default function FieldExecution() {
       }
     } catch (err) {
       console.error(err);
-      setErrorAlert('Failed to process image upload.');
+      setErrorAlert(err instanceof Error && err.message === PHOTO_FORMAT_WARNING
+        ? PHOTO_FORMAT_WARNING
+        : 'Failed to process image upload.');
     } finally {
       setIsUploading(false);
       event.target.value = '';
@@ -638,6 +693,9 @@ export default function FieldExecution() {
 
       // 3. Clear cached checklist, comments and queue
       localStorage.removeItem(`checklist_job_${effectiveSelectedJobId}`);
+      if (selectedJob.serviceRequestId) {
+        localStorage.removeItem(`checklist_job_${selectedJob.serviceRequestId}`);
+      }
       localStorage.removeItem(`upload_queue_${effectiveSelectedJobId}`);
       localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
 
@@ -906,7 +964,7 @@ export default function FieldExecution() {
                 )}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                   capture="environment"
                   disabled={isUploading}
                   onChange={handlePhotoSelect}

@@ -13,6 +13,11 @@ import {
   CHECKLIST_STEP_MAX_LENGTH,
   stripInvisibleChars,
 } from '../utils/validation';
+import {
+  parseNotesObject,
+  extractChecklistFromNotes,
+} from '../utils/jobHelpers';
+export { parseNotesObject, extractChecklistFromNotes };
 
 // Detect if Amplify is configured with a backend
 export const isAmplifyConfigured = Boolean(
@@ -387,11 +392,20 @@ export function populateJobRelations(job: any, serviceRequest?: any): any {
   }
 
   // Normalize checklistItems
-  checklistItems = checklistItems.map((item: any, idx: number) => ({
-    id: String(item?.id || `step-${idx + 1}`),
-    text: String(item?.text || item?.title || item?.name || ''),
-    checked: Boolean(item?.checked ?? item?.completed ?? false),
-  }));
+  checklistItems = checklistItems
+    .filter(
+      (item: any) =>
+        item != null &&
+        typeof (item?.text ?? item?.title ?? item?.name) === 'string' &&
+        stripInvisibleChars(String(item?.text ?? item?.title ?? item?.name)).trim().length > 0
+    )
+    .map((item: any, idx: number) => ({
+      id: String(item?.id || `step-${idx + 1}`),
+      text: stripInvisibleChars(String(item?.text || item?.title || item?.name || ''))
+        .trim()
+        .slice(0, CHECKLIST_STEP_MAX_LENGTH),
+      checked: Boolean(item?.checked ?? item?.completed ?? false),
+    }));
 
   // Normalize technicianPhotos
   technicianPhotos = technicianPhotos.map((photo: any, idx: number) => {
@@ -1016,14 +1030,7 @@ export async function uploadJobPhoto(
   try {
     const job = await scheduledJobAPI.getScheduledJob(jobId);
     if (job) {
-      let notesObj: any = {};
-      if (job.notes && !job.notes.startsWith('CHECKLIST:')) {
-        try {
-          notesObj = JSON.parse(job.notes);
-        } catch {
-          // ignore
-        }
-      }
+      const notesObj = parseNotesObject(job.notes);
       notesObj.photos = updatedPhotos;
       notesObj.technicianPhotos = updatedPhotos;
       await scheduledJobAPI.updateScheduledJob(job.id, {
@@ -1070,14 +1077,7 @@ export async function deleteJobPhoto(
   try {
     const job = await scheduledJobAPI.getScheduledJob(jobId);
     if (job) {
-      let notesObj: any = {};
-      if (job.notes && !job.notes.startsWith('CHECKLIST:')) {
-        try {
-          notesObj = JSON.parse(job.notes);
-        } catch {
-          // ignore
-        }
-      }
+      const notesObj = parseNotesObject(job.notes);
       notesObj.photos = updatedPhotos;
       notesObj.technicianPhotos = updatedPhotos;
       await scheduledJobAPI.updateScheduledJob(job.id, {
@@ -1127,14 +1127,7 @@ export async function addJobComment(
   try {
     const job = await scheduledJobAPI.getScheduledJob(jobId);
     if (job) {
-      let notesObj: any = {};
-      if (job.notes && !job.notes.startsWith('CHECKLIST:')) {
-        try {
-          notesObj = JSON.parse(job.notes);
-        } catch {
-          // ignore
-        }
-      }
+      const notesObj = parseNotesObject(job.notes);
       notesObj.comment = (text || '').trim();
       notesObj.comments = updatedComments;
       await scheduledJobAPI.updateScheduledJob(job.id, {
@@ -1177,18 +1170,15 @@ export async function updateChecklist(
   try {
     const job = await scheduledJobAPI.getScheduledJob(jobId);
     if (job) {
-      let notesObj: any = {};
-      if (job.notes && !job.notes.startsWith('CHECKLIST:')) {
-        try {
-          notesObj = JSON.parse(job.notes);
-        } catch {
-          // ignore
-        }
-      }
+      const notesObj = parseNotesObject(job.notes);
       notesObj.checklist = normalized;
+      notesObj.checklistItems = normalized;
       await scheduledJobAPI.updateScheduledJob(job.id, {
         notes: JSON.stringify(notesObj),
       });
+      if (job.serviceRequestId && job.serviceRequestId !== jobId) {
+        setLocal(`checklist_job_${job.serviceRequestId}`, normalized);
+      }
     }
   } catch (err) {
     console.warn('Could not sync checklist to scheduled job:', err);
