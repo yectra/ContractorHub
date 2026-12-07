@@ -16,17 +16,20 @@ import TodayIcon from '@mui/icons-material/Today';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useNavigate } from 'react-router-dom';
 import { useServiceRequests, useScheduledJobs, useTechnicians } from '../hooks/useDispatchData';
+import { parseDurationHours } from '../utils/jobHelpers';
 import AppLayout from './layout/AppLayout';
 import styles from '../styles/UI/TechDashboard.module.scss';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
 
-// â”€â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-/** Time columns: 7 AM â†’ 7 PM (13 one-hour slots, matching Admin Dashboard) */
+/** Time columns: 7 AM → 7 PM (13 one-hour slots, matching Admin Dashboard) */
 const HOUR_COLUMNS = Array.from({ length: 13 }, (_, i) => i + 7);
+const GRID_START_HOUR = HOUR_COLUMNS[0];
+const DEFAULT_DURATION_HOURS = 1;
+const LANE_HEIGHT_PX = 48;
 
-
-// â”€â”€â”€ Date Utility Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Date & Duration Utility Helpers ──────────────────────────────────────────
 
 /** Return a local YYYY-MM-DD string for a given Date object */
 function toDateStr(d: Date): string {
@@ -42,17 +45,46 @@ function todayStr(): string {
 }
 
 /**
+ * Resolve a scheduled job's duration in integer hours (defaulting safely to 1 hr
+ * when missing or zero), matching DispatchCenter's duration resolution logic.
+ */
+function resolveJobDurationHours(
+  job: {
+    duration?: number | null;
+    durationHours?: number | null;
+    estimatedDuration?: string | null;
+  },
+  estimatedDurationStr?: string | null
+): number {
+  const numericDuration = job.duration ?? job.durationHours;
+  if (typeof numericDuration === 'number' && Number.isFinite(numericDuration) && numericDuration > 0) {
+    return Math.max(1, Math.min(10, Math.round(numericDuration)));
+  }
+
+  const rawEstimated = (estimatedDurationStr ?? job.estimatedDuration ?? '').trim();
+  if (rawEstimated) {
+    const numericPrefix = rawEstimated.match(/^(\d+)/);
+    if (numericPrefix && parseInt(numericPrefix[1], 10) <= 0) {
+      return DEFAULT_DURATION_HOURS;
+    }
+    return parseDurationHours(rawEstimated);
+  }
+
+  return DEFAULT_DURATION_HOURS;
+}
+
+/**
  * Given a cursor Date and viewMode, return the ordered array of YYYY-MM-DD
  * strings that should appear as row headers in the calendar.
  *
- * Week View  â†’ 7 days starting from the Monday of the week containing cursor
- * Month View â†’ all days in the calendar month of the cursor
+ * Week View  → 7 days starting from the Monday of the week containing cursor
+ * Month View → all days in the calendar month of the cursor
  */
 function buildCalendarDates(cursor: Date, viewMode: 'week' | 'month'): string[] {
   if (viewMode === 'week') {
     // Snap to the Monday of the cursor's week
     const monday = new Date(cursor);
-    const dow = monday.getDay(); // 0=Sun â€¦ 6=Sat
+    const dow = monday.getDay(); // 0=Sun … 6=Sat
     const diff = dow === 0 ? -6 : 1 - dow; // shift so Monday=0
     monday.setDate(monday.getDate() + diff);
 
@@ -128,12 +160,22 @@ function formatDateLabel(dateStr: string): string {
 
 /** Format an integer hour into "7:00 AM" / "1:00 PM" matching Admin Dashboard */
 function formatHour(hour: number): string {
-  if (hour === 12) return '12:00 PM';
-  if (hour > 12) return `${hour - 12}:00 PM`;
-  return `${hour}:00 AM`;
+  const normalized = ((hour % 24) + 24) % 24;
+  if (normalized === 0) return '12:00 AM';
+  if (normalized === 12) return '12:00 PM';
+  if (normalized > 12) return `${normalized - 12}:00 PM`;
+  return `${normalized}:00 AM`;
 }
 
-// â”€â”€â”€ ScheduledJobCard Sub-component (Desktop Matrix Tile) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+/** Format a job's time range & duration label (e.g., "2:00 PM - 5:00 PM (3 hrs)") */
+function formatTimeRange(startHour: number, durationHours: number): string {
+  const safeDuration = Math.max(1, durationHours);
+  const endHour = startHour + safeDuration;
+  const unit = safeDuration === 1 ? 'hr' : 'hrs';
+  return `${formatHour(startHour)} - ${formatHour(endHour)} (${safeDuration} ${unit})`;
+}
+
+// ─── ScheduledJobCard Sub-component (Desktop Matrix Tile) ──────────────────────
 
 interface ScheduledJobCardProps {
   jobId: string;
@@ -144,6 +186,10 @@ interface ScheduledJobCardProps {
   service_name?: string;
   status?: string | null;
   techColor?: string;
+  startHour: number;
+  durationHours: number;
+  laneIndex: number;
+  isStacked: boolean;
   onClick: () => void;
 }
 
@@ -156,6 +202,10 @@ function ScheduledJobCard({
   service_name,
   status,
   techColor,
+  startHour,
+  durationHours,
+  laneIndex,
+  isStacked,
   onClick,
 }: ScheduledJobCardProps) {
   const displayService = serviceType || service_name || service;
@@ -164,22 +214,44 @@ function ScheduledJobCard({
   const clientName = client || 'Unknown';
   const isCancelled = status === 'Cancelled';
 
+  // Mirror DispatchCenter horizontal grid placement:
+  // left = ((startHour - 7) / hours.length) * 100%
+  // width = (duration / hours.length) * 100%
+  const clampedStartHour = Math.max(
+    GRID_START_HOUR,
+    Math.min(GRID_START_HOUR + HOUR_COLUMNS.length - 1, startHour)
+  );
+  const startOffset = clampedStartHour - GRID_START_HOUR;
+  const spanColumns = Math.max(
+    1,
+    Math.min(durationHours, HOUR_COLUMNS.length - startOffset)
+  );
+  const leftPercent = (startOffset / HOUR_COLUMNS.length) * 100;
+  const widthPercent = (spanColumns / HOUR_COLUMNS.length) * 100;
+  const timeRangeLabel = formatTimeRange(startHour, durationHours);
+
   return (
     <Box
-      className={styles.techScheduledJob}
+      className={`${styles.techScheduledJob} ${
+        isStacked ? styles.techScheduledJobStacked : ''
+      } ${isCancelled ? styles.techScheduledJobCancelled : ''}`}
       sx={{
-        backgroundColor: isCancelled ? '#64748b' : techColor || '#2196f3',
-        opacity: isCancelled ? 0.72 : 1,
-        textDecoration: isCancelled ? 'line-through' : 'none',
+        left: `${leftPercent}%`,
+        width: `${widthPercent}%`,
+        ...(isStacked ? { top: `${4 + laneIndex * LANE_HEIGHT_PX}px` } : {}),
+        ...(isCancelled ? {} : { backgroundColor: techColor || '#2196f3' }),
       }}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
       }}
-      title={`${formattedJobNumber}${status ? ` [${status}]` : ''} — ${displayService ? `${displayService} | ` : ''}${clientName}`}
+      title={`${formattedJobNumber}${status ? ` [${status}]` : ''} — ${timeRangeLabel} | ${
+        displayService ? `${displayService} | ` : ''
+      }${clientName}`}
     >
       <Typography variant="caption" className={styles.techJobId}>
-        {formattedJobNumber}{status && status !== 'Scheduled' ? ` · ${status}` : ''}
+        {formattedJobNumber}
+        {status && status !== 'Scheduled' ? ` · ${status}` : ''}
       </Typography>
       {displayService && (
         <Typography variant="caption" className={styles.techJobService}>
@@ -193,7 +265,7 @@ function ScheduledJobCard({
   );
 }
 
-// â”€â”€â”€ Types & Main Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Types & Main Component ───────────────────────────────────────────────────
 
 type ViewMode = 'week' | 'month';
 
@@ -207,6 +279,16 @@ type JobItemData = {
   status: string;
   techColor: string;
   startHour: number;
+  durationHours: number;
+};
+
+type PositionedJobItem = JobItemData & {
+  laneIndex: number;
+};
+
+type DayTimelineLayout = {
+  jobs: PositionedJobItem[];
+  laneCount: number;
 };
 
 export default function TechDashboard() {
@@ -220,7 +302,7 @@ export default function TechDashboard() {
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [viewMode, setViewMode] = useState<ViewMode>('week');
 
-  // â”€â”€ Step backward / forward â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Step backward / forward ───────────────────────────────────────────────
   const navigate = (direction: 'prev' | 'next') => {
     setCurrentDate((prev) => {
       const d = new Date(prev);
@@ -235,22 +317,22 @@ export default function TechDashboard() {
     });
   };
 
-  // â”€â”€ Derived calendar dates (rows / list items) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Derived calendar dates (rows / list items) ────────────────────────────
   const calendarDates = useMemo(
     () => buildCalendarDates(currentDate, viewMode),
     [currentDate, viewMode]
   );
 
-  // â”€â”€ Center label â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Center label ──────────────────────────────────────────────────────────
   const centerLabel = useMemo(
     () => buildLabel(currentDate, viewMode),
     [currentDate, viewMode]
   );
 
-  // â”€â”€ Today string (for row/card highlighting) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Today string (for row/card highlighting) ──────────────────────────────
   const today = todayStr();
 
-  // â”€â”€ Chronologically Grouped Jobs by Date (for mobile feed & matrix lookup) â”€
+  // ── Chronologically Grouped Jobs by Date (for mobile feed & matrix layout) ─
   const jobsByDate = useMemo(() => {
     const map: Record<string, JobItemData[]> = {};
     calendarDates.forEach((date) => {
@@ -277,6 +359,15 @@ export default function TechDashboard() {
         (job as unknown as { service?: string }).service ||
         'Service';
 
+      const durationHours = resolveJobDurationHours(
+        job as unknown as {
+          duration?: number | null;
+          durationHours?: number | null;
+          estimatedDuration?: string | null;
+        },
+        sr?.estimatedDuration
+      );
+
       const canonicalId = getCanonicalJobId(job);
 
       map[date].push({
@@ -289,33 +380,46 @@ export default function TechDashboard() {
         status: job.status || 'Scheduled',
         techColor: cardColor,
         startHour: hour,
+        durationHours,
       });
     });
 
-    // Sort each day's jobs chronologically by startHour
+    // Sort each day's jobs chronologically by startHour (then longer duration first)
     Object.keys(map).forEach((date) => {
-      map[date].sort((a, b) => a.startHour - b.startHour);
+      map[date].sort((a, b) => a.startHour - b.startHour || b.durationHours - a.durationHours);
     });
 
     return map;
   }, [scheduledJobs, serviceRequests, technicians, calendarDates]);
 
-  // â”€â”€ Desktop matrix lookup: "YYYY-MM-DD::HH" â†’ array of chip data â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const jobGrid = useMemo(() => {
-    const grid: Record<string, JobItemData[]> = {};
+  // ── Desktop matrix lane assignment per date (prevents overlapping card collisions) ──
+  const timelineLayoutsByDate = useMemo(() => {
+    const layouts: Record<string, DayTimelineLayout> = {};
 
     Object.entries(jobsByDate).forEach(([date, jobs]) => {
-      jobs.forEach((job) => {
-        const key = `${date}::${job.startHour}`;
-        if (!grid[key]) grid[key] = [];
-        grid[key].push(job);
+      const laneEndHours: number[] = [];
+      const positionedJobs: PositionedJobItem[] = jobs.map((job) => {
+        const effectiveEnd = job.startHour + job.durationHours;
+        let assignedLane = laneEndHours.findIndex((endHour) => endHour <= job.startHour);
+        if (assignedLane === -1) {
+          assignedLane = laneEndHours.length;
+          laneEndHours.push(effectiveEnd);
+        } else {
+          laneEndHours[assignedLane] = effectiveEnd;
+        }
+        return { ...job, laneIndex: assignedLane };
       });
+
+      layouts[date] = {
+        jobs: positionedJobs,
+        laneCount: Math.max(1, laneEndHours.length),
+      };
     });
 
-    return grid;
+    return layouts;
   }, [jobsByDate]);
 
-  // â”€â”€ Navigate to FieldExecution with context â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Navigate to FieldExecution with context ───────────────────────────────
   const handleChipClick = (jobId: string, srId: string) => {
     sessionStorage.setItem('previousView', 'TECH_DASHBOARD');
     sessionStorage.setItem('selectedJobId', jobId);
@@ -348,9 +452,9 @@ export default function TechDashboard() {
         }}
       >
         <Box className={styles.techDashboardPanel} sx={{ width: '100%', height: '100%' }}>
-          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+          {/* ════════════════════════════════════════════════════════════════════
               CALENDAR SUB-HEADER (Title, Stats & Period Navigation Controls)
-          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+          ════════════════════════════════════════════════════════════════════ */}
           <Box className={styles.techDashboardHeader} sx={{ width: '100%' }}>
             {/* Calendar Controls & Navigation Row */}
             <Box
@@ -468,65 +572,154 @@ export default function TechDashboard() {
             </Typography>
           </Box>
 
-        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            MAIN CONTENT AREA: CONDITIONAL DESKTOP MATRIX / MOBILE FEED
-        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
-        {isLoading ? (
-          <Box className={styles.techDashboardLoadingBox}>
-            <CircularProgress size={40} />
-            <Typography className={styles.techDashboardLoadingText}>
-              Loading schedule dataâ€¦
-            </Typography>
-          </Box>
-        ) : (
-          <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', width: '100%', overflow: 'auto' }}>
-            {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                1. DESKTOP & TABLET VIEW (lg:block / >= 1024px)
-                Horizontal timeline grid matrix intact
-            â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            <Box
-              className={styles.techDashboardDesktopView}
-              sx={{
-                display: { xs: 'none', lg: 'block' },
-                width: '100%',
-              }}
-            >
-              <Box className={styles.techDashboardGridScroll}>
-                <Box className={styles.techDashboardGridInner}>
-                  {/* â”€â”€ Time Header Row (Sticky Horizontal Hourly Headers) â”€â”€ */}
-                  <Box className={styles.techDashboardTimeHeaderRow}>
-                    <Box className={styles.techDashboardSpacer}>
-                      {viewMode === 'week' ? 'Week Day' : 'Day'}
-                    </Box>
-                    {HOUR_COLUMNS.map((hour) => (
-                      <Box key={hour} className={styles.techDashboardTimeHeaderCell}>
-                        {formatHour(hour)}
+          {/* ════════════════════════════════════════════════════════════════════
+              MAIN CONTENT AREA: CONDITIONAL DESKTOP MATRIX / MOBILE FEED
+          ════════════════════════════════════════════════════════════════════ */}
+          {isLoading ? (
+            <Box className={styles.techDashboardLoadingBox}>
+              <CircularProgress size={40} />
+              <Typography className={styles.techDashboardLoadingText}>
+                Loading schedule data…
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', width: '100%', overflow: 'auto' }}>
+              {/* ───────────────────────────────────────────────────────────────
+                  1. DESKTOP & TABLET VIEW (lg:block / >= 1024px)
+                  Horizontal timeline grid matrix with multi-hour spanning
+              ─────────────────────────────────────────────────────────────── */}
+              <Box
+                className={styles.techDashboardDesktopView}
+                sx={{
+                  display: { xs: 'none', lg: 'block' },
+                  width: '100%',
+                }}
+              >
+                <Box className={styles.techDashboardGridScroll}>
+                  <Box className={styles.techDashboardGridInner}>
+                    {/* ── Time Header Row (Sticky Horizontal Hourly Headers) ── */}
+                    <Box className={styles.techDashboardTimeHeaderRow}>
+                      <Box className={styles.techDashboardSpacer}>
+                        {viewMode === 'week' ? 'Week Day' : 'Day'}
                       </Box>
-                    ))}
-                  </Box>
+                      {HOUR_COLUMNS.map((hour) => (
+                        <Box key={hour} className={styles.techDashboardTimeHeaderCell}>
+                          {formatHour(hour)}
+                        </Box>
+                      ))}
+                    </Box>
 
-                  {/* â”€â”€ Date Rows â”€â”€ */}
-                  {calendarDates.map((dateStr) => {
-                    const isCurrentDay = dateStr === today;
+                    {/* ── Date Rows ── */}
+                    {calendarDates.map((dateStr) => {
+                      const isCurrentDay = dateStr === today;
+                      const dayLayout = timelineLayoutsByDate[dateStr] || {
+                        jobs: [],
+                        laneCount: 1,
+                      };
+                      const isStacked = dayLayout.laneCount > 1;
 
-                    return (
-                      <Box
-                        key={dateStr}
-                        className={`${styles.techDashboardRow} ${
-                          isCurrentDay ? styles.techDashboardRowToday : ''
-                        }`}
-                      >
-                        {/* Row Date Label */}
+                      return (
                         <Box
-                          className={`${styles.techDashboardRowLabel} ${
-                            isCurrentDay ? styles.techDashboardRowLabelToday : ''
+                          key={dateStr}
+                          className={`${styles.techDashboardRow} ${
+                            isCurrentDay ? styles.techDashboardRowToday : ''
                           }`}
                         >
-                          <Typography
-                            className={`${styles.techDashboardDateText} ${
-                              isCurrentDay ? styles.techDashboardDateTextToday : ''
+                          {/* Row Date Label */}
+                          <Box
+                            className={`${styles.techDashboardRowLabel} ${
+                              isCurrentDay ? styles.techDashboardRowLabelToday : ''
                             }`}
                           >
+                            <Typography
+                              className={`${styles.techDashboardDateText} ${
+                                isCurrentDay ? styles.techDashboardDateTextToday : ''
+                              }`}
+                            >
+                              {formatDateLabel(dateStr)}
+                            </Typography>
+                            {isCurrentDay && (
+                              <span className={styles.techDashboardTodayBadge}>
+                                Today
+                              </span>
+                            )}
+                          </Box>
+
+                          {/* Time Slots Background + Duration-Spanning Job Overlay */}
+                          <Box
+                            className={styles.techDashboardTimeSlots}
+                            sx={
+                              isStacked
+                                ? { minHeight: `${dayLayout.laneCount * LANE_HEIGHT_PX + 4}px` }
+                                : undefined
+                            }
+                          >
+                            {HOUR_COLUMNS.map((hour) => (
+                              <Box
+                                key={hour}
+                                className={`${styles.techDashboardTimeSlot} ${
+                                  isCurrentDay ? styles.techDashboardTimeSlotToday : ''
+                                }`}
+                              />
+                            ))}
+
+                            {dayLayout.jobs.map((chip) => (
+                              <ScheduledJobCard
+                                key={chip.jobId}
+                                jobId={chip.jobId}
+                                srId={chip.srId}
+                                client={chip.client}
+                                service={chip.service}
+                                serviceType={chip.serviceType}
+                                service_name={chip.service_name}
+                                status={chip.status}
+                                techColor={chip.techColor}
+                                startHour={chip.startHour}
+                                durationHours={chip.durationHours}
+                                laneIndex={chip.laneIndex}
+                                isStacked={isStacked}
+                                onClick={() => handleChipClick(chip.jobId, chip.srId)}
+                              />
+                            ))}
+                          </Box>
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                </Box>
+              </Box>
+
+              {/* ───────────────────────────────────────────────────────────────
+                  2. MOBILE & SMALL BREAKPOINT FEED (max-width: 1023px / lg:hidden)
+                  Sleek, chronological vertical-scrolling feed list layout
+              ─────────────────────────────────────────────────────────────── */}
+              <Box
+                className={styles.techDashboardMobileFeed}
+                sx={{
+                  display: { xs: 'flex', lg: 'none' },
+                  flexDirection: 'column',
+                  width: '100%',
+                }}
+              >
+                {calendarDates.map((dateStr) => {
+                  const isCurrentDay = dateStr === today;
+                  const dayJobs = jobsByDate[dateStr] || [];
+
+                  return (
+                    <Box
+                      key={dateStr}
+                      className={`${styles.mobileDaySection} ${
+                        isCurrentDay ? styles.mobileDaySectionToday : ''
+                      }`}
+                    >
+                      {/* Full-width Daily Row Header Strip */}
+                      <Box
+                        className={`${styles.mobileDayHeader} ${
+                          isCurrentDay ? styles.mobileDayHeaderToday : ''
+                        }`}
+                      >
+                        <Box className={styles.mobileDayTitleGroup}>
+                          <Typography className={styles.mobileDayText}>
                             {formatDateLabel(dateStr)}
                           </Typography>
                           {isCurrentDay && (
@@ -535,191 +728,113 @@ export default function TechDashboard() {
                             </span>
                           )}
                         </Box>
-
-                        {/* Time Slots */}
-                        <Box className={styles.techDashboardTimeSlots}>
-                          {HOUR_COLUMNS.map((hour) => {
-                            const key = `${dateStr}::${hour}`;
-                            const chips = jobGrid[key] || [];
-
-                            return (
-                              <Box
-                                key={hour}
-                                className={`${styles.techDashboardTimeSlot} ${
-                                  isCurrentDay ? styles.techDashboardTimeSlotToday : ''
-                                }`}
-                              >
-                                {chips.map((chip) => (
-                                  <ScheduledJobCard
-                                    key={chip.jobId}
-                                    jobId={chip.jobId}
-                                    srId={chip.srId}
-                                    client={chip.client}
-                                    service={chip.service}
-                                    serviceType={chip.serviceType}
-                                    service_name={chip.service_name}
-                                    status={chip.status}
-                                    techColor={chip.techColor}
-                                    onClick={() => handleChipClick(chip.jobId, chip.srId)}
-                                  />
-                                ))}
-                              </Box>
-                            );
-                          })}
-                        </Box>
-                      </Box>
-                    );
-                  })}
-                </Box>
-              </Box>
-            </Box>
-
-            {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                2. MOBILE & SMALL BREAKPOINT FEED (max-width: 1023px / lg:hidden)
-                Sleek, chronological vertical-scrolling feed list layout
-            â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            <Box
-              className={styles.techDashboardMobileFeed}
-              sx={{
-                display: { xs: 'flex', lg: 'none' },
-                flexDirection: 'column',
-                width: '100%',
-              }}
-            >
-              {calendarDates.map((dateStr) => {
-                const isCurrentDay = dateStr === today;
-                const dayJobs = jobsByDate[dateStr] || [];
-
-                return (
-                  <Box
-                    key={dateStr}
-                    className={`${styles.mobileDaySection} ${
-                      isCurrentDay ? styles.mobileDaySectionToday : ''
-                    }`}
-                  >
-                    {/* Full-width Daily Row Header Strip */}
-                    <Box
-                      className={`${styles.mobileDayHeader} ${
-                        isCurrentDay ? styles.mobileDayHeaderToday : ''
-                      }`}
-                    >
-                      <Box className={styles.mobileDayTitleGroup}>
-                        <Typography className={styles.mobileDayText}>
-                          {formatDateLabel(dateStr)}
+                        <Typography className={styles.mobileDayJobCount}>
+                          {dayJobs.length} {dayJobs.length === 1 ? 'Job' : 'Jobs'}
                         </Typography>
-                        {isCurrentDay && (
-                          <span className={styles.techDashboardTodayBadge}>
-                            Today
-                          </span>
+                      </Box>
+
+                      {/* Stacked Task Cards */}
+                      <Box className={styles.mobileTasksList}>
+                        {dayJobs.length === 0 ? (
+                          <Box className={styles.mobileEmptyDay}>
+                            <Typography className={styles.mobileEmptyText}>
+                              No jobs scheduled for this date
+                            </Typography>
+                          </Box>
+                        ) : (
+                          dayJobs.map((job) => (
+                            <Box
+                              key={job.jobId}
+                              className={styles.mobileTaskCard}
+                              sx={{
+                                borderLeft: `4px solid ${job.techColor || '#2196f3'}`,
+                              }}
+                              onClick={() => handleChipClick(job.jobId, job.srId)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  handleChipClick(job.jobId, job.srId);
+                                }
+                              }}
+                            >
+                              <Box className={styles.mobileTaskHeader}>
+                                <Box className={styles.mobileTaskMainInfo}>
+                                  <Typography className={styles.mobileTaskJobId}>
+                                    {formatJobNumber(job.srId)}
+                                  </Typography>
+                                  {(job.serviceType || job.service) && (
+                                    <span className={styles.mobileTaskServiceBadge}>
+                                      {job.serviceType || job.service}
+                                    </span>
+                                  )}
+                                  <Typography className={styles.mobileTaskClient}>
+                                    • {job.client || 'Unknown Client'}
+                                  </Typography>
+                                </Box>
+                                <Box className={styles.mobileTimePill}>
+                                  ⏱️ {formatTimeRange(job.startHour, job.durationHours)}
+                                </Box>
+                              </Box>
+                              {(job.serviceType || job.service) && (
+                                <Typography className={styles.mobileTaskService}>
+                                  {job.serviceType || job.service}
+                                </Typography>
+                              )}
+                            </Box>
+                          ))
                         )}
                       </Box>
-                      <Typography className={styles.mobileDayJobCount}>
-                        {dayJobs.length} {dayJobs.length === 1 ? 'Job' : 'Jobs'}
-                      </Typography>
                     </Box>
+                  );
+                })}
+              </Box>
 
-                    {/* Stacked Task Cards */}
-                    <Box className={styles.mobileTasksList}>
-                      {dayJobs.length === 0 ? (
-                        <Box className={styles.mobileEmptyDay}>
-                          <Typography className={styles.mobileEmptyText}>
-                            No jobs scheduled for this date
-                          </Typography>
-                        </Box>
-                      ) : (
-                        dayJobs.map((job) => (
-                          <Box
-                            key={job.jobId}
-                            className={styles.mobileTaskCard}
-                            sx={{
-                              borderLeft: `4px solid ${job.techColor || '#2196f3'}`,
-                            }}
-                            onClick={() => handleChipClick(job.jobId, job.srId)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                handleChipClick(job.jobId, job.srId);
-                              }
-                            }}
-                          >
-                            <Box className={styles.mobileTaskHeader}>
-                              <Box className={styles.mobileTaskMainInfo}>
-                                <Typography className={styles.mobileTaskJobId}>
-                                  {formatJobNumber(job.srId)}
-                                </Typography>
-                                {(job.serviceType || job.service) && (
-                                  <span className={styles.mobileTaskServiceBadge}>
-                                    {job.serviceType || job.service}
-                                  </span>
-                                )}
-                                <Typography className={styles.mobileTaskClient}>
-                                  â€¢ {job.client || 'Unknown Client'}
-                                </Typography>
-                              </Box>
-                              <Box className={styles.mobileTimePill}>
-                                â±ï¸ {formatHour(job.startHour)}
-                              </Box>
-                            </Box>
-                            {(job.serviceType || job.service) && (
-                              <Typography className={styles.mobileTaskService}>
-                                {job.serviceType || job.service}
-                              </Typography>
-                            )}
-                          </Box>
-                        ))
-                      )}
-                    </Box>
-                  </Box>
-                );
-              })}
-            </Box>
-
-            {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                3. QUICK GUIDE FOOTER (Responsive collapsing text column)
-            â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-            <Box
-              sx={{
-                px: { xs: 1.5, lg: 2 },
-                pb: 2,
-                width: '100%',
-                boxSizing: 'border-box',
-              }}
-            >
+              {/* ───────────────────────────────────────────────────────────────
+                  3. QUICK GUIDE FOOTER (Responsive collapsing text column)
+              ─────────────────────────────────────────────────────────────── */}
               <Box
-                className={styles.techDashboardGuide}
                 sx={{
-                  display: 'flex',
-                  flexDirection: { xs: 'column', sm: 'row' },
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                  gap: { xs: 1, sm: 2 },
+                  px: { xs: 1.5, lg: 2 },
+                  pb: 2,
                   width: '100%',
                   boxSizing: 'border-box',
                 }}
               >
-                <Typography className={styles.techDashboardGuideTitle}>
-                  <InfoOutlinedIcon fontSize="small" /> Quick Guide
-                </Typography>
-                <Typography className={styles.techDashboardGuideCopy}>
-                  â€¢ Tap any job card to open the technician execution checklist.
-                </Typography>
-                <Typography className={styles.techDashboardGuideCopy}>
-                  â€¢ Highlighted card/row represents Today. Use top controls to navigate dates.
-                </Typography>
-                <Typography className={styles.techDashboardGuideCopy}>
-                  â€¢ Switch between <strong>Week View</strong> and <strong>Month View</strong> using the selector.
-                </Typography>
-                {scheduledJobs.length === 0 && (
-                  <Typography className={styles.techDashboardGuideWarn}>
-                    âš  No jobs scheduled yet â€” assign requests from the Admin Dispatch Center onto the timeline.
+                <Box
+                  className={styles.techDashboardGuide}
+                  sx={{
+                    display: 'flex',
+                    flexDirection: { xs: 'column', sm: 'row' },
+                    alignItems: { xs: 'flex-start', sm: 'center' },
+                    gap: { xs: 1, sm: 2 },
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <Typography className={styles.techDashboardGuideTitle}>
+                    <InfoOutlinedIcon fontSize="small" /> Quick Guide
                   </Typography>
-                )}
+                  <Typography className={styles.techDashboardGuideCopy}>
+                    • Tap any job card to open the technician execution checklist.
+                  </Typography>
+                  <Typography className={styles.techDashboardGuideCopy}>
+                    • Highlighted card/row represents Today. Use top controls to navigate dates.
+                  </Typography>
+                  <Typography className={styles.techDashboardGuideCopy}>
+                    • Switch between <strong>Week View</strong> and <strong>Month View</strong> using the selector.
+                  </Typography>
+                  {scheduledJobs.length === 0 && (
+                    <Typography className={styles.techDashboardGuideWarn}>
+                      ⚠️ No jobs scheduled yet — assign requests from the Admin Dispatch Center onto the timeline.
+                    </Typography>
+                  )}
+                </Box>
               </Box>
             </Box>
-          </Box>
-        )}
+          )}
+        </Box>
       </Box>
-    </Box>
     </AppLayout>
   );
 }
