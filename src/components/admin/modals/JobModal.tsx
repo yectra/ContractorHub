@@ -14,21 +14,37 @@ import {
   validateRequiredText,
   validateEstimatedDuration,
 } from '../../../utils/validation';
+import {
+  DESTRUCTIVE_OR_TERMINAL_TARGETS,
+  getStatusDisplayLabel,
+  normalizeJobStatus,
+  validateStatusTransition,
+} from '../../../utils/jobStateMachine';
 
 type ServiceRequest = Schema['ServiceRequest']['type'];
 type Technician = Schema['Technician']['type'];
 type ScheduledJob = Schema['ScheduledJob']['type'];
 
+export type JobModalStatus =
+  | 'Unassigned'
+  | 'Assigned'
+  | 'InProgress'
+  | 'Completed'
+  | 'Cancelled'
+  | 'Reopened';
+
 export interface JobFormData {
   service: string;
   type: 'Scheduled' | 'Emergency' | 'WebRequest';
   priority: 'low' | 'medium' | 'high';
-  status: 'Unassigned' | 'Assigned' | 'InProgress' | 'Completed';
+  status: JobModalStatus;
   assignedTechnicianId: string;
   scheduledDate: string;
   requestTime: string;
   estimatedDuration: string;
   notes: string;
+  statusReason?: string;
+  confirmStatusTransition?: boolean;
   confirmConflictOverride?: boolean;
 }
 
@@ -114,6 +130,8 @@ const INITIAL_FORM_DATA: JobFormData = {
   requestTime: '08:00 AM',
   estimatedDuration: '2 hours',
   notes: '',
+  statusReason: '',
+  confirmStatusTransition: false,
   confirmConflictOverride: false,
 };
 
@@ -143,8 +161,10 @@ export default function JobModal({
     requestTime?: boolean;
     estimatedDuration?: boolean;
     assignedTechnicianId?: boolean;
+    statusReason?: boolean;
   }>({});
   const [confirmConflictOverride, setConfirmConflictOverride] = useState(false);
+  const [confirmStatusTransition, setConfirmStatusTransition] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -153,6 +173,7 @@ export default function JobModal({
       setTouched({});
       setSubmitting(false);
       setConfirmConflictOverride(false);
+      setConfirmStatusTransition(false);
 
       const targetDate = initialScheduledDate || getTodayString();
 
@@ -161,12 +182,14 @@ export default function JobModal({
           service: job.service || '',
           type: (job.type as 'Scheduled' | 'Emergency' | 'WebRequest') || 'Scheduled',
           priority: (job.priority as 'high' | 'medium' | 'low') || 'low',
-          status: (job.status as 'Unassigned' | 'Assigned' | 'InProgress' | 'Completed') || 'Unassigned',
+          status: (job.status as JobModalStatus) || 'Unassigned',
           assignedTechnicianId: job.assignedTechnicianId || '',
           scheduledDate: targetDate,
           requestTime: job.requestTime || getDefaultTimeSlot(targetDate),
           estimatedDuration: job.estimatedDuration || '2 hours',
           notes: job.notes || '',
+          statusReason: '',
+          confirmStatusTransition: false,
           confirmConflictOverride: false,
         });
       } else {
@@ -187,11 +210,24 @@ export default function JobModal({
     techId: string,
     status: JobFormData['status']
   ): string | undefined => {
-    if (status !== 'Unassigned' && !techId.trim()) {
+    if (status !== 'Unassigned' && status !== 'Cancelled' && !techId.trim()) {
       return 'Please assign a technician when status is not Unassigned.';
     }
     return undefined;
   };
+
+  const isStatusChanging = Boolean(
+    job && normalizeJobStatus(formData.status) !== normalizeJobStatus(job.status)
+  );
+  const needsStatusConfirmation = Boolean(
+    isStatusChanging &&
+      DESTRUCTIVE_OR_TERMINAL_TARGETS.has(normalizeJobStatus(formData.status))
+  );
+  const requiresReasonForStatus = Boolean(
+    isStatusChanging &&
+      (normalizeJobStatus(formData.status) === 'Cancelled' ||
+        normalizeJobStatus(formData.status) === 'Reopened')
+  );
 
   // Past date/time validation against current active local time
   const pastDateTimeError = useMemo(() => {
@@ -270,6 +306,10 @@ export default function JobModal({
       field === 'estimatedDuration'
     ) {
       setConfirmConflictOverride(false);
+    }
+
+    if (field === 'status') {
+      setConfirmStatusTransition(false);
     }
 
     const nextTech =
@@ -378,12 +418,24 @@ export default function JobModal({
       return;
     }
 
+    // Block submission if destructive/terminal status transition lacks confirmation or required reason
+    if (needsStatusConfirmation) {
+      if (!confirmStatusTransition) {
+        return;
+      }
+      if (requiresReasonForStatus && !(formData.statusReason ?? '').trim()) {
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       await onSubmit({
         ...formData,
         service: formData.service.trim(),
         notes: formData.notes.trim(),
+        statusReason: formData.statusReason?.trim(),
+        confirmStatusTransition,
         confirmConflictOverride,
       });
       // Reset state on successful submission
@@ -403,7 +455,10 @@ export default function JobModal({
   const isSubmitBlocked =
     submitting ||
     !!pastDateTimeError ||
-    (conflictInfo.hasConflict && !confirmConflictOverride);
+    (conflictInfo.hasConflict && !confirmConflictOverride) ||
+    (needsStatusConfirmation &&
+      (!confirmStatusTransition ||
+        (requiresReasonForStatus && !(formData.statusReason ?? '').trim())));
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={title}>
@@ -521,15 +576,42 @@ export default function JobModal({
             <select
               id="job-status-select"
               value={formData.status}
-              onChange={(e) => handleChange('status', e.target.value as 'Unassigned' | 'Assigned' | 'InProgress' | 'Completed')}
+              onChange={(e) => handleChange('status', e.target.value as JobModalStatus)}
               onBlur={() => handleBlur('status')}
               className={styles.formSelect}
               disabled={submitting}
             >
-              <option value="Unassigned">Unassigned</option>
-              <option value="Assigned">Assigned</option>
-              <option value="InProgress">In Progress</option>
-              <option value="Completed">Completed</option>
+              {(job
+                ? (['Unassigned', 'Assigned', 'InProgress', 'Completed', 'Cancelled', 'Reopened'] as const)
+                : (['Unassigned', 'Assigned'] as const)
+              ).map((opt) => {
+                if (!job) {
+                  return (
+                    <option key={opt} value={opt}>
+                      {getStatusDisplayLabel(opt)}
+                    </option>
+                  );
+                }
+                const isCurrent =
+                  normalizeJobStatus(opt) === normalizeJobStatus(job.status);
+                const check = validateStatusTransition(job.status, opt, {
+                  role: 'Admin',
+                  reason: 'preview',
+                  confirmed: true,
+                  authorizedToReopen: true,
+                  allowSameStatus: true,
+                });
+                return (
+                  <option
+                    key={opt}
+                    value={opt}
+                    disabled={!isCurrent && !check.valid}
+                  >
+                    {getStatusDisplayLabel(opt)}
+                    {!isCurrent && !check.valid ? ' (Invalid transition)' : ''}
+                  </option>
+                );
+              })}
             </select>
           </div>
         </div>
@@ -629,6 +711,50 @@ export default function JobModal({
                   disabled={submitting}
                 />
                 Confirm intentional double-booking override for this technician
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* Confirmation & Reason for Terminal / Destructive / Reopen Status Transitions */}
+        {needsStatusConfirmation && (
+          <div className={styles.conflictWarningBox} role="alert">
+            <div className={styles.conflictWarningHeader}>
+              <WarningIcon />
+              <span>
+                Confirm Status Change to {getStatusDisplayLabel(formData.status)}
+              </span>
+            </div>
+            <div className={styles.formGroup} style={{ marginTop: 8, marginBottom: 8 }}>
+              <label className={styles.formLabel} htmlFor="job-status-reason-input">
+                {requiresReasonForStatus ? 'Reason (Required) *' : 'Completion Notes (Optional)'}
+              </label>
+              <input
+                id="job-status-reason-input"
+                type="text"
+                value={formData.statusReason || ''}
+                onChange={(e) => handleChange('statusReason', e.target.value)}
+                placeholder={
+                  requiresReasonForStatus
+                    ? `Provide a reason for changing status to ${getStatusDisplayLabel(formData.status)}`
+                    : 'Optional completion notes'
+                }
+                className={styles.formInput}
+                disabled={submitting}
+              />
+            </div>
+            <div className={styles.conflictOverrideRow}>
+              <label className={styles.conflictOverrideLabel}>
+                <input
+                  type="checkbox"
+                  id="confirm-status-transition-checkbox"
+                  className={styles.conflictOverrideCheckbox}
+                  checked={confirmStatusTransition}
+                  onChange={(e) => setConfirmStatusTransition(e.target.checked)}
+                  disabled={submitting}
+                />
+                Confirm transitioning this job from {getStatusDisplayLabel(job?.status)} to{' '}
+                {getStatusDisplayLabel(formData.status)}
               </label>
             </div>
           </div>

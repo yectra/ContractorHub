@@ -142,6 +142,7 @@ interface ScheduledJobCardProps {
   service: string;
   serviceType?: string;
   service_name?: string;
+  status?: string | null;
   techColor?: string;
   onClick: () => void;
 }
@@ -153,6 +154,7 @@ function ScheduledJobCard({
   service,
   serviceType,
   service_name,
+  status,
   techColor,
   onClick,
 }: ScheduledJobCardProps) {
@@ -160,21 +162,24 @@ function ScheduledJobCard({
   const canonicalId = getCanonicalJobId({ serviceRequestId: srId, id: jobId });
   const formattedJobNumber = formatJobNumber(canonicalId);
   const clientName = client || 'Unknown';
+  const isCancelled = status === 'Cancelled';
 
   return (
     <Box
       className={styles.techScheduledJob}
       sx={{
-        backgroundColor: techColor || '#2196f3',
+        backgroundColor: isCancelled ? '#64748b' : techColor || '#2196f3',
+        opacity: isCancelled ? 0.72 : 1,
+        textDecoration: isCancelled ? 'line-through' : 'none',
       }}
       onClick={(e) => {
         e.stopPropagation();
         onClick();
       }}
-      title={`${formattedJobNumber} — ${displayService ? `${displayService} | ` : ''}${clientName}`}
+      title={`${formattedJobNumber}${status ? ` [${status}]` : ''} — ${displayService ? `${displayService} | ` : ''}${clientName}`}
     >
       <Typography variant="caption" className={styles.techJobId}>
-        {formattedJobNumber}
+        {formattedJobNumber}{status && status !== 'Scheduled' ? ` · ${status}` : ''}
       </Typography>
       {displayService && (
         <Typography variant="caption" className={styles.techJobService}>
@@ -199,6 +204,7 @@ type JobItemData = {
   service: string;
   serviceType: string;
   service_name: string;
+  status: string;
   techColor: string;
   startHour: number;
 };
@@ -280,6 +286,7 @@ export default function TechDashboard() {
         service: serviceName,
         serviceType: serviceName,
         service_name: serviceName,
+        status: job.status || 'Scheduled',
         techColor: cardColor,
         startHour: hour,
       });
@@ -551,6 +558,7 @@ export default function TechDashboard() {
                                     service={chip.service}
                                     serviceType={chip.serviceType}
                                     service_name={chip.service_name}
+                                    status={chip.status}
                                     techColor={chip.techColor}
                                     onClick={() => handleChipClick(chip.jobId, chip.srId)}
                                   />

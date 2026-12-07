@@ -83,6 +83,23 @@ import {
   stripInvisibleChars,
   validateChecklistStep,
 } from '../utils/validation';
+import { useUserRole } from '../hooks/useUserRole';
+import {
+  getAllowedStatusActions,
+  getStatusDisplayLabel,
+  isOptimisticLockConflictError,
+  isTerminalJobStatus,
+  normalizeJobStatus,
+  toServiceRequestStatus,
+  validateStatusTransition,
+  type AllowedStatusAction,
+  type CanonicalJobStatus,
+  type JobSnapshot,
+} from '../utils/jobStateMachine';
+import { buildConflictFieldDiffs } from '../utils/jobLifecycleHelpers';
+import JobStatusConfirmModal from './common/JobStatusConfirmModal';
+import JobConflictModal from './common/JobConflictModal';
+import JobStatusControls from './common/JobStatusControls';
 
 // Hours for the schedule grid (7 AM to 7 PM inclusive - 13 hourly slots)
 const hours = Array.from({ length: 13 }, (_, i) => i + 7);
@@ -807,11 +824,14 @@ export const DispatchCenter: React.FC = () => {
     profileUser?.username ||
     'ContractorHub Dispatch';
 
+  const { role } = useUserRole();
+
   // Real-time data streams
   const {
     serviceRequests,
     loading: srLoading,
     error: srError,
+    refetch: refetchServiceRequests,
     updateServiceRequest,
     deleteServiceRequest,
   } = useServiceRequests();
@@ -823,9 +843,11 @@ export const DispatchCenter: React.FC = () => {
   } = useTechnicians();
   const {
     scheduledJobs,
+    refetch: refetchScheduledJobs,
     createScheduledJob,
     updateScheduledJob,
     deleteScheduledJob,
+    transitionJobStatus,
   } = useScheduledJobs();
   const { clients, loading: clLoading } = useClients();
 
@@ -1081,40 +1103,35 @@ export const DispatchCenter: React.FC = () => {
   const [editType, setEditType] = useState<'Emergency' | 'WebRequest' | 'Scheduled'>(
     'Scheduled'
   );
-  const [editStatus, setEditStatus] = useState<
-    'Unassigned' | 'Assigned' | 'InProgress' | 'Completed'
-  >('Unassigned');
+  const [editStatus, setEditStatus] = useState<string>('Unassigned');
   const [editErrors, setEditErrors] = useState<{ service?: string; location?: string }>({});
   const [syncedServiceReqKey, setSyncedServiceReqKey] = useState<string | null>(
     null
   );
+  const [syncedEntityId, setSyncedEntityId] = useState<string | null>(null);
+  const [syncedBaseline, setSyncedBaseline] = useState<JobSnapshot | null>(null);
+  const [hasRemoteUpdateBanner, setHasRemoteUpdateBanner] = useState(false);
 
-  const selectedServiceReqKey = selectedServiceReq
-    ? JSON.stringify([
-        selectedServiceReq.id,
-        selectedServiceReq.service,
-        selectedServiceReq.priority,
-        selectedServiceReq.location,
-        selectedServiceReq.notes,
-        selectedServiceReq.type,
-        selectedServiceReq.status,
-      ])
-    : null;
-
-  // Synchronize edit states with selected service request
-  if (selectedServiceReq && selectedServiceReqKey !== syncedServiceReqKey) {
-    setSyncedServiceReqKey(selectedServiceReqKey);
-    setEditService(selectedServiceReq.service || '');
-    setEditPriority(selectedServiceReq.priority || 'low');
-    setEditLocation(selectedServiceReq.location || '');
-    setEditNotes(selectedServiceReq.notes || '');
-    setEditType(selectedServiceReq.type || 'Scheduled');
-    setEditStatus(selectedServiceReq.status || 'Unassigned');
-    setEditErrors({});
-  } else if (!selectedServiceReq && syncedServiceReqKey) {
-    setSyncedServiceReqKey(null);
-    setEditErrors({});
-  }
+  // Status FSM, confirmation modal, and optimistic conflict states
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [pendingTargetStatus, setPendingTargetStatus] =
+    useState<CanonicalJobStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [lastFailedStatusAction, setLastFailedStatusAction] = useState<{
+    targetStatus: CanonicalJobStatus;
+    reason?: string;
+  } | null>(null);
+  const [confirmModalAction, setConfirmModalAction] =
+    useState<AllowedStatusAction | null>(null);
+  const [conflictModalState, setConflictModalState] = useState<{
+    open: boolean;
+    latestJob: JobSnapshot | null;
+    message: string;
+  }>({
+    open: false,
+    latestJob: null,
+    message: '',
+  });
 
   // Linked scheduled job for checklist manager and inspection details
   const rightPanelJob = useMemo(() => {
@@ -1133,6 +1150,85 @@ export const DispatchCenter: React.FC = () => {
       ) || null
     );
   }, [selectedServiceReq, selectedRequest, scheduledJobs]);
+
+  const isEditFormDirty = Boolean(
+    syncedBaseline &&
+      selectedServiceReq &&
+      syncedEntityId === selectedServiceReq.id &&
+      (editService !== (syncedBaseline.service || '') ||
+        editPriority !== (syncedBaseline.priority || 'low') ||
+        editLocation !== (syncedBaseline.location || '') ||
+        editNotes !== (syncedBaseline.notes || '') ||
+        editType !== (syncedBaseline.type || 'Scheduled') ||
+        editStatus !== (syncedBaseline.status || 'Unassigned'))
+  );
+
+  const selectedServiceReqKey = selectedServiceReq
+    ? JSON.stringify([
+        selectedServiceReq.id,
+        selectedServiceReq.service,
+        selectedServiceReq.priority,
+        selectedServiceReq.location,
+        selectedServiceReq.notes,
+        selectedServiceReq.type,
+        selectedServiceReq.status,
+        (selectedServiceReq as unknown as { version?: number }).version ?? 1,
+        selectedServiceReq.updatedAt,
+        rightPanelJob?.status,
+        (rightPanelJob as unknown as { version?: number } | null)?.version ?? 1,
+        rightPanelJob?.updatedAt,
+      ])
+    : null;
+
+  // Synchronize edit states with selected service request (protecting unsaved local edits)
+  if (selectedServiceReq && selectedServiceReqKey !== syncedServiceReqKey) {
+    const isSwitchingWorkOrder = syncedEntityId !== selectedServiceReq.id;
+    const effectiveStatus = rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+    const nextSnapshot: JobSnapshot = {
+      id: rightPanelJob?.id || selectedServiceReq.id!,
+      serviceRequestId: selectedServiceReq.id!,
+      service: selectedServiceReq.service || '',
+      priority: selectedServiceReq.priority || 'low',
+      location: selectedServiceReq.location || '',
+      notes: selectedServiceReq.notes || '',
+      type: selectedServiceReq.type || 'Scheduled',
+      status: effectiveStatus,
+      techId: rightPanelJob?.techId ?? selectedServiceReq.assignedTechnicianId ?? null,
+      assignedTechnicianId: selectedServiceReq.assignedTechnicianId ?? rightPanelJob?.techId ?? null,
+      scheduledDate: rightPanelJob?.scheduledDate ?? null,
+      startHour: rightPanelJob?.startHour ?? null,
+      version:
+        (rightPanelJob as unknown as { version?: number } | null)?.version ??
+        (selectedServiceReq as unknown as { version?: number }).version ??
+        1,
+      updatedAt: rightPanelJob?.updatedAt || selectedServiceReq.updatedAt || null,
+    };
+
+    if (isSwitchingWorkOrder || !isEditFormDirty) {
+      setSyncedServiceReqKey(selectedServiceReqKey);
+      setSyncedEntityId(selectedServiceReq.id || null);
+      setSyncedBaseline(nextSnapshot);
+      setEditService(selectedServiceReq.service || '');
+      setEditPriority(selectedServiceReq.priority || 'low');
+      setEditLocation(selectedServiceReq.location || '');
+      setEditNotes(selectedServiceReq.notes || '');
+      setEditType(selectedServiceReq.type || 'Scheduled');
+      setEditStatus(effectiveStatus);
+      setEditErrors({});
+      setStatusError(null);
+      setHasRemoteUpdateBanner(false);
+    } else {
+      // Preserve unsaved form edits and alert dispatcher of concurrent remote change
+      setSyncedServiceReqKey(selectedServiceReqKey);
+      setHasRemoteUpdateBanner(true);
+    }
+  } else if (!selectedServiceReq && syncedServiceReqKey) {
+    setSyncedServiceReqKey(null);
+    setSyncedEntityId(null);
+    setSyncedBaseline(null);
+    setHasRemoteUpdateBanner(false);
+    setEditErrors({});
+  }
 
   // Parse notes and local caches to get technician comments and photos
   const techFeedback = useMemo(() => {
@@ -1302,6 +1398,39 @@ export const DispatchCenter: React.FC = () => {
     const trimmedLocation = editLocation.trim();
     const trimmedNotes = editNotes.trim();
 
+    const confirmedServerStatus =
+      rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+
+    // Validate status transition via shared FSM before hitting the API
+    if (normalizeJobStatus(editStatus) !== normalizeJobStatus(confirmedServerStatus)) {
+      const transitionCheck = validateStatusTransition(
+        confirmedServerStatus,
+        editStatus,
+        {
+          role: role ?? 'Admin',
+          confirmed: false,
+          authorizedToReopen: true,
+        }
+      );
+      if (!transitionCheck.valid) {
+        if (transitionCheck.code === 'CONFIRMATION_REQUIRED' || transitionCheck.code === 'REASON_REQUIRED') {
+          const matchingAction = getAllowedStatusActions(confirmedServerStatus, role ?? 'Admin', {
+            includeUnassign: true,
+          }).find((a) => a.targetStatus === normalizeJobStatus(editStatus));
+          if (matchingAction) {
+            setConfirmModalAction(matchingAction);
+            return;
+          }
+        }
+        setEditStatus(confirmedServerStatus);
+        showNotification_(
+          transitionCheck.error || 'Invalid status transition.',
+          'error'
+        );
+        return;
+      }
+    }
+
     try {
       setIsSaving(true);
       const associated = scheduledJobs.find(
@@ -1318,6 +1447,7 @@ export const DispatchCenter: React.FC = () => {
           editStatus === 'InProgress' ||
           editStatus === 'Completed')
       ) {
+        setEditStatus(confirmedServerStatus);
         showNotification_(
           'Cannot set status to Assigned, In Progress, or Completed without scheduling the job on the timeline first.',
           'error'
@@ -1325,22 +1455,34 @@ export const DispatchCenter: React.FC = () => {
         return;
       }
 
+      const expectedVersion = syncedBaseline?.version ?? undefined;
+      const expectedUpdatedAt = syncedBaseline?.updatedAt ?? undefined;
+
       const reqExistsInSr = serviceRequests.some(
         (r) => r.id === selectedServiceReq.id
       );
       if (reqExistsInSr) {
-        await updateServiceRequest(selectedServiceReq.id!, {
-          service: trimmedService,
-          priority: editPriority,
-          location: trimmedLocation,
-          notes: trimmedNotes,
-          type: editType,
-          status: editStatus,
-          assignedTechnicianId:
-            editStatus === 'Unassigned'
-              ? null
-              : selectedServiceReq.assignedTechnicianId,
-        });
+        await updateServiceRequest(
+          selectedServiceReq.id!,
+          {
+            service: trimmedService,
+            priority: editPriority,
+            location: trimmedLocation,
+            notes: trimmedNotes,
+            type: editType,
+            status: editStatus as Schema['ServiceRequest']['type']['status'],
+            assignedTechnicianId:
+              editStatus === 'Unassigned'
+                ? null
+                : selectedServiceReq.assignedTechnicianId,
+          },
+          {
+            expectedVersion: associated ? undefined : expectedVersion,
+            expectedUpdatedAt: associated ? undefined : expectedUpdatedAt,
+            role: role ?? 'Admin',
+            confirmed: true,
+          }
+        );
       }
 
       if (associated) {
@@ -1351,6 +1493,7 @@ export const DispatchCenter: React.FC = () => {
             'Scheduled';
           if (editStatus === 'InProgress') jobStatus = 'InProgress';
           else if (editStatus === 'Completed') jobStatus = 'Completed';
+          else if (editStatus === 'Cancelled') jobStatus = 'Cancelled';
 
           let finalScheduledNotes = trimmedNotes;
           if (associated.notes && !trimmedNotes.startsWith('CHECKLIST:')) {
@@ -1374,10 +1517,19 @@ export const DispatchCenter: React.FC = () => {
             }
           }
 
-          await updateScheduledJob(associated.id!, {
-            status: jobStatus,
-            notes: finalScheduledNotes,
-          });
+          await updateScheduledJob(
+            associated.id!,
+            {
+              status: jobStatus,
+              notes: finalScheduledNotes,
+            },
+            {
+              expectedVersion,
+              expectedUpdatedAt,
+              role: role ?? 'Admin',
+              confirmed: true,
+            }
+          );
         }
       }
 
@@ -1461,15 +1613,107 @@ export const DispatchCenter: React.FC = () => {
         console.error('[DispatchCenter] Error preparing update email:', notifyErr);
       }
 
+      setSyncedServiceReqKey(null);
+      setHasRemoteUpdateBanner(false);
       showNotification_('Work order saved successfully!', 'success');
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : 'Failed to save work order';
-      showNotification_(`Save failed: ${errorMessage}. Please try again.`, 'error');
+      if (isOptimisticLockConflictError(error)) {
+        setConflictModalState({
+          open: true,
+          latestJob: error.latestJob ?? null,
+          message:
+            'This job was updated remotely while you were editing. Your unsaved changes have been preserved.',
+        });
+      } else {
+        setEditStatus(confirmedServerStatus);
+        const errorMessage =
+          error instanceof Error ? error.message : 'Failed to save work order';
+        showNotification_(`Save failed: ${errorMessage}. Please try again.`, 'error');
+      }
       console.error('Save error:', error);
     } finally {
       setIsSaving(false);
     }
+  };
+
+  // Dedicated guarded status transition handler for DispatchCenter quick actions & confirm modal
+  const executeDispatcherStatusTransition = async (
+    targetStatus: CanonicalJobStatus,
+    reason?: string
+  ) => {
+    if (!selectedServiceReq || isUpdatingStatus) return;
+    const targetId = rightPanelJob?.id || selectedServiceReq.id;
+    if (!targetId) return;
+
+    setIsUpdatingStatus(true);
+    setPendingTargetStatus(targetStatus);
+    setStatusError(null);
+
+    try {
+      const result = await transitionJobStatus(targetId, {
+        targetStatus,
+        expectedVersion: syncedBaseline?.version ?? undefined,
+        expectedUpdatedAt: syncedBaseline?.updatedAt ?? undefined,
+        reason,
+        role: role ?? 'Admin',
+        confirmed: true,
+        authorizedToReopen: true,
+      });
+
+      const nextStatus = result.merged.status || targetStatus;
+      setEditStatus(toServiceRequestStatus(normalizeJobStatus(nextStatus)));
+      setSyncedBaseline(result.merged);
+      setConfirmModalAction(null);
+      setLastFailedStatusAction(null);
+      setHasRemoteUpdateBanner(false);
+      await Promise.all([refetchScheduledJobs(), refetchServiceRequests()]);
+      showNotification_(
+        `Status updated to ${getStatusDisplayLabel(nextStatus)}.`,
+        'success'
+      );
+    } catch (err) {
+      if (isOptimisticLockConflictError(err)) {
+        setConfirmModalAction(null);
+        setConflictModalState({
+          open: true,
+          latestJob: err.latestJob ?? null,
+          message:
+            'This job was updated by another user while you were changing status. Reload latest before trying again.',
+        });
+      } else {
+        const msg =
+          err instanceof Error ? err.message : 'Status update failed. Please retry.';
+        setStatusError(msg);
+        setLastFailedStatusAction({ targetStatus, reason });
+        showNotification_(msg, 'error');
+      }
+    } finally {
+      setIsUpdatingStatus(false);
+      setPendingTargetStatus(null);
+    }
+  };
+
+  const handleSelectDispatcherStatusAction = (action: AllowedStatusAction) => {
+    if (isUpdatingStatus) return;
+    setStatusError(null);
+    if (action.requiresConfirmation) {
+      setConfirmModalAction(action);
+      return;
+    }
+    void executeDispatcherStatusTransition(action.targetStatus);
+  };
+
+  const handleReloadLatestFromConflict = async (preserveDraftNotes = true) => {
+    const draftNotes = preserveDraftNotes ? editNotes : '';
+    setConflictModalState({ open: false, latestJob: null, message: '' });
+    setHasRemoteUpdateBanner(false);
+    setSyncedServiceReqKey(null);
+    setSyncedEntityId(null);
+    await Promise.all([refetchScheduledJobs(), refetchServiceRequests()]);
+    if (preserveDraftNotes && draftNotes) {
+      setEditNotes(draftNotes);
+    }
+    showNotification_('Reloaded latest work order state.', 'success');
   };
 
   const handleDeleteClick = (id?: string) => {
@@ -1750,12 +1994,19 @@ export const DispatchCenter: React.FC = () => {
       );
       jobDuration =
         existingJobItem?.duration ||
-        parseDurationHours(requestItem.estimatedDuration, 2);
+        parseDurationHours(requestItem.estimatedDuration);
     } else if (data.type === 'job') {
       jobItem = scheduledJobs.find((j) => j.id === data.id || j.serviceRequestId === data.id);
       if (!jobItem) {
         console.error('[DispatchCenter] Job not found for ID:', data.id);
         showNotification_('Job not found', 'error');
+        return;
+      }
+      if (isTerminalJobStatus(jobItem.status)) {
+        showNotification_(
+          `Cannot reschedule a ${getStatusDisplayLabel(jobItem.status)} job unless reopened first.`,
+          'warning'
+        );
         return;
       }
       jobDuration = jobItem.duration || 2;
@@ -2704,6 +2955,64 @@ export const DispatchCenter: React.FC = () => {
                         </FormControl>
                       </Box>
 
+                      {hasRemoteUpdateBanner && (
+                        <Alert
+                          severity="warning"
+                          sx={{ mb: 1.5 }}
+                          action={
+                            <Button
+                              color="inherit"
+                              size="small"
+                              onClick={() =>
+                                setConflictModalState({
+                                  open: true,
+                                  latestJob: {
+                                    id: rightPanelJob?.id || selectedServiceReq.id!,
+                                    status:
+                                      rightPanelJob?.status || selectedServiceReq.status,
+                                    notes: selectedServiceReq.notes,
+                                    service: selectedServiceReq.service,
+                                    location: selectedServiceReq.location,
+                                    updatedAt:
+                                      rightPanelJob?.updatedAt ||
+                                      selectedServiceReq.updatedAt,
+                                  },
+                                  message:
+                                    'This work order was updated remotely while you have unsaved edits.',
+                                })
+                              }
+                            >
+                              Review Changes
+                            </Button>
+                          }
+                        >
+                          Updated remotely while editing — unsaved changes preserved.
+                        </Alert>
+                      )}
+
+                      <JobStatusControls
+                        confirmedStatus={
+                          rightPanelJob?.status || selectedServiceReq.status || 'Unassigned'
+                        }
+                        role={role ?? 'Admin'}
+                        isUpdating={isUpdatingStatus || isSaving}
+                        pendingTargetStatus={pendingTargetStatus}
+                        errorMessage={statusError}
+                        onRetry={
+                          lastFailedStatusAction
+                            ? () =>
+                                void executeDispatcherStatusTransition(
+                                  lastFailedStatusAction.targetStatus,
+                                  lastFailedStatusAction.reason
+                                )
+                            : undefined
+                        }
+                        onDismissError={() => setStatusError(null)}
+                        onSelectTransition={handleSelectDispatcherStatusAction}
+                        includeUnassign={Boolean(rightPanelJob)}
+                        compact
+                      />
+
                       <FormControl fullWidth size="small">
                         <InputLabel
                           shrink
@@ -2717,15 +3026,74 @@ export const DispatchCenter: React.FC = () => {
                           value={editStatus}
                           label="Status"
                           input={<OutlinedInput label="Status" notched />}
-                          onChange={(e) => setEditStatus(e.target.value as any)}
-                          disabled={isSaving}
+                          onChange={(e) => {
+                            const nextVal = e.target.value as string;
+                            const confirmedStatus =
+                              rightPanelJob?.status ||
+                              selectedServiceReq.status ||
+                              'Unassigned';
+                            const check = validateStatusTransition(
+                              confirmedStatus,
+                              nextVal,
+                              {
+                                role: role ?? 'Admin',
+                                confirmed: false,
+                                authorizedToReopen: true,
+                                allowSameStatus: true,
+                              }
+                            );
+                            if (
+                              !check.valid &&
+                              (check.code === 'CONFIRMATION_REQUIRED' ||
+                                check.code === 'REASON_REQUIRED')
+                            ) {
+                              const action = getAllowedStatusActions(
+                                confirmedStatus,
+                                role ?? 'Admin',
+                                { includeUnassign: true }
+                              ).find((a) => a.targetStatus === normalizeJobStatus(nextVal));
+                              if (action) {
+                                setConfirmModalAction(action);
+                                return;
+                              }
+                            }
+                            setEditStatus(nextVal);
+                          }}
+                          disabled={isSaving || isUpdatingStatus}
                           className={styles.dashboardCompactSelect}
                           sx={compactSelectSx}
                         >
-                          <MenuItem value="Unassigned">Unassigned</MenuItem>
-                          <MenuItem value="Assigned">Assigned</MenuItem>
-                          <MenuItem value="InProgress">In Progress</MenuItem>
-                          <MenuItem value="Completed">Completed</MenuItem>
+                          {(['Unassigned', 'Assigned', 'InProgress', 'Completed', 'Cancelled', 'Reopened'] as const).map(
+                            (opt) => {
+                              const confirmedStatus =
+                                rightPanelJob?.status ||
+                                selectedServiceReq.status ||
+                                'Unassigned';
+                              const isCurrent =
+                                normalizeJobStatus(opt) === normalizeJobStatus(confirmedStatus);
+                              const check = validateStatusTransition(
+                                confirmedStatus,
+                                opt,
+                                {
+                                  role: role ?? 'Admin',
+                                  reason: 'preview',
+                                  confirmed: true,
+                                  authorizedToReopen: true,
+                                  allowSameStatus: true,
+                                }
+                              );
+                              return (
+                                <MenuItem
+                                  key={opt}
+                                  value={opt}
+                                  disabled={!isCurrent && !check.valid}
+                                >
+                                  {getStatusDisplayLabel(opt)}
+                                  {!isCurrent && !check.valid ? ' (Unavailable)' : ''}
+                                </MenuItem>
+                              );
+                            }
+                          )}
                         </Select>
                       </FormControl>
 
@@ -3087,6 +3455,54 @@ export const DispatchCenter: React.FC = () => {
         onConfirm={handleConfirmDelete}
         jobId={jobIdToDelete}
         isDeleting={isSaving}
+      />
+
+      {/* FSM Status Transition Confirmation Modal */}
+      <JobStatusConfirmModal
+        open={Boolean(confirmModalAction)}
+        onClose={() => !isUpdatingStatus && setConfirmModalAction(null)}
+        onConfirm={(reason) =>
+          confirmModalAction
+            ? executeDispatcherStatusTransition(confirmModalAction.targetStatus, reason)
+            : undefined
+        }
+        currentStatus={
+          rightPanelJob?.status || selectedServiceReq?.status || 'Unassigned'
+        }
+        targetStatus={confirmModalAction?.targetStatus ?? null}
+        jobLabel={
+          selectedServiceReq
+            ? `${formatJobNumber(selectedServiceReq, scheduledJobs)} — ${selectedServiceReq.service}`
+            : undefined
+        }
+        requireReason={confirmModalAction?.requiresReason ?? false}
+        reasonPrompt={confirmModalAction?.reasonPrompt}
+        isSubmitting={isUpdatingStatus}
+        errorMessage={statusError}
+      />
+
+      {/* Optimistic Lock 409 Conflict Modal */}
+      <JobConflictModal
+        open={conflictModalState.open}
+        onClose={() =>
+          setConflictModalState((prev) => ({ ...prev, open: false }))
+        }
+        onReloadLatest={handleReloadLatestFromConflict}
+        title="Work Order Conflict Detected"
+        message={conflictModalState.message}
+        latestJob={conflictModalState.latestJob}
+        hasUnsavedNotes={Boolean(editNotes.trim())}
+        unsavedNotesPreview={editNotes.trim()}
+        diffs={buildConflictFieldDiffs(
+          {
+            status: editStatus,
+            service: editService,
+            location: editLocation,
+            notes: editNotes,
+          },
+          conflictModalState.latestJob,
+          getTechnicianName
+        )}
       />
 
       {/* Image Preview Modal */}

@@ -17,12 +17,76 @@ import {
   parseNotesObject,
   extractChecklistFromNotes,
 } from '../utils/jobHelpers';
+import {
+  InvalidTransitionError,
+  JobApiError,
+  OptimisticLockConflictError,
+  isTerminalJobStatus,
+  normalizeJobStatus,
+  toScheduledJobStatus,
+  toServiceRequestStatus,
+  validateStatusTransition,
+  type ActorRole,
+  type JobSnapshot,
+} from '../utils/jobStateMachine';
+import {
+  transitionJobStatus as runTransitionController,
+  updateJobDetailsWithLock as runUpdateWithLockController,
+  type JobPersistenceAdapter,
+} from './jobController';
 export { parseNotesObject, extractChecklistFromNotes };
 
 // Detect if Amplify is configured with a backend
 export const isAmplifyConfigured = Boolean(
   outputs && Object.keys(outputs).length > 0 && (outputs as any).data?.url
 );
+
+const introspectionModels = (outputs as any)?.data?.model_introspection?.models || {};
+const introspectionEnums = (outputs as any)?.data?.model_introspection?.enums || {};
+const introspectionMutations = (outputs as any)?.data?.model_introspection?.mutations || {};
+
+export const schemaCapabilities = {
+  scheduledJobHasVersion: Boolean(introspectionModels?.ScheduledJob?.fields?.version),
+  serviceRequestHasVersion: Boolean(introspectionModels?.ServiceRequest?.fields?.version),
+  serviceRequestSupportsCancelled: Boolean(
+    Array.isArray(introspectionEnums?.ServiceRequestStatus?.values) &&
+      introspectionEnums.ServiceRequestStatus.values.includes('Cancelled')
+  ),
+  serviceRequestSupportsReopened: Boolean(
+    Array.isArray(introspectionEnums?.ServiceRequestStatus?.values) &&
+      introspectionEnums.ServiceRequestStatus.values.includes('Reopened')
+  ),
+  scheduledJobSupportsReopened: Boolean(
+    Array.isArray(introspectionEnums?.ScheduledJobStatus?.values) &&
+      introspectionEnums.ScheduledJobStatus.values.includes('Reopened')
+  ),
+  hasLifecycleMutations: Boolean(
+    introspectionMutations?.transitionJobStatus ||
+      (outputs as any)?.data?.model_introspection?.nonModels?.TransitionJobStatusReturnType
+  ),
+};
+
+// Track client-side monotonic versions when backend schema hasn't deployed `version` yet
+const fallbackVersionMap = new Map<string, { version: number; updatedAt: string | null }>();
+
+function resolveEffectiveVersion(record: any): number {
+  if (!record) return 1;
+  if (typeof record.version === 'number') return record.version;
+  const cached = fallbackVersionMap.get(record.id);
+  if (cached && cached.updatedAt === (record.updatedAt ?? null)) {
+    return cached.version;
+  }
+  if (cached && record.updatedAt && cached.updatedAt !== record.updatedAt) {
+    const bumped = cached.version + 1;
+    fallbackVersionMap.set(record.id, { version: bumped, updatedAt: record.updatedAt });
+    return bumped;
+  }
+  return 1;
+}
+
+function recordVersionBump(id: string, version: number, updatedAt: string | null) {
+  fallbackVersionMap.set(id, { version, updatedAt });
+}
 
 /**
  * Ensures Amplify is configured with outputs before any data operations
@@ -85,6 +149,7 @@ const MOCK_SERVICE_REQUESTS = [
     estimatedDuration: '2 hours',
     status: 'Unassigned' as const,
     notes: 'Shut off valve is on the street level.',
+    version: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
@@ -99,6 +164,7 @@ const MOCK_SERVICE_REQUESTS = [
     estimatedDuration: '3 hours',
     status: 'Unassigned' as const,
     notes: 'Contact facility manager Bill on arrival.',
+    version: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
@@ -113,6 +179,7 @@ const MOCK_SERVICE_REQUESTS = [
     estimatedDuration: '1 hour',
     status: 'Unassigned' as const,
     notes: 'Client has friendly Golden Retriever.',
+    version: 1,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
@@ -503,12 +570,20 @@ export const serviceRequestAPI = {
     }
 
     if (client) {
-      const response = await client.models.ServiceRequest.create(data);
+      const createPayload = { ...data };
+      if (!schemaCapabilities.serviceRequestHasVersion) {
+        delete createPayload.version;
+      }
+      const response = await client.models.ServiceRequest.create(createPayload);
+      if (response.data?.id) {
+        recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
+      }
       return response.data;
     }
     const list = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
     const newReq = {
       id: `SR-${Math.floor(1000 + Math.random() * 9000)}`,
+      version: 1,
       ...data,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -519,7 +594,18 @@ export const serviceRequestAPI = {
     return newReq;
   },
 
-  async updateServiceRequest(id: string, data: any) {
+  async updateServiceRequest(
+    id: string,
+    data: any,
+    lockOptions?: {
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      skipFsmValidation?: boolean;
+    }
+  ) {
     const validationError =
       (data?.client !== undefined ? validateRequiredText(data.client, 'Client', 1) : undefined) ||
       (data?.service !== undefined ? validateRequiredText(data.service, 'Service description', 3) : undefined) ||
@@ -531,15 +617,156 @@ export const serviceRequestAPI = {
       throw new Error(validationError);
     }
 
+    const { expectedVersion, expectedUpdatedAt, reason, role, confirmed, skipFsmValidation } =
+      lockOptions || {};
+
     if (client) {
-      const response = await client.models.ServiceRequest.update({ id, ...data });
-      return response.data;
+      // Pre-fetch current server state for OCC & FSM validation
+      let currentServer: any = null;
+      try {
+        const currentRes = await client.models.ServiceRequest.get({ id });
+        currentServer = currentRes.data;
+      } catch {
+        // Proceed if get isn't available
+      }
+
+      if (currentServer) {
+        const actualVersion = resolveEffectiveVersion(currentServer);
+        if (
+          expectedVersion !== undefined &&
+          expectedVersion !== null &&
+          actualVersion !== expectedVersion
+        ) {
+          throw new OptimisticLockConflictError(
+            `Conflict: Work order '${id}' was modified remotely (expected v${expectedVersion}, current v${actualVersion}).`,
+            { ...currentServer, version: actualVersion },
+            {
+              expectedVersion,
+              actualVersion,
+              expectedUpdatedAt,
+              actualUpdatedAt: currentServer.updatedAt ?? null,
+            }
+          );
+        }
+        if (
+          expectedUpdatedAt &&
+          currentServer.updatedAt &&
+          currentServer.updatedAt !== expectedUpdatedAt
+        ) {
+          throw new OptimisticLockConflictError(
+            `Conflict: Work order '${id}' was modified remotely.`,
+            { ...currentServer, version: actualVersion },
+            {
+              expectedVersion,
+              actualVersion,
+              expectedUpdatedAt,
+              actualUpdatedAt: currentServer.updatedAt,
+            }
+          );
+        }
+
+        if (data?.status !== undefined && !skipFsmValidation) {
+          const check = validateStatusTransition(currentServer.status, data.status, {
+            role,
+            reason,
+            confirmed,
+            authorizedToReopen: role === 'Admin',
+            allowSameStatus: true,
+          });
+          if (!check.valid) {
+            throw new InvalidTransitionError(
+              check.error || 'Invalid status transition.',
+              check.from,
+              check.to,
+              check.statusCode || 422,
+              check.code || 'INVALID_STATUS_TRANSITION'
+            );
+          }
+        }
+      }
+
+      const nextVersion = currentServer ? resolveEffectiveVersion(currentServer) + 1 : 1;
+      const updatePayload: any = { id, ...data };
+      if (schemaCapabilities.serviceRequestHasVersion) {
+        updatePayload.version = nextVersion;
+      } else {
+        delete updatePayload.version;
+        delete updatePayload.statusReason;
+      }
+      if (updatePayload.status === 'Cancelled' && !schemaCapabilities.serviceRequestSupportsCancelled) {
+        delete updatePayload.status;
+      }
+      if (updatePayload.status === 'Reopened' && !schemaCapabilities.serviceRequestSupportsReopened) {
+        updatePayload.status = 'Assigned';
+      }
+
+      const response = await client.models.ServiceRequest.update(updatePayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new JobApiError(
+          response.errors.map((e: any) => e.message).join(', '),
+          500,
+          'SERVER_ERROR'
+        );
+      }
+      if (response.data) {
+        recordVersionBump(id, nextVersion, response.data.updatedAt ?? null);
+      }
+      return response.data
+        ? { ...response.data, version: (response.data as any).version ?? nextVersion }
+        : response.data;
     }
-    const list = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
+
+    const list = getLocal<any[]>('mock_service_requests', MOCK_SERVICE_REQUESTS);
+    const current = list.find((item) => item.id === id);
+    if (current) {
+      const actualVersion = current.version ?? 1;
+      if (
+        expectedVersion !== undefined &&
+        expectedVersion !== null &&
+        actualVersion !== expectedVersion
+      ) {
+        throw new OptimisticLockConflictError(
+          `Conflict: Work order '${id}' was modified remotely.`,
+          current,
+          { expectedVersion, actualVersion }
+        );
+      }
+      if (expectedUpdatedAt && current.updatedAt && current.updatedAt !== expectedUpdatedAt) {
+        throw new OptimisticLockConflictError(
+          `Conflict: Work order '${id}' was modified remotely.`,
+          current,
+          { expectedUpdatedAt, actualUpdatedAt: current.updatedAt }
+        );
+      }
+      if (data?.status !== undefined && !skipFsmValidation) {
+        const check = validateStatusTransition(current.status, data.status, {
+          role,
+          reason,
+          confirmed,
+          authorizedToReopen: role === 'Admin',
+          allowSameStatus: true,
+        });
+        if (!check.valid) {
+          throw new InvalidTransitionError(
+            check.error || 'Invalid status transition.',
+            check.from,
+            check.to,
+            check.statusCode || 422,
+            check.code || 'INVALID_STATUS_TRANSITION'
+          );
+        }
+      }
+    }
+
     let updatedItem: any = null;
-    const updated = list.map(item => {
+    const updated = list.map((item) => {
       if (item.id === id) {
-        updatedItem = { ...item, ...data, updatedAt: new Date().toISOString() };
+        updatedItem = {
+          ...item,
+          ...data,
+          version: (item.version ?? 1) + 1,
+          updatedAt: new Date().toISOString(),
+        };
         return updatedItem;
       }
       return item;
@@ -797,13 +1024,21 @@ export const scheduledJobAPI = {
     }
 
     if (client) {
-      const response = await client.models.ScheduledJob.create(data);
+      const createPayload = { ...data };
+      if (!schemaCapabilities.scheduledJobHasVersion) {
+        delete createPayload.version;
+      }
+      const response = await client.models.ScheduledJob.create(createPayload);
+      if (response.data?.id) {
+        recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
+      }
       return response.data;
     }
     const list = getLocal<Schema['ScheduledJob']['type'][]>('mock_scheduled_jobs', []);
     const newJob = {
       id: `job-${Math.floor(1000 + Math.random() * 9000)}`,
       status: 'Scheduled' as const,
+      version: 1,
       ...data,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -814,7 +1049,18 @@ export const scheduledJobAPI = {
     return newJob;
   },
 
-  async updateScheduledJob(id: string, data: any) {
+  async updateScheduledJob(
+    id: string,
+    data: any,
+    lockOptions?: {
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      skipFsmValidation?: boolean;
+    }
+  ) {
     if (data?.duration !== undefined) {
       const durationError = validateNumericField(data.duration, {
         fieldLabel: 'Job duration',
@@ -826,15 +1072,152 @@ export const scheduledJobAPI = {
       }
     }
 
+    const { expectedVersion, expectedUpdatedAt, reason, role, confirmed, skipFsmValidation } =
+      lockOptions || {};
+
     if (client) {
-      const response = await client.models.ScheduledJob.update({ id, ...data });
-      return response.data;
+      let currentServer: any = null;
+      try {
+        const currentRes = await client.models.ScheduledJob.get({ id });
+        currentServer = currentRes.data;
+      } catch {
+        // Proceed if get fails
+      }
+
+      if (currentServer) {
+        const actualVersion = resolveEffectiveVersion(currentServer);
+        if (
+          expectedVersion !== undefined &&
+          expectedVersion !== null &&
+          actualVersion !== expectedVersion
+        ) {
+          throw new OptimisticLockConflictError(
+            `Conflict: Scheduled job '${id}' was modified remotely (expected v${expectedVersion}, current v${actualVersion}).`,
+            { ...currentServer, version: actualVersion },
+            {
+              expectedVersion,
+              actualVersion,
+              expectedUpdatedAt,
+              actualUpdatedAt: currentServer.updatedAt ?? null,
+            }
+          );
+        }
+        if (
+          expectedUpdatedAt &&
+          currentServer.updatedAt &&
+          currentServer.updatedAt !== expectedUpdatedAt
+        ) {
+          throw new OptimisticLockConflictError(
+            `Conflict: Scheduled job '${id}' was modified remotely.`,
+            { ...currentServer, version: actualVersion },
+            {
+              expectedVersion,
+              actualVersion,
+              expectedUpdatedAt,
+              actualUpdatedAt: currentServer.updatedAt,
+            }
+          );
+        }
+
+        if (data?.status !== undefined && !skipFsmValidation) {
+          const check = validateStatusTransition(currentServer.status, data.status, {
+            role,
+            reason,
+            confirmed,
+            authorizedToReopen: role === 'Admin',
+            allowSameStatus: true,
+          });
+          if (!check.valid) {
+            throw new InvalidTransitionError(
+              check.error || 'Invalid status transition.',
+              check.from,
+              check.to,
+              check.statusCode || 422,
+              check.code || 'INVALID_STATUS_TRANSITION'
+            );
+          }
+        }
+      }
+
+      const nextVersion = currentServer ? resolveEffectiveVersion(currentServer) + 1 : 1;
+      const updatePayload: any = { id, ...data };
+      if (schemaCapabilities.scheduledJobHasVersion) {
+        updatePayload.version = nextVersion;
+      } else {
+        delete updatePayload.version;
+        delete updatePayload.statusReason;
+      }
+      if (updatePayload.status === 'Reopened' && !schemaCapabilities.scheduledJobSupportsReopened) {
+        updatePayload.status = 'Scheduled';
+      }
+
+      const response = await client.models.ScheduledJob.update(updatePayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new JobApiError(
+          response.errors.map((e: any) => e.message).join(', '),
+          500,
+          'SERVER_ERROR'
+        );
+      }
+      if (response.data) {
+        recordVersionBump(id, nextVersion, response.data.updatedAt ?? null);
+      }
+      return response.data
+        ? { ...response.data, version: (response.data as any).version ?? nextVersion }
+        : response.data;
     }
-    const list = getLocal<Schema['ScheduledJob']['type'][]>('mock_scheduled_jobs', []);
+
+    const list = getLocal<any[]>('mock_scheduled_jobs', []);
+    const current = list.find((item) => item.id === id);
+    if (current) {
+      const actualVersion = current.version ?? 1;
+      if (
+        expectedVersion !== undefined &&
+        expectedVersion !== null &&
+        actualVersion !== expectedVersion
+      ) {
+        throw new OptimisticLockConflictError(
+          `Conflict: Scheduled job '${id}' was modified remotely.`,
+          current,
+          { expectedVersion, actualVersion }
+        );
+      }
+      if (expectedUpdatedAt && current.updatedAt && current.updatedAt !== expectedUpdatedAt) {
+        throw new OptimisticLockConflictError(
+          `Conflict: Scheduled job '${id}' was modified remotely.`,
+          current,
+          { expectedUpdatedAt, actualUpdatedAt: current.updatedAt }
+        );
+      }
+      if (data?.status !== undefined && !skipFsmValidation) {
+        const check = validateStatusTransition(current.status, data.status, {
+          role,
+          reason,
+          confirmed,
+          authorizedToReopen: role === 'Admin',
+          allowSameStatus: true,
+        });
+        if (!check.valid) {
+          throw new InvalidTransitionError(
+            check.error || 'Invalid status transition.',
+            check.from,
+            check.to,
+            check.statusCode || 422,
+            check.code || 'INVALID_STATUS_TRANSITION'
+          );
+        }
+      }
+    }
+
     let updatedItem: any = null;
-    const updated = list.map(item => {
+    const updated = list.map((item) => {
       if (item.id === id) {
-        updatedItem = { ...item, ...data, updatedAt: new Date().toISOString() };
+        updatedItem = {
+          ...item,
+          ...data,
+          version: (item.version ?? 1) + 1,
+          updatedAt: new Date().toISOString(),
+        };
         return updatedItem;
       }
       return item;
@@ -876,7 +1259,430 @@ export const scheduledJobAPI = {
   async updateChecklist(id: string, checklistData: any) {
     return updateChecklist(id, checklistData);
   },
+
+  async transitionJobStatus(
+    id: string,
+    params: {
+      targetStatus: string;
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      authorizedToReopen?: boolean;
+      notes?: string;
+    }
+  ) {
+    return transitionJobStatusApi(id, params);
+  },
+
+  async updateJobDetailsWithLock(
+    id: string,
+    patch: Record<string, unknown>,
+    params?: {
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      authorizedToReopen?: boolean;
+    }
+  ) {
+    return updateJobDetailsWithLockApi(id, patch, params);
+  },
 };
+
+const localStorageJobRepo: JobPersistenceAdapter = {
+  async getScheduledJobByIdOrSrId(id: string): Promise<JobSnapshot | null> {
+    const list = getLocal<any[]>('mock_scheduled_jobs', []);
+    return list.find((j) => j.id === id || j.serviceRequestId === id) || null;
+  },
+  async getServiceRequestById(id: string): Promise<JobSnapshot | null> {
+    const list = getLocal<any[]>('mock_service_requests', MOCK_SERVICE_REQUESTS);
+    return list.find((r) => r.id === id) || null;
+  },
+  async saveScheduledJob(id: string, updatedJob: JobSnapshot): Promise<JobSnapshot> {
+    const list = getLocal<any[]>('mock_scheduled_jobs', []);
+    const updated = list.map((j) => (j.id === id ? updatedJob : j));
+    setLocal('mock_scheduled_jobs', updated);
+    notify('ScheduledJob', updated);
+    return updatedJob;
+  },
+  async saveServiceRequest(id: string, updatedSr: JobSnapshot): Promise<JobSnapshot> {
+    const list = getLocal<any[]>('mock_service_requests', MOCK_SERVICE_REQUESTS);
+    const updated = list.map((r) => (r.id === id ? updatedSr : r));
+    setLocal('mock_service_requests', updated);
+    notify('ServiceRequest', updated);
+    return updatedSr;
+  },
+};
+
+function parseMutationResultError(payload: any): never {
+  const statusCode = payload?.statusCode ?? 500;
+  const code = payload?.code || 'SERVER_ERROR';
+  const message = payload?.error || 'Job update failed.';
+  const latestJob = payload?.latestJobJson ? JSON.parse(payload.latestJobJson) : null;
+  if (statusCode === 409 && code === 'VERSION_CONFLICT') {
+    throw new OptimisticLockConflictError(message, latestJob);
+  }
+  if (statusCode === 409 || statusCode === 422) {
+    throw new InvalidTransitionError(
+      message,
+      normalizeJobStatus(latestJob?.status),
+      normalizeJobStatus(latestJob?.status),
+      statusCode as 409 | 422,
+      code
+    );
+  }
+  throw new JobApiError(message, statusCode, code, latestJob);
+}
+
+/**
+ * Guarded status transition endpoint wrapper:
+ * - Enforces FSM transition matrix (409 / 422)
+ * - Enforces Optimistic Concurrency Control (`expectedVersion` / `expectedUpdatedAt`, 409 + latestJob)
+ * - Keeps ScheduledJob & ServiceRequest synchronized atomically
+ */
+export async function transitionJobStatusApi(
+  jobId: string,
+  params: {
+    targetStatus: string;
+    expectedVersion?: number | null;
+    expectedUpdatedAt?: string | null;
+    reason?: string | null;
+    role?: ActorRole;
+    confirmed?: boolean;
+    authorizedToReopen?: boolean;
+    notes?: string;
+  }
+): Promise<{
+  job: JobSnapshot | null;
+  serviceRequest: JobSnapshot | null;
+  merged: JobSnapshot;
+}> {
+  if (isAmplifyConfigured && client) {
+    // Use deployed AppSync Lambda mutation if present in amplify_outputs.json
+    if (schemaCapabilities.hasLifecycleMutations && (client as any).mutations?.transitionJobStatus) {
+      const res = await (client as any).mutations.transitionJobStatus({
+        jobId,
+        targetStatus: params.targetStatus,
+        expectedVersion: params.expectedVersion ?? undefined,
+        expectedUpdatedAt: params.expectedUpdatedAt ?? undefined,
+        reason: params.reason ?? undefined,
+        userRole: params.role ?? undefined,
+        confirmed: params.confirmed ?? true,
+      });
+      const payload = res?.data;
+      if (!payload || !payload.success) {
+        parseMutationResultError(payload);
+      }
+      const merged = payload.jobJson ? JSON.parse(payload.jobJson) : {};
+      return { job: merged, serviceRequest: null, merged };
+    }
+
+    // Legacy AppSync fallback with strict pre-read OCC + FSM enforcement
+    let existingJob: any = null;
+    let existingSr: any = null;
+
+    try {
+      const jRes = await client.models.ScheduledJob.get({ id: jobId });
+      existingJob = jRes.data;
+    } catch {
+      // ignore
+    }
+    if (!existingJob) {
+      try {
+        const listRes = await client.models.ScheduledJob.list({
+          filter: { serviceRequestId: { eq: jobId } },
+        });
+        if (listRes.data && listRes.data.length > 0) {
+          existingJob = listRes.data[0];
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const srId = existingJob?.serviceRequestId || jobId;
+    if (srId) {
+      try {
+        const sRes = await client.models.ServiceRequest.get({ id: srId });
+        existingSr = sRes.data;
+      } catch {
+        // ignore
+      }
+    }
+
+    const primary = existingJob || existingSr;
+    if (!primary) {
+      throw new JobApiError(`Job '${jobId}' was not found.`, 404, 'NOT_FOUND');
+    }
+
+    const actualVersion = resolveEffectiveVersion(primary);
+    const latestMerged: JobSnapshot = {
+      ...(existingSr || {}),
+      ...(existingJob || {}),
+      id: primary.id,
+      serviceRequestId: existingJob?.serviceRequestId || existingSr?.id || null,
+      techId: existingJob?.techId ?? existingSr?.assignedTechnicianId ?? null,
+      assignedTechnicianId: existingSr?.assignedTechnicianId ?? existingJob?.techId ?? null,
+      status: existingJob?.status || existingSr?.status,
+      version: actualVersion,
+      updatedAt: primary.updatedAt ?? null,
+    };
+
+    if (
+      params.expectedVersion !== undefined &&
+      params.expectedVersion !== null &&
+      actualVersion !== params.expectedVersion
+    ) {
+      throw new OptimisticLockConflictError(
+        `This job was updated by another user while you were viewing it (expected v${params.expectedVersion}, server v${actualVersion}).`,
+        latestMerged,
+        {
+          expectedVersion: params.expectedVersion,
+          actualVersion,
+          expectedUpdatedAt: params.expectedUpdatedAt,
+          actualUpdatedAt: primary.updatedAt ?? null,
+        }
+      );
+    }
+
+    if (
+      params.expectedUpdatedAt &&
+      primary.updatedAt &&
+      primary.updatedAt !== params.expectedUpdatedAt
+    ) {
+      throw new OptimisticLockConflictError(
+        'This job was updated by another user while you were viewing it.',
+        latestMerged,
+        {
+          expectedVersion: params.expectedVersion,
+          actualVersion,
+          expectedUpdatedAt: params.expectedUpdatedAt,
+          actualUpdatedAt: primary.updatedAt,
+        }
+      );
+    }
+
+    const validation = validateStatusTransition(primary.status, params.targetStatus, {
+      role: params.role,
+      reason: params.reason,
+      confirmed: params.confirmed,
+      authorizedToReopen: params.authorizedToReopen ?? params.role === 'Admin',
+      allowSameStatus: false,
+    });
+    if (!validation.valid) {
+      throw new InvalidTransitionError(
+        validation.error || 'Invalid status transition.',
+        validation.from,
+        validation.to,
+        validation.statusCode || 422,
+        validation.code || 'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    let updatedJob: any = null;
+    let updatedSr: any = null;
+    const nextVersion = actualVersion + 1;
+
+    if (existingJob) {
+      const targetJobStatus = toScheduledJobStatus(validation.to);
+      const safeJobStatus =
+        targetJobStatus === 'Reopened' && !schemaCapabilities.scheduledJobSupportsReopened
+          ? 'Scheduled'
+          : targetJobStatus;
+
+      const jobInput: any = {
+        id: existingJob.id,
+        status: safeJobStatus,
+        ...(params.notes !== undefined ? { notes: params.notes } : {}),
+      };
+      if (schemaCapabilities.scheduledJobHasVersion) {
+        jobInput.version = nextVersion;
+        if (params.reason) jobInput.statusReason = params.reason.trim();
+      }
+      const jUpdateRes = await client.models.ScheduledJob.update(jobInput);
+      if (jUpdateRes.errors && jUpdateRes.errors.length > 0) {
+        throw new JobApiError(
+          jUpdateRes.errors.map((e: any) => e.message).join(', '),
+          500,
+          'SERVER_ERROR'
+        );
+      }
+      updatedJob = jUpdateRes.data
+        ? { ...jUpdateRes.data, status: targetJobStatus, version: nextVersion }
+        : { ...existingJob, status: targetJobStatus, version: nextVersion };
+      recordVersionBump(existingJob.id, nextVersion, updatedJob.updatedAt ?? null);
+    }
+
+    if (existingSr) {
+      const targetSrStatus = toServiceRequestStatus(validation.to);
+      const srInput: any = {
+        id: existingSr.id,
+        ...(targetSrStatus === 'Unassigned' ? { assignedTechnicianId: null } : {}),
+      };
+      if (
+        (targetSrStatus !== 'Cancelled' || schemaCapabilities.serviceRequestSupportsCancelled) &&
+        (targetSrStatus !== 'Reopened' || schemaCapabilities.serviceRequestSupportsReopened)
+      ) {
+        srInput.status = targetSrStatus;
+      } else if (targetSrStatus === 'Reopened') {
+        srInput.status = 'Assigned';
+      }
+      if (schemaCapabilities.serviceRequestHasVersion) {
+        srInput.version = nextVersion;
+        if (params.reason) srInput.statusReason = params.reason.trim();
+      }
+      const sUpdateRes = await client.models.ServiceRequest.update(srInput);
+      if (sUpdateRes.errors && sUpdateRes.errors.length > 0) {
+        throw new JobApiError(
+          sUpdateRes.errors.map((e: any) => e.message).join(', '),
+          500,
+          'SERVER_ERROR'
+        );
+      }
+      updatedSr = sUpdateRes.data
+        ? { ...sUpdateRes.data, version: nextVersion }
+        : { ...existingSr, version: nextVersion };
+      recordVersionBump(existingSr.id, nextVersion, updatedSr.updatedAt ?? null);
+    }
+
+    const merged: JobSnapshot = {
+      ...(updatedSr || {}),
+      ...(updatedJob || {}),
+      id: (updatedJob || updatedSr).id,
+      serviceRequestId: updatedJob?.serviceRequestId || updatedSr?.id || null,
+      status: updatedJob?.status || updatedSr?.status,
+      version: nextVersion,
+      updatedAt: updatedJob?.updatedAt || updatedSr?.updatedAt || new Date().toISOString(),
+    };
+
+    return { job: updatedJob, serviceRequest: updatedSr, merged };
+  }
+
+  return runTransitionController(localStorageJobRepo, {
+    jobId,
+    targetStatus: params.targetStatus,
+    expectedVersion: params.expectedVersion,
+    expectedUpdatedAt: params.expectedUpdatedAt,
+    reason: params.reason,
+    role: params.role,
+    confirmed: params.confirmed,
+    authorizedToReopen: params.authorizedToReopen,
+    notes: params.notes,
+  });
+}
+
+/**
+ * Guarded job detail update wrapper with Optimistic Concurrency Control.
+ */
+export async function updateJobDetailsWithLockApi(
+  jobId: string,
+  patch: Record<string, unknown>,
+  params?: {
+    expectedVersion?: number | null;
+    expectedUpdatedAt?: string | null;
+    reason?: string | null;
+    role?: ActorRole;
+    confirmed?: boolean;
+    authorizedToReopen?: boolean;
+  }
+) {
+  if (isAmplifyConfigured && client) {
+    if (schemaCapabilities.hasLifecycleMutations && (client as any).mutations?.updateJobWithLock) {
+      const res = await (client as any).mutations.updateJobWithLock({
+        jobId,
+        patchJson: JSON.stringify(patch),
+        expectedVersion: params?.expectedVersion ?? undefined,
+        expectedUpdatedAt: params?.expectedUpdatedAt ?? undefined,
+        userRole: params?.role ?? undefined,
+      });
+      const payload = res?.data;
+      if (!payload || !payload.success) {
+        parseMutationResultError(payload);
+      }
+      const merged = payload.jobJson ? JSON.parse(payload.jobJson) : {};
+      return { job: merged, serviceRequest: null, merged };
+    }
+
+    const existingJob = await scheduledJobAPI.getScheduledJob(jobId);
+    const srId = existingJob?.serviceRequestId || jobId;
+    const existingSr = srId ? await serviceRequestAPI.getServiceRequest(srId) : null;
+    const primary = existingJob || existingSr;
+    if (!primary) {
+      throw new JobApiError(`Job '${jobId}' not found.`, 404, 'NOT_FOUND');
+    }
+
+    if (typeof patch.status === 'string' && normalizeJobStatus(patch.status) !== normalizeJobStatus(primary.status)) {
+      await transitionJobStatusApi(jobId, {
+        targetStatus: patch.status,
+        expectedVersion: params?.expectedVersion,
+        expectedUpdatedAt: params?.expectedUpdatedAt,
+        reason: params?.reason,
+        role: params?.role,
+        confirmed: params?.confirmed,
+        authorizedToReopen: params?.authorizedToReopen,
+      });
+    }
+
+    let updatedJob = existingJob;
+    let updatedSr = existingSr;
+    if (existingJob) {
+      const jobPatch: Record<string, unknown> = {};
+      if (patch.techId !== undefined) jobPatch.techId = patch.techId;
+      if (patch.startHour !== undefined) jobPatch.startHour = patch.startHour;
+      if (patch.duration !== undefined) jobPatch.duration = patch.duration;
+      if (patch.scheduledDate !== undefined) jobPatch.scheduledDate = patch.scheduledDate;
+      if (patch.notes !== undefined) jobPatch.notes = patch.notes;
+      if (Object.keys(jobPatch).length > 0) {
+        updatedJob = await scheduledJobAPI.updateScheduledJob(existingJob.id, jobPatch, {
+          expectedVersion: typeof patch.status === 'string' ? undefined : params?.expectedVersion,
+          expectedUpdatedAt: typeof patch.status === 'string' ? undefined : params?.expectedUpdatedAt,
+          role: params?.role,
+          skipFsmValidation: true,
+        });
+      }
+    }
+    if (existingSr) {
+      const srPatch: Record<string, unknown> = {};
+      if (patch.service !== undefined) srPatch.service = patch.service;
+      if (patch.priority !== undefined) srPatch.priority = patch.priority;
+      if (patch.location !== undefined) srPatch.location = patch.location;
+      if (patch.type !== undefined) srPatch.type = patch.type;
+      if (patch.notes !== undefined) srPatch.notes = patch.notes;
+      if (patch.assignedTechnicianId !== undefined) srPatch.assignedTechnicianId = patch.assignedTechnicianId;
+      if (Object.keys(srPatch).length > 0) {
+        updatedSr = await serviceRequestAPI.updateServiceRequest(existingSr.id, srPatch, {
+          expectedVersion: existingJob ? undefined : params?.expectedVersion,
+          expectedUpdatedAt: existingJob ? undefined : params?.expectedUpdatedAt,
+          role: params?.role,
+          skipFsmValidation: true,
+        });
+      }
+    }
+
+    const merged: JobSnapshot = {
+      ...(updatedSr || {}),
+      ...(updatedJob || {}),
+      id: (updatedJob || updatedSr).id,
+      version: updatedJob?.version ?? updatedSr?.version ?? 1,
+      updatedAt: updatedJob?.updatedAt || updatedSr?.updatedAt || new Date().toISOString(),
+    };
+    return { job: updatedJob, serviceRequest: updatedSr, merged };
+  }
+
+  return runUpdateWithLockController(localStorageJobRepo, {
+    jobId,
+    patch,
+    expectedVersion: params?.expectedVersion,
+    expectedUpdatedAt: params?.expectedUpdatedAt,
+    reason: params?.reason,
+    role: params?.role,
+    confirmed: params?.confirmed,
+    authorizedToReopen: params?.authorizedToReopen,
+  });
+}
 
 export interface TechnicianPhoto {
   id: string;
@@ -933,6 +1739,8 @@ export async function fetchJobDetails(jobId: string): Promise<JobDetailsPayload 
 
   return {
     ...job,
+    version: resolveEffectiveVersion(job),
+    updatedAt: job.updatedAt ?? null,
     canonicalJobId: job.canonicalJobId || getCanonicalJobId(job),
     jobNumber: job.jobNumber || formatJobNumber(job),
     photos: job.technicianPhotos || job.photos || [],
@@ -1016,6 +1824,19 @@ export async function uploadJobPhoto(
     url = `https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80`;
   }
 
+  // Check terminal lock before uploading/attaching photo
+  const currentJob = await scheduledJobAPI.getScheduledJob(jobId);
+  if (currentJob && isTerminalJobStatus(currentJob.status)) {
+    const normalized = normalizeJobStatus(currentJob.status);
+    throw new InvalidTransitionError(
+      `Cannot upload photos to a '${normalized}' job unless reopened first.`,
+      normalized,
+      normalized,
+      409,
+      'TERMINAL_STATUS_LOCKED'
+    );
+  }
+
   const newPhoto: TechnicianPhoto = {
     id: `photo-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     url,
@@ -1028,7 +1849,7 @@ export async function uploadJobPhoto(
 
   // Sync to ScheduledJob notes
   try {
-    const job = await scheduledJobAPI.getScheduledJob(jobId);
+    const job = currentJob || (await scheduledJobAPI.getScheduledJob(jobId));
     if (job) {
       const notesObj = parseNotesObject(job.notes);
       notesObj.photos = updatedPhotos;
@@ -1038,6 +1859,7 @@ export async function uploadJobPhoto(
       });
     }
   } catch (err) {
+    if (err instanceof JobApiError) throw err;
     console.warn('Could not sync photo to scheduled job notes:', err);
   }
 
@@ -1052,6 +1874,18 @@ export async function deleteJobPhoto(
   photoId: string
 ): Promise<{ success: boolean; photoId: string }> {
   if (!jobId) throw new Error('Job ID is required to delete photo');
+
+  const currentJob = await scheduledJobAPI.getScheduledJob(jobId);
+  if (currentJob && isTerminalJobStatus(currentJob.status)) {
+    const normalized = normalizeJobStatus(currentJob.status);
+    throw new InvalidTransitionError(
+      `Cannot delete photos on a '${normalized}' job unless reopened first.`,
+      normalized,
+      normalized,
+      409,
+      'TERMINAL_STATUS_LOCKED'
+    );
+  }
 
   const currentPhotos = getLocal<TechnicianPhoto[]>(`photos_job_${jobId}`, []);
   const photoToDelete = currentPhotos.find((p) => p.id === photoId);
@@ -1096,7 +1930,7 @@ export async function deleteJobPhoto(
  */
 export async function addJobComment(
   jobId: string,
-  commentData: string | { text: string; author?: string }
+  commentData: string | { text: string; author?: string; expectedVersion?: number | null; expectedUpdatedAt?: string | null }
 ): Promise<TechnicianComment> {
   if (!jobId) throw new Error('Job ID is required to add comment');
 
@@ -1107,6 +1941,20 @@ export async function addJobComment(
   }
 
   const author = typeof commentData === 'object' && commentData.author ? commentData.author : 'Technician';
+  const expectedVersion = typeof commentData === 'object' ? commentData.expectedVersion : undefined;
+  const expectedUpdatedAt = typeof commentData === 'object' ? commentData.expectedUpdatedAt : undefined;
+
+  const existingJob = await scheduledJobAPI.getScheduledJob(jobId);
+  if (existingJob && isTerminalJobStatus(existingJob.status)) {
+    const normalized = normalizeJobStatus(existingJob.status);
+    throw new InvalidTransitionError(
+      `Cannot add notes to a '${normalized}' job unless reopened first.`,
+      normalized,
+      normalized,
+      409,
+      'TERMINAL_STATUS_LOCKED'
+    );
+  }
 
   const newComment: TechnicianComment = {
     id: `c-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -1115,27 +1963,34 @@ export async function addJobComment(
     createdAt: new Date().toISOString(),
   };
 
-  const currentComments = getLocal<TechnicianComment[]>(`comments_job_${jobId}`, []);
-  const updatedComments = [...currentComments, newComment];
-  setLocal(`comments_job_${jobId}`, updatedComments);
+  try {
+    if (existingJob) {
+      const notesObj = parseNotesObject(existingJob.notes);
+      const existingComments = Array.isArray(notesObj.comments)
+        ? notesObj.comments
+        : getLocal<TechnicianComment[]>(`comments_job_${jobId}`, []);
+      const updatedServerComments = [...existingComments, newComment];
+      notesObj.comment = (text || '').trim();
+      notesObj.comments = updatedServerComments;
+      await scheduledJobAPI.updateScheduledJob(
+        existingJob.id,
+        { notes: JSON.stringify(notesObj) },
+        { expectedVersion, expectedUpdatedAt, skipFsmValidation: true }
+      );
+      setLocal(`comments_job_${jobId}`, updatedServerComments);
+    } else {
+      const currentComments = getLocal<TechnicianComment[]>(`comments_job_${jobId}`, []);
+      setLocal(`comments_job_${jobId}`, [...currentComments, newComment]);
+    }
+  } catch (err) {
+    if (err instanceof JobApiError) throw err;
+    console.warn('Could not sync comment to scheduled job:', err);
+  }
+
   try {
     localStorage.setItem(`comment_job_${jobId}`, (text || '').trim());
   } catch {
     // ignore
-  }
-
-  try {
-    const job = await scheduledJobAPI.getScheduledJob(jobId);
-    if (job) {
-      const notesObj = parseNotesObject(job.notes);
-      notesObj.comment = (text || '').trim();
-      notesObj.comments = updatedComments;
-      await scheduledJobAPI.updateScheduledJob(job.id, {
-        notes: JSON.stringify(notesObj),
-      });
-    }
-  } catch (err) {
-    console.warn('Could not sync comment to scheduled job:', err);
   }
 
   return newComment;
@@ -1146,9 +2001,22 @@ export async function addJobComment(
  */
 export async function updateChecklist(
   jobId: string,
-  checklistData: Array<{ id: string; text: string; checked: boolean }>
+  checklistData: Array<{ id: string; text: string; checked: boolean }>,
+  lockOptions?: { expectedVersion?: number | null; expectedUpdatedAt?: string | null }
 ): Promise<TechnicianChecklistItem[]> {
   if (!jobId) throw new Error('Job ID is required to update checklist');
+
+  const existingJob = await scheduledJobAPI.getScheduledJob(jobId);
+  if (existingJob && isTerminalJobStatus(existingJob.status)) {
+    const normalizedStatus = normalizeJobStatus(existingJob.status);
+    throw new InvalidTransitionError(
+      `Cannot update checklist on a '${normalizedStatus}' job unless reopened first.`,
+      normalizedStatus,
+      normalizedStatus,
+      409,
+      'TERMINAL_STATUS_LOCKED'
+    );
+  }
 
   const normalized: TechnicianChecklistItem[] = (checklistData || [])
     .filter(
@@ -1165,22 +2033,28 @@ export async function updateChecklist(
       checked: Boolean(item.checked),
     }));
 
-  setLocal(`checklist_job_${jobId}`, normalized);
-
   try {
-    const job = await scheduledJobAPI.getScheduledJob(jobId);
-    if (job) {
-      const notesObj = parseNotesObject(job.notes);
+    if (existingJob) {
+      const notesObj = parseNotesObject(existingJob.notes);
       notesObj.checklist = normalized;
       notesObj.checklistItems = normalized;
-      await scheduledJobAPI.updateScheduledJob(job.id, {
-        notes: JSON.stringify(notesObj),
-      });
-      if (job.serviceRequestId && job.serviceRequestId !== jobId) {
-        setLocal(`checklist_job_${job.serviceRequestId}`, normalized);
+      await scheduledJobAPI.updateScheduledJob(
+        existingJob.id,
+        { notes: JSON.stringify(notesObj) },
+        {
+          expectedVersion: lockOptions?.expectedVersion,
+          expectedUpdatedAt: lockOptions?.expectedUpdatedAt,
+          skipFsmValidation: true,
+        }
+      );
+      if (existingJob.serviceRequestId && existingJob.serviceRequestId !== jobId) {
+        setLocal(`checklist_job_${existingJob.serviceRequestId}`, normalized);
       }
     }
+    setLocal(`checklist_job_${jobId}`, normalized);
   } catch (err) {
+    if (err instanceof JobApiError) throw err;
+    setLocal(`checklist_job_${jobId}`, normalized);
     console.warn('Could not sync checklist to scheduled job:', err);
   }
 

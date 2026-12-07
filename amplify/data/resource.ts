@@ -1,5 +1,6 @@
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 import { sendNotification } from '../functions/send-notification/resource';
+import { jobLifecycle } from '../functions/job-lifecycle/resource';
 
 const schema = a.schema({
   // Service Requests - jobs that need to be dispatched
@@ -13,9 +14,11 @@ const schema = a.schema({
       location: a.string().required(),
       requestTime: a.string().required(),
       estimatedDuration: a.string().required(),
-      status: a.enum(['Unassigned', 'Assigned', 'InProgress', 'Completed']),
+      status: a.enum(['Unassigned', 'Assigned', 'InProgress', 'Completed', 'Cancelled', 'Reopened']),
       assignedTechnicianId: a.string(),
       notes: a.string(),
+      statusReason: a.string(),
+      version: a.integer().default(1),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
@@ -51,9 +54,11 @@ const schema = a.schema({
       serviceRequestId: a.string().required(),
       startHour: a.integer().required(),
       duration: a.integer().required(),
-      status: a.enum(['Scheduled', 'InProgress', 'Completed', 'Cancelled']),
+      status: a.enum(['Scheduled', 'InProgress', 'Completed', 'Cancelled', 'Reopened']),
       notes: a.string(),
+      statusReason: a.string(),
       scheduledDate: a.string(),
+      version: a.integer().default(1),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
@@ -147,6 +152,54 @@ const schema = a.schema({
     )
     .handler(a.handler.function(sendNotification))
     .authorization((allow) => [allow.authenticated(), allow.guest()]),
+
+  // Guarded job status transition mutation (FSM + Optimistic Locking)
+  transitionJobStatus: a
+    .mutation()
+    .arguments({
+      jobId: a.string().required(),
+      targetStatus: a.string().required(),
+      expectedVersion: a.integer(),
+      expectedUpdatedAt: a.string(),
+      reason: a.string(),
+      userRole: a.string(),
+      confirmed: a.boolean(),
+    })
+    .returns(
+      a.customType({
+        success: a.boolean().required(),
+        statusCode: a.integer().required(),
+        code: a.string(),
+        error: a.string(),
+        jobJson: a.string(),
+        latestJobJson: a.string(),
+      })
+    )
+    .handler(a.handler.function(jobLifecycle))
+    .authorization((allow) => [allow.authenticated()]),
+
+  // Guarded job details PATCH mutation with Optimistic Concurrency Control
+  updateJobWithLock: a
+    .mutation()
+    .arguments({
+      jobId: a.string().required(),
+      patchJson: a.string().required(),
+      expectedVersion: a.integer(),
+      expectedUpdatedAt: a.string(),
+      userRole: a.string(),
+    })
+    .returns(
+      a.customType({
+        success: a.boolean().required(),
+        statusCode: a.integer().required(),
+        code: a.string(),
+        error: a.string(),
+        jobJson: a.string(),
+        latestJobJson: a.string(),
+      })
+    )
+    .handler(a.handler.function(jobLifecycle))
+    .authorization((allow) => [allow.authenticated()]),
 });
 
 export type Schema = ClientSchema<typeof schema>;

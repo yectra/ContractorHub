@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useServiceRequests, useScheduledJobs } from '../../hooks/useDispatchData';
+import { useUserRole } from '../../hooks/useUserRole';
 import styles from '../../styles/UI/FieldExecution.module.scss';
 import { formatJobNumber } from '../../utils/formatters';
 import {
@@ -13,6 +14,22 @@ import {
 } from '../../services/api';
 import type { TechnicianComment } from '../../services/api';
 import { CHECKLIST_STEP_MAX_LENGTH, stripInvisibleChars } from '../../utils/validation';
+import {
+  getStatusDisplayLabel,
+  isOptimisticLockConflictError,
+  isTerminalJobStatus,
+  normalizeJobStatus,
+  type AllowedStatusAction,
+  type CanonicalJobStatus,
+  type JobSnapshot,
+} from '../../utils/jobStateMachine';
+import {
+  buildConflictFieldDiffs,
+  detectConcurrentJobChanges,
+} from '../../utils/jobLifecycleHelpers';
+import JobStatusConfirmModal from '../common/JobStatusConfirmModal';
+import JobConflictModal from '../common/JobConflictModal';
+import JobStatusControls from '../common/JobStatusControls';
 
 // Zero-dependency SVG Icons matching CRM design system
 const PhoneIcon = () => (
@@ -141,8 +158,8 @@ const getChecklistForJob = (
     primaryTemplate.length > 0
       ? primaryTemplate
       : secondaryTemplate.length > 0
-      ? secondaryTemplate
-      : null;
+        ? secondaryTemplate
+        : null;
 
   // Step 2: Load cached technician progress (checking both jobId and serviceRequestId keys)
   let cachedItems: ChecklistItem[] | null = null;
@@ -230,10 +247,21 @@ export default function FieldExecution() {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
+  const [concurrentWarning, setConcurrentWarning] = useState<{
+    severity: 'error' | 'warning';
+    message: string;
+  } | null>(null);
+
+  // Auth role
+  const { role } = useUserRole();
 
   // Load backend hooks
-  const { serviceRequests, updateServiceRequest } = useServiceRequests();
-  const { scheduledJobs, updateScheduledJob } = useScheduledJobs();
+  const { serviceRequests, refetch: refetchServiceRequests } = useServiceRequests();
+  const {
+    scheduledJobs,
+    refetch: refetchScheduledJobs,
+    transitionJobStatus,
+  } = useScheduledJobs();
 
   // Navigation context
   const previousView = sessionStorage.getItem('previousView') || 'ADMIN';
@@ -265,11 +293,43 @@ export default function FieldExecution() {
   const [comment, setComment] = useState<string>('');
   const [commentsFeed, setCommentsFeed] = useState<TechnicianComment[]>([]);
   const [isSavingComment, setIsSavingComment] = useState<boolean>(false);
+  const isCommentDirtyRef = useRef<boolean>(false);
 
   // Photo state
   const [uploadQueue, setUploadQueue] = useState<QueuedUpload[]>([]);
   const [uploadedPhotos, setUploadedPhotos] = useState<UploadedPhoto[]>([]);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+
+  // Status FSM, atomic mutation, and optimistic locking states
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState<JobSnapshot | null>(null);
+  const baselineSnapshotRef = useRef<JobSnapshot | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState<boolean>(false);
+  const [pendingTargetStatus, setPendingTargetStatus] =
+    useState<CanonicalJobStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [lastFailedTransition, setLastFailedTransition] = useState<{
+    targetStatus: CanonicalJobStatus;
+    reason?: string;
+    confirmed?: boolean;
+  } | null>(null);
+  const inFlightStatusRef = useRef<boolean>(false);
+
+  // Confirmation modal state for destructive/terminal transitions (Complete, Cancel, Reopen)
+  const [confirmModalAction, setConfirmModalAction] =
+    useState<AllowedStatusAction | null>(null);
+
+  // Conflict modal state on 409 Conflict
+  const [conflictState, setConflictState] = useState<{
+    open: boolean;
+    latestJob: JobSnapshot | null;
+    attemptedStatus?: CanonicalJobStatus | null;
+    message: string;
+  }>({
+    open: false,
+    latestJob: null,
+    attemptedStatus: null,
+    message: '',
+  });
 
   // Listen to connectivity changes
   useEffect(() => {
@@ -348,6 +408,87 @@ export default function FieldExecution() {
     );
   }, [activeJobs, effectiveSelectedJobId]);
 
+  const confirmedStatus =
+    confirmedSnapshot?.id === selectedJob?.id
+      ? confirmedSnapshot?.status || selectedJob?.status || 'Scheduled'
+      : selectedJob?.status || 'Scheduled';
+  const normalizedConfirmedStatus = normalizeJobStatus(confirmedStatus);
+  const isJobLocked = isTerminalJobStatus(normalizedConfirmedStatus);
+
+  const [prevEffectiveJobId, setPrevEffectiveJobId] = useState<string>(effectiveSelectedJobId);
+  if (effectiveSelectedJobId !== prevEffectiveJobId) {
+    setPrevEffectiveJobId(effectiveSelectedJobId);
+    setConcurrentWarning(null);
+    setStatusError(null);
+    setLastFailedTransition(null);
+    setConflictState({ open: false, latestJob: null, attemptedStatus: null, message: '' });
+    setConfirmedSnapshot(null);
+  }
+
+  // Reset refs when switching selected job
+  useEffect(() => {
+    isCommentDirtyRef.current = false;
+    baselineSnapshotRef.current = null;
+  }, [effectiveSelectedJobId]);
+
+  // Helper to apply fetched server snapshot and warn immediately on cancellation / reassignment
+  const applyServerSnapshot = useCallback(
+    (latest: JobSnapshot | null) => {
+      if (!latest) return;
+      const prevBaseline = baselineSnapshotRef.current;
+      if (prevBaseline && prevBaseline.id === latest.id) {
+        const report = detectConcurrentJobChanges(prevBaseline, latest);
+        if (report.wasCancelled) {
+          setConcurrentWarning({
+            severity: 'error',
+            message:
+              'Heads up: This job was cancelled by a dispatcher while you had it open.',
+          });
+        } else if (report.wasReassigned) {
+          setConcurrentWarning({
+            severity: 'warning',
+            message:
+              report.summaryMessages.find((m) => m.includes('reassigned') || m.includes('unassigned')) ||
+              'This job was reassigned while you had it open.',
+          });
+        } else if (report.wasRescheduled) {
+          setConcurrentWarning({
+            severity: 'warning',
+            message:
+              report.summaryMessages.find((m) => m.includes('schedule')) ||
+              'Job schedule was updated by a dispatcher.',
+          });
+        }
+      }
+      baselineSnapshotRef.current = latest;
+      setConfirmedSnapshot(latest);
+    },
+    []
+  );
+
+  // Detect live subscription changes to the active job
+  const selectedJobVersion =
+    (selectedJob as unknown as { version?: number } | null)?.version ?? 1;
+  useEffect(() => {
+    if (!selectedJob?.id) return;
+    const latestFromList: JobSnapshot = {
+      id: selectedJob.id,
+      serviceRequestId: selectedJob.serviceRequestId,
+      techId: selectedJob.techId,
+      status: selectedJob.status,
+      scheduledDate: selectedJob.scheduledDate,
+      startHour: selectedJob.startHour,
+      duration: selectedJob.duration,
+      notes: selectedJob.notes,
+      version: selectedJobVersion,
+      updatedAt: selectedJob.updatedAt ?? null,
+    };
+    const timer = setTimeout(() => {
+      applyServerSnapshot(latestFromList);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [selectedJob, selectedJobVersion, applyServerSnapshot]);
+
   // Load checklist, comments, and photos when job selection changes via fetchJobDetails API with cache fallback
   useEffect(() => {
     if (!effectiveSelectedJobId) return;
@@ -367,14 +508,16 @@ export default function FieldExecution() {
     const cachedFeed = readCachedArray<TechnicianComment>(`comments_job_${effectiveSelectedJobId}`, []);
 
     setChecklist(cachedChecklist);
-    setComment(cachedComment);
+    if (!isCommentDirtyRef.current) {
+      setComment(cachedComment);
+    }
     setUploadedPhotos(cachedPhotos);
     setUploadQueue(cachedQueue);
     setCommentsFeed(
       cachedFeed.length > 0
         ? cachedFeed
         : cachedComment
-        ? [
+          ? [
             {
               id: `c-init-${effectiveSelectedJobId}`,
               text: cachedComment,
@@ -382,7 +525,7 @@ export default function FieldExecution() {
               createdAt: new Date().toISOString(),
             },
           ]
-        : []
+          : []
     );
 
     // Fetch persisted data via API service
@@ -391,6 +534,7 @@ export default function FieldExecution() {
       try {
         const payload = await fetchJobDetails(effectiveSelectedJobId);
         if (isSubscribed && payload) {
+          applyServerSnapshot(payload);
           if (Array.isArray(payload.checklist) && payload.checklist.length > 0) {
             setChecklist(payload.checklist);
           }
@@ -420,11 +564,64 @@ export default function FieldExecution() {
     selectedJob?.notes,
     selectedJob?.serviceRequestNotes,
     selectedJob?.serviceRequestId,
+    applyServerSnapshot,
   ]);
+
+  // Focus & visibility syncing: refresh job state immediately when technician returns to tab
+  const syncActiveJobOnFocus = useCallback(async () => {
+    if (!effectiveSelectedJobId) return;
+    try {
+      await Promise.all([refetchScheduledJobs(), refetchServiceRequests()]);
+      const latest = await fetchJobDetails(effectiveSelectedJobId);
+      if (latest) {
+        applyServerSnapshot(latest);
+        if (Array.isArray(latest.checklist) && latest.checklist.length > 0) {
+          setChecklist(latest.checklist);
+        }
+        if (Array.isArray(latest.comments) && latest.comments.length > 0) {
+          setCommentsFeed(latest.comments);
+        }
+      } else if (baselineSnapshotRef.current) {
+        const report = detectConcurrentJobChanges(baselineSnapshotRef.current, null);
+        if (report.wasDeleted) {
+          setConcurrentWarning({
+            severity: 'error',
+            message: report.summaryMessages[0],
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('[FieldExecution] Focus sync failed:', err);
+    }
+  }, [effectiveSelectedJobId, refetchScheduledJobs, refetchServiceRequests, applyServerSnapshot]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      void syncActiveJobOnFocus();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncActiveJobOnFocus();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [syncActiveJobOnFocus]);
 
   const handleToggleStep = async (stepId: string) => {
     if (!effectiveSelectedJobId) return;
+    if (isJobLocked) {
+      setErrorAlert(
+        `Checklist is locked because this job is ${getStatusDisplayLabel(normalizedConfirmedStatus)}.`
+      );
+      return;
+    }
 
+    const previousChecklist = checklist;
     const updated = checklist.map((step) =>
       step.id === stepId ? { ...step, checked: !step.checked } : step
     );
@@ -432,10 +629,28 @@ export default function FieldExecution() {
 
     try {
       setIsUpdatingChecklist(true);
-      await updateChecklist(effectiveSelectedJobId, updated);
+      await updateChecklist(effectiveSelectedJobId, updated, {
+        expectedVersion: confirmedSnapshot?.version ?? undefined,
+        expectedUpdatedAt: confirmedSnapshot?.updatedAt ?? undefined,
+      });
     } catch (err) {
       console.error('Failed to sync checklist update to backend:', err);
-      setErrorAlert('Failed to sync checklist with server. Changes saved locally.');
+      if (isOptimisticLockConflictError(err)) {
+        setChecklist(previousChecklist);
+        setConflictState({
+          open: true,
+          latestJob: err.latestJob ?? null,
+          attemptedStatus: null,
+          message:
+            'This job was updated by a dispatcher while you were editing the checklist. Reload the latest state to continue.',
+        });
+      } else {
+        setErrorAlert(
+          err instanceof Error
+            ? err.message
+            : 'Failed to sync checklist with server. Changes saved locally.'
+        );
+      }
     } finally {
       setIsUpdatingChecklist(false);
     }
@@ -645,6 +860,12 @@ export default function FieldExecution() {
 
   const handleSaveComment = async () => {
     if (!effectiveSelectedJobId || !comment.trim()) return;
+    if (isJobLocked) {
+      setErrorAlert(
+        `Notes are locked because this job is ${getStatusDisplayLabel(normalizedConfirmedStatus)}.`
+      );
+      return;
+    }
 
     setIsSavingComment(true);
     setErrorAlert(null);
@@ -652,10 +873,13 @@ export default function FieldExecution() {
       const newComment = await addJobComment(effectiveSelectedJobId, {
         text: comment.trim(),
         author: 'Technician',
+        expectedVersion: confirmedSnapshot?.version ?? undefined,
+        expectedUpdatedAt: confirmedSnapshot?.updatedAt ?? undefined,
       });
 
       setCommentsFeed((prev) => [...prev, newComment]);
       setComment('');
+      isCommentDirtyRef.current = false;
       try {
         localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
       } catch {
@@ -663,50 +887,152 @@ export default function FieldExecution() {
       }
       setSuccessAlert('Technician notes submitted and saved successfully!');
       setTimeout(() => setSuccessAlert(null), 3000);
+      void syncActiveJobOnFocus();
     } catch (err) {
       console.error('Failed to save comment:', err);
-      setErrorAlert('Failed to save notes to server. Notes are saved locally.');
+      if (isOptimisticLockConflictError(err)) {
+        setConflictState({
+          open: true,
+          latestJob: err.latestJob ?? null,
+          attemptedStatus: null,
+          message:
+            'This job was updated by a dispatcher while you were saving notes. Your draft note has been preserved.',
+        });
+      } else {
+        setErrorAlert(
+          err instanceof Error
+            ? err.message
+            : 'Failed to save notes to server. Notes are saved locally.'
+        );
+      }
     } finally {
       setIsSavingComment(false);
     }
   };
 
-  // Complete Job & Invoice flow
-  const handleCompleteJob = async () => {
-    if (!isChecklistComplete || !effectiveSelectedJobId || !selectedJob) return;
+  // Atomic, FSM-guarded status transition handler with optimistic locking & rollback
+  const executeStatusTransition = async (
+    targetStatus: CanonicalJobStatus,
+    options?: { reason?: string; confirmed?: boolean }
+  ) => {
+    if (!effectiveSelectedJobId || !selectedJob) return;
+    if (inFlightStatusRef.current) return;
+
+    if (targetStatus === 'Completed' && !isChecklistComplete) {
+      setStatusError('Complete all checklist items before completing this job.');
+      return;
+    }
+
+    inFlightStatusRef.current = true;
+    setIsUpdatingStatus(true);
+    setPendingTargetStatus(targetStatus);
+    setStatusError(null);
+    setErrorAlert(null);
 
     try {
-      setIsUploading(true);
-      setErrorAlert(null);
-
-      // 1. Update ScheduledJob status to Completed in database
-      await updateScheduledJob(effectiveSelectedJobId, {
-        status: 'Completed',
+      const result = await transitionJobStatus(effectiveSelectedJobId, {
+        targetStatus,
+        expectedVersion:
+          confirmedSnapshot?.version ??
+          (selectedJob as unknown as { version?: number }).version ??
+          1,
+        expectedUpdatedAt:
+          confirmedSnapshot?.updatedAt ?? selectedJob.updatedAt ?? undefined,
+        reason: options?.reason,
+        role: role ?? 'Technician',
+        confirmed: options?.confirmed ?? true,
+        authorizedToReopen: role === 'Admin',
       });
 
-      // 2. Update ServiceRequest status to Completed
-      if (selectedJob.serviceRequestId) {
-        await updateServiceRequest(selectedJob.serviceRequestId, {
-          status: 'Completed',
+      const updatedMerged = result.merged;
+      baselineSnapshotRef.current = updatedMerged;
+      setConfirmedSnapshot(updatedMerged);
+      setLastFailedTransition(null);
+      setConfirmModalAction(null);
+
+      if (targetStatus === 'Completed') {
+        localStorage.removeItem(`checklist_job_${effectiveSelectedJobId}`);
+        if (selectedJob.serviceRequestId) {
+          localStorage.removeItem(`checklist_job_${selectedJob.serviceRequestId}`);
+        }
+        localStorage.removeItem(`upload_queue_${effectiveSelectedJobId}`);
+        localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
+        setSuccessAlert('JOB COMPLETED & INVOICE SENT! Status set to Completed.');
+      } else {
+        setSuccessAlert(
+          `Job status updated to ${getStatusDisplayLabel(updatedMerged.status)}.`
+        );
+      }
+      setTimeout(() => setSuccessAlert(null), 5000);
+      await Promise.all([refetchScheduledJobs(), refetchServiceRequests()]);
+    } catch (err) {
+      console.error('Status transition failed:', err);
+      if (isOptimisticLockConflictError(err)) {
+        setConfirmModalAction(null);
+        setConflictState({
+          open: true,
+          latestJob: err.latestJob ?? null,
+          attemptedStatus: targetStatus,
+          message:
+            'This job was updated by a dispatcher while you were editing. Your unsaved notes have been preserved.',
+        });
+      } else {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Status update failed due to a network or server error. Please retry.';
+        setStatusError(message);
+        setErrorAlert(message);
+        setLastFailedTransition({
+          targetStatus,
+          reason: options?.reason,
+          confirmed: options?.confirmed,
         });
       }
-
-      // 3. Clear cached checklist, comments and queue
-      localStorage.removeItem(`checklist_job_${effectiveSelectedJobId}`);
-      if (selectedJob.serviceRequestId) {
-        localStorage.removeItem(`checklist_job_${selectedJob.serviceRequestId}`);
-      }
-      localStorage.removeItem(`upload_queue_${effectiveSelectedJobId}`);
-      localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
-
-      setSuccessAlert('🎉 JOB COMPLETED & INVOICE SENT! Status set to completed.');
-      setTimeout(() => setSuccessAlert(null), 5000);
-    } catch (err) {
-      console.error(err);
-      setErrorAlert('Failed to complete job. Please try again.');
     } finally {
-      setIsUploading(false);
+      inFlightStatusRef.current = false;
+      setIsUpdatingStatus(false);
+      setPendingTargetStatus(null);
     }
+  };
+
+  const handleSelectStatusAction = (action: AllowedStatusAction) => {
+    if (isUpdatingStatus || inFlightStatusRef.current) return;
+    setStatusError(null);
+    if (action.requiresConfirmation) {
+      setConfirmModalAction(action);
+      return;
+    }
+    void executeStatusTransition(action.targetStatus, { confirmed: true });
+  };
+
+  const handleConfirmModalSubmit = async (reason: string) => {
+    if (!confirmModalAction) return;
+    await executeStatusTransition(confirmModalAction.targetStatus, {
+      reason,
+      confirmed: true,
+    });
+  };
+
+  const handleRetryFailedTransition = () => {
+    if (!lastFailedTransition || isUpdatingStatus) return;
+    void executeStatusTransition(lastFailedTransition.targetStatus, {
+      reason: lastFailedTransition.reason,
+      confirmed: lastFailedTransition.confirmed,
+    });
+  };
+
+  const handleReloadLatestFromConflict = async (preserveDraftNotes = true) => {
+    const draftNote = preserveDraftNotes ? comment : '';
+    setConflictState({ open: false, latestJob: null, attemptedStatus: null, message: '' });
+    setStatusError(null);
+    await syncActiveJobOnFocus();
+    if (preserveDraftNotes && draftNote) {
+      setComment(draftNote);
+      isCommentDirtyRef.current = true;
+    }
+    setSuccessAlert('Reloaded latest job state from server.');
+    setTimeout(() => setSuccessAlert(null), 3000);
   };
 
   // Handle back navigation
@@ -773,27 +1099,69 @@ export default function FieldExecution() {
               {isOnline ? 'ONLINE' : 'OFFLINE'}
             </span>
 
-            {/* Scheduled / In Progress / Completed Status Pill */}
+            {/* Confirmed Server Status Pill */}
             {selectedJob && (
               <span
+                data-testid="header-job-status-badge"
                 className={
-                  selectedJob.status === 'Completed'
+                  normalizedConfirmedStatus === 'Completed'
                     ? styles.pillCompleted
-                    : selectedJob.status === 'InProgress'
-                    ? styles.pillInProgress
-                    : styles.pillScheduled
+                    : normalizedConfirmedStatus === 'InProgress'
+                      ? styles.pillInProgress
+                      : normalizedConfirmedStatus === 'Cancelled'
+                        ? styles.pillOffline
+                        : styles.pillScheduled
                 }
               >
-                {selectedJob.status?.toUpperCase() || 'SCHEDULED'}
+                {getStatusDisplayLabel(normalizedConfirmedStatus).toUpperCase()}
               </span>
             )}
           </div>
         </div>
       </header>
 
+      {/* Concurrent Dispatcher Change Banner (Focus / Live Sync) */}
+      {concurrentWarning && (
+        <div
+          role="alert"
+          className={
+            concurrentWarning.severity === 'error'
+              ? styles.alertError
+              : styles.alertError
+          }
+          style={{
+            backgroundColor: concurrentWarning.severity === 'error' ? '#fef2f2' : '#fffbeb',
+            borderColor: concurrentWarning.severity === 'error' ? '#fecaca' : '#fde68a',
+            color: concurrentWarning.severity === 'error' ? '#b91c1c' : '#92400e',
+          }}
+        >
+          <span>{concurrentWarning.message}</span>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => void handleReloadLatestFromConflict(true)}
+              style={{ fontSize: '0.75rem', fontWeight: 700, textDecoration: 'underline' }}
+            >
+              Refresh State
+            </button>
+            <button onClick={() => setConcurrentWarning(null)}>×</button>
+          </div>
+        </div>
+      )}
+
+      {/* Terminal Job Read-Only Lock Notice */}
+      {selectedJob && isJobLocked && (
+        <div className={styles.alertSuccess} style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', color: '#334155' }}>
+          <span>
+            This job is <strong>{getStatusDisplayLabel(normalizedConfirmedStatus)}</strong> and locked from further field edits.
+            {role === 'Admin' ? ' As an Admin, you can Reopen it from Quick Actions.' : ''}
+          </span>
+        </div>
+      )}
+
       {/* Alert Notices */}
       {errorAlert && (
-        <div className={styles.alertError}>
+        <div className={styles.alertError} role="alert">
           <span>{errorAlert}</span>
           <button onClick={() => setErrorAlert(null)}>×</button>
         </div>
@@ -865,14 +1233,20 @@ export default function FieldExecution() {
                   <div style={{ marginTop: '4px' }}>
                     <span
                       className={
-                        selectedJob.status === 'Completed'
+                        normalizedConfirmedStatus === 'Completed'
                           ? styles.pillCompleted
-                          : selectedJob.status === 'InProgress'
-                          ? styles.pillInProgress
-                          : styles.pillScheduled
+                          : normalizedConfirmedStatus === 'InProgress'
+                            ? styles.pillInProgress
+                            : normalizedConfirmedStatus === 'Cancelled'
+                              ? styles.pillOffline
+                              : styles.pillScheduled
                       }
                     >
-                      {isLoadingJobDetails ? 'SYNCING...' : (selectedJob.status?.toUpperCase() || 'SCHEDULED')}
+                      {isLoadingJobDetails
+                        ? 'SYNCING...'
+                        : isUpdatingStatus
+                          ? `${getStatusDisplayLabel(normalizedConfirmedStatus).toUpperCase()} (UPDATING...)`
+                          : getStatusDisplayLabel(normalizedConfirmedStatus).toUpperCase()}
                     </span>
                   </div>
                   <div className={styles.metricFooter}>Real-time Dispatch Sync</div>
@@ -892,9 +1266,8 @@ export default function FieldExecution() {
               {/* Live Progress Bar */}
               <div className={styles.progressBarContainer}>
                 <div
-                  className={`${styles.progressBarFill} ${
-                    progressPercentage === 100 ? styles.complete : ''
-                  }`}
+                  className={`${styles.progressBarFill} ${progressPercentage === 100 ? styles.complete : ''
+                    }`}
                   style={{ width: `${progressPercentage}%` }}
                 />
               </div>
@@ -950,15 +1323,16 @@ export default function FieldExecution() {
 
               {/* Photo Capture CTA Button */}
               <label
-                className={`${styles.photoUploadLabel} ${
-                  isUploading ? styles.disabled : ''
-                }`}
+                className={`${styles.photoUploadLabel} ${isUploading || isJobLocked ? styles.disabled : ''
+                  }`}
               >
                 <CameraIcon />
                 {isUploading ? (
                   <>
                     <span className={styles.spinnerSmall} /> PROCESSING & UPLOADING...
                   </>
+                ) : isJobLocked ? (
+                  'PHOTO UPLOAD LOCKED'
                 ) : (
                   'CAPTURE & UPLOAD JOB PHOTO'
                 )}
@@ -966,7 +1340,7 @@ export default function FieldExecution() {
                   type="file"
                   accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                   capture="environment"
-                  disabled={isUploading}
+                  disabled={isUploading || isJobLocked}
                   onChange={handlePhotoSelect}
                   style={{ display: 'none' }}
                 />
@@ -1044,11 +1418,11 @@ export default function FieldExecution() {
                         <span className={styles.commentFeedTime}>
                           {c.createdAt
                             ? new Date(c.createdAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                month: 'short',
-                                day: 'numeric',
-                              })
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              month: 'short',
+                              day: 'numeric',
+                            })
                             : 'Just now'}
                         </span>
                       </div>
@@ -1065,16 +1439,22 @@ export default function FieldExecution() {
               <textarea
                 value={comment}
                 onChange={(e) => {
+                  isCommentDirtyRef.current = true;
                   setComment(e.target.value);
                   localStorage.setItem(`comment_job_${effectiveSelectedJobId}`, e.target.value);
                 }}
-                placeholder="Enter field observation notes, materials used, or remarks regarding this job..."
+                disabled={isJobLocked}
+                placeholder={
+                  isJobLocked
+                    ? 'Job is locked. Reopen job to add new technician notes.'
+                    : 'Enter field observation notes, materials used, or remarks regarding this job...'
+                }
                 className={styles.formTextArea}
               />
 
               <button
                 onClick={handleSaveComment}
-                disabled={isSavingComment || !comment.trim()}
+                disabled={isSavingComment || !comment.trim() || isJobLocked}
                 className={styles.buttonPrimary}
               >
                 {isSavingComment ? (
@@ -1173,31 +1553,61 @@ export default function FieldExecution() {
                   OPEN MAP ROUTE
                 </a>
 
-                {/* Complete Job & Invoice Button */}
-                <button
-                  onClick={handleCompleteJob}
-                  disabled={!isChecklistComplete || isUploading}
-                  className={
-                    isChecklistComplete && !isUploading
-                      ? styles.buttonPrimaryLarge
-                      : styles.buttonDisabledLarge
+                {/* FSM-Guarded Status Actions & Atomic Rollback Controls */}
+                <JobStatusControls
+                  confirmedStatus={confirmedStatus}
+                  role={role}
+                  isUpdating={isUpdatingStatus}
+                  pendingTargetStatus={pendingTargetStatus}
+                  errorMessage={statusError}
+                  onRetry={lastFailedTransition ? handleRetryFailedTransition : undefined}
+                  onDismissError={() => setStatusError(null)}
+                  onSelectTransition={handleSelectStatusAction}
+                  completeBlockedReason={
+                    !isChecklistComplete
+                      ? 'Complete all checklist steps before finishing this job'
+                      : null
                   }
-                >
-                  {isUploading ? (
-                    'SYNCING DATA...'
-                  ) : isChecklistComplete ? (
-                    <>
-                      <CheckIcon /> COMPLETE JOB & INVOICE
-                    </>
-                  ) : (
-                    'CHECK ALL ITEMS TO COMPLETE'
-                  )}
-                </button>
+                />
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Confirmation Modal for Complete / Cancel / Reopen */}
+      <JobStatusConfirmModal
+        open={Boolean(confirmModalAction)}
+        onClose={() => !isUpdatingStatus && setConfirmModalAction(null)}
+        onConfirm={handleConfirmModalSubmit}
+        currentStatus={confirmedStatus}
+        targetStatus={confirmModalAction?.targetStatus ?? null}
+        jobLabel={jobIdString}
+        requireReason={confirmModalAction?.requiresReason ?? false}
+        reasonPrompt={confirmModalAction?.reasonPrompt}
+        isSubmitting={isUpdatingStatus}
+        errorMessage={statusError}
+      />
+
+      {/* Optimistic Lock 409 Conflict Resolution Modal */}
+      <JobConflictModal
+        open={conflictState.open}
+        onClose={() =>
+          setConflictState((prev) => ({ ...prev, open: false }))
+        }
+        onReloadLatest={handleReloadLatestFromConflict}
+        message={conflictState.message}
+        latestJob={conflictState.latestJob}
+        hasUnsavedNotes={Boolean(comment.trim())}
+        unsavedNotesPreview={comment.trim()}
+        diffs={buildConflictFieldDiffs(
+          {
+            status: conflictState.attemptedStatus ?? confirmedStatus,
+            comment: comment.trim() || undefined,
+          },
+          conflictState.latestJob
+        )}
+      />
     </div>
   );
 }

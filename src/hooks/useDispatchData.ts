@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Schema } from '../../amplify/data/resource';
 import { serviceRequestAPI, technicianAPI, scheduledJobAPI, clientAPI } from '../services/api';
+import type { ActorRole } from '../utils/jobStateMachine';
 import {
   sendJobCreatedNotification,
   sendJobUpdatedNotification,
@@ -19,6 +20,19 @@ export function useServiceRequests() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const refetch = useCallback(async () => {
+    try {
+      const fresh = await serviceRequestAPI.listServiceRequests();
+      if (Array.isArray(fresh)) {
+        setServiceRequests(fresh);
+      }
+      return fresh || [];
+    } catch (err) {
+      console.warn('[useServiceRequests] Focus/manual refetch failed:', err);
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     setLoading(true);
     setError(null);
@@ -35,8 +49,32 @@ export function useServiceRequests() {
       }
     );
 
-    return () => sub.unsubscribe();
-  }, []);
+    const handleFocus = () => {
+      void refetch();
+    };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void refetch();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      sub.unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [refetch]);
 
   const deleteServiceRequest = async (
     id: string,
@@ -88,11 +126,24 @@ export function useServiceRequests() {
       senderName?: string;
       fromName?: string;
       adminName?: string;
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      skipFsmValidation?: boolean;
     }
   ) => {
     try {
       const targetReq = serviceRequests.find((r) => r.id === id);
-      const updated = await serviceRequestAPI.updateServiceRequest(id, data);
+      const updated = await serviceRequestAPI.updateServiceRequest(id, data, {
+        expectedVersion: options?.expectedVersion,
+        expectedUpdatedAt: options?.expectedUpdatedAt,
+        reason: options?.reason,
+        role: options?.role,
+        confirmed: options?.confirmed,
+        skipFsmValidation: options?.skipFsmValidation,
+      });
       setServiceRequests((prev) =>
         prev.map((req) => (req.id === id ? { ...req, ...updated } : req))
       );
@@ -267,6 +318,7 @@ export function useServiceRequests() {
     serviceRequests,
     loading,
     error,
+    refetch,
     deleteServiceRequest,
     updateServiceRequest,
     createServiceRequest,
@@ -356,6 +408,19 @@ export function useScheduledJobs() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const refetch = useCallback(async () => {
+    try {
+      const fresh = await scheduledJobAPI.listScheduledJobs();
+      if (Array.isArray(fresh)) {
+        setScheduledJobs(fresh);
+      }
+      return fresh || [];
+    } catch (err) {
+      console.warn('[useScheduledJobs] Focus/manual refetch failed:', err);
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     setLoading(true);
     setError(null);
@@ -372,8 +437,32 @@ export function useScheduledJobs() {
       }
     );
 
-    return () => sub.unsubscribe();
-  }, []);
+    const handleFocus = () => {
+      void refetch();
+    };
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void refetch();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocus);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      sub.unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocus);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [refetch]);
 
   const deleteScheduledJob = async (
     id: string,
@@ -428,11 +517,24 @@ export function useScheduledJobs() {
       senderName?: string;
       fromName?: string;
       adminName?: string;
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      skipFsmValidation?: boolean;
     }
   ) => {
     try {
       const prevJob = scheduledJobs.find((j) => j.id === id);
-      const updated = await scheduledJobAPI.updateScheduledJob(id, data);
+      const updated = await scheduledJobAPI.updateScheduledJob(id, data, {
+        expectedVersion: options?.expectedVersion,
+        expectedUpdatedAt: options?.expectedUpdatedAt,
+        reason: options?.reason,
+        role: options?.role,
+        confirmed: options?.confirmed,
+        skipFsmValidation: options?.skipFsmValidation,
+      });
       setScheduledJobs((prev) =>
         prev.map((job) => (job.id === id ? { ...job, ...updated } : job))
       );
@@ -615,13 +717,47 @@ export function useScheduledJobs() {
     }
   };
 
+  const transitionJobStatus = async (
+    id: string,
+    params: {
+      targetStatus: string;
+      expectedVersion?: number | null;
+      expectedUpdatedAt?: string | null;
+      reason?: string | null;
+      role?: ActorRole;
+      confirmed?: boolean;
+      authorizedToReopen?: boolean;
+      notes?: string;
+    }
+  ) => {
+    try {
+      const res = await scheduledJobAPI.transitionJobStatus(id, params);
+      if (res.job) {
+        setScheduledJobs((prev) =>
+          prev.map((job) =>
+            job.id === res.job!.id || job.serviceRequestId === id
+              ? { ...job, ...(res.job as Partial<Schema['ScheduledJob']['type']>) }
+              : job
+          )
+        );
+      }
+      return res;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to transition job status';
+      setError(message);
+      throw err;
+    }
+  };
+
   return {
     scheduledJobs,
     loading,
     error,
+    refetch,
     deleteScheduledJob,
     updateScheduledJob,
     createScheduledJob,
+    transitionJobStatus,
   };
 }
 

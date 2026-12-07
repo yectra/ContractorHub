@@ -386,7 +386,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
     const durationError = validateEstimatedDuration(formData.estimatedDuration);
     if (durationError) return durationError;
 
-    if (formData.status !== 'Unassigned' && !formData.assignedTechnicianId?.trim()) {
+    if (formData.status !== 'Unassigned' && formData.status !== 'Cancelled' && !formData.assignedTechnicianId?.trim()) {
       return 'Please assign a technician when status is not Unassigned.';
     }
 
@@ -443,13 +443,18 @@ export default function ClientCRMRecord(): React.JSX.Element {
         selectedClient.zipCode
       ].filter(Boolean).join(', ');
 
+      const createStatus =
+        formData.status === 'Cancelled' || formData.status === 'Reopened'
+          ? 'Assigned'
+          : formData.status;
+
       const created = await createServiceRequest({
         client: selectedClient.name,
         service: formData.service,
         location: clientAddress || 'No site address specified',
         type: formData.type,
         priority: formData.priority,
-        status: formData.status,
+        status: createStatus,
         assignedTechnicianId: formData.assignedTechnicianId || undefined,
         requestTime: formData.requestTime || '08:00 AM',
         estimatedDuration: formData.estimatedDuration || '2 hours',
@@ -610,32 +615,56 @@ export default function ClientCRMRecord(): React.JSX.Element {
         }
       }
 
-      await updateServiceRequest(selectedJob.id, {
-        service: formData.service,
-        type: formData.type,
-        priority: formData.priority,
-        status: formData.status,
-        assignedTechnicianId: formData.assignedTechnicianId || null,
-        requestTime: formData.requestTime,
-        estimatedDuration: formData.estimatedDuration,
-        notes: formData.notes,
-      });
+      await updateServiceRequest(
+        selectedJob.id,
+        {
+          service: formData.service,
+          type: formData.type,
+          priority: formData.priority,
+          status: formData.status,
+          assignedTechnicianId: formData.assignedTechnicianId || null,
+          requestTime: formData.requestTime,
+          estimatedDuration: formData.estimatedDuration,
+          notes: formData.notes,
+        },
+        {
+          expectedVersion: (selectedJob as unknown as { version?: number }).version ?? undefined,
+          expectedUpdatedAt: selectedJob.updatedAt ?? undefined,
+          reason: formData.statusReason,
+          confirmed: formData.confirmStatusTransition ?? true,
+          role: 'Admin',
+        }
+      );
 
       // Synchronize ScheduledJob on the Calendar
       if (isAssigned) {
         const startHour = parseStartHour(formData.requestTime);
         const duration = parseDurationHours(formData.estimatedDuration);
-        const jobStatus = mapServiceStatusToJobStatus(formData.status);
+        const jobStatus =
+          formData.status === 'Reopened'
+            ? 'Reopened'
+            : mapServiceStatusToJobStatus(formData.status);
 
         if (existingSchedJob?.id) {
-          await updateScheduledJob(existingSchedJob.id, {
-            techId: formData.assignedTechnicianId,
-            startHour,
-            duration,
-            scheduledDate,
-            status: jobStatus,
-            notes: formData.notes,
-          });
+          await updateScheduledJob(
+            existingSchedJob.id,
+            {
+              techId: formData.assignedTechnicianId,
+              startHour,
+              duration,
+              scheduledDate,
+              status: jobStatus,
+              notes: formData.notes,
+            },
+            {
+              expectedVersion:
+                (existingSchedJob as unknown as { version?: number }).version ?? undefined,
+              expectedUpdatedAt: existingSchedJob.updatedAt ?? undefined,
+              reason: formData.statusReason,
+              confirmed: formData.confirmStatusTransition ?? true,
+              role: 'Admin',
+            }
+          );
         } else {
           await createScheduledJob({
             techId: formData.assignedTechnicianId,
@@ -643,11 +672,11 @@ export default function ClientCRMRecord(): React.JSX.Element {
             startHour,
             duration,
             scheduledDate,
-            status: jobStatus,
+            status: jobStatus === 'Reopened' ? 'Scheduled' : jobStatus,
             notes: formData.notes,
           });
         }
-      } else if (existingSchedJob?.id) {
+      } else if (existingSchedJob?.id && formData.status === 'Unassigned') {
         // If changed to Unassigned, remove the ScheduledJob so it moves cleanly to the Service Queue
         await deleteScheduledJob(existingSchedJob.id);
       }
@@ -756,8 +785,10 @@ export default function ClientCRMRecord(): React.JSX.Element {
       setTimeout(() => setSuccessAlert(null), 6000);
     } catch (err: unknown) {
       console.error('Error updating job:', err);
-      setErrorAlert('Failed to update job.');
-      setTimeout(() => setErrorAlert(null), 4000);
+      const message =
+        err instanceof Error && err.message ? err.message : 'Failed to update job.';
+      setErrorAlert(message);
+      setTimeout(() => setErrorAlert(null), 5000);
       throw err;
     }
   };
@@ -1030,6 +1061,8 @@ export default function ClientCRMRecord(): React.JSX.Element {
                     <tbody>
                       {filteredJobs.map((job: ServiceRequest, index: number) => {
                         const isCompleted = job.status === 'Completed';
+                        const isCancelled = (job.status as string) === 'Cancelled';
+                        const isReopened = (job.status as string) === 'Reopened';
                         const isInProgress = job.status === 'InProgress';
                         const isAssigned = job.status === 'Assigned';
                         const sched = scheduledJobs.find((j) => j.serviceRequestId === job.id);
@@ -1103,6 +1136,10 @@ export default function ClientCRMRecord(): React.JSX.Element {
                             <td className={styles.td}>
                               {isCompleted ? (
                                 <span className={styles.pillCompleted}>COMPLETED</span>
+                              ) : isCancelled ? (
+                                <span className={styles.pillPriorityHigh}>CANCELLED</span>
+                              ) : isReopened ? (
+                                <span className={styles.pillPriorityMedium}>REOPENED</span>
                               ) : isInProgress ? (
                                 <span className={styles.pillActive}>IN PROGRESS</span>
                               ) : isAssigned ? (
