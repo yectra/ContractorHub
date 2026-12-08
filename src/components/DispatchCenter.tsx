@@ -2772,20 +2772,20 @@ export const DispatchCenter: React.FC = () => {
               ))
             )}
           </Box>
+        </Box>
 
-          <Box className={styles.dashboardGuide}>
-            <Typography variant="body2" className={styles.dashboardGuideTitle}>
-              💡 Quick Guide
-            </Typography>
-            <Typography variant="caption" className={styles.dashboardGuideCopy}>
-              • Click on service requests in the left queue to view details
-              <br />
-              • Drag requests from the queue to technician time slots to schedule
-              <br />
-              • Click scheduled jobs in the center to view details
-              <br />• Drag existing jobs to reschedule or reassign technicians
-            </Typography>
-          </Box>
+        <Box className={styles.dashboardGuide}>
+          <Typography variant="body2" className={styles.dashboardGuideTitle}>
+            💡 Quick Guide
+          </Typography>
+          <Typography variant="caption" className={styles.dashboardGuideCopy}>
+            • Click on service requests in the left queue to view details
+            <br />
+            • Drag requests from the queue to technician time slots to schedule
+            <br />
+            • Click scheduled jobs in the center to view details
+            <br />• Drag existing jobs to reschedule or reassign technicians
+          </Typography>
         </Box>
       </Box>
 

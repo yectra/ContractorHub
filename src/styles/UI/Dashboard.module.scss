@@ -550,9 +550,11 @@
 
 .dashboardCenterPanel {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   height: 100%;
   background-color: #ffffff;
-  overflow: auto;
+  overflow: hidden;
   transition: all 0.3s ease-in-out;
   display: flex;
   flex-direction: column;
@@ -562,6 +564,7 @@
   padding: 12px 12px 10px;
   border-bottom: 2px solid #e0e0e0;
   background-color: #fafafa;
+  flex-shrink: 0;
 }
 
 .dashboardInfoAlert {
@@ -602,7 +605,10 @@
 
 .dashboardGridScroll {
   flex: 1;
-  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
   padding: 12px;
 }
 
@@ -808,9 +814,13 @@
 }
 
 .dashboardGuide {
-  margin-top: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  margin-top: 0;
   padding: 12px;
   background-color: #e3f2fd;
+  border-top: 1px solid #bbdefb;
   border-radius: 4px;
   border-left: 4px solid #2196f3;
 }
