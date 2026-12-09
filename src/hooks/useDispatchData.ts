@@ -52,6 +52,9 @@ export function useServiceRequests() {
     const handleFocus = () => {
       void refetch();
     };
+    const handleSyncEvent = () => {
+      void refetch();
+    };
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         void refetch();
@@ -60,6 +63,7 @@ export function useServiceRequests() {
 
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus);
+      window.addEventListener('job-lifecycle-sync', handleSyncEvent);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -69,6 +73,7 @@ export function useServiceRequests() {
       sub.unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus);
+        window.removeEventListener('job-lifecycle-sync', handleSyncEvent);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -440,6 +445,9 @@ export function useScheduledJobs() {
     const handleFocus = () => {
       void refetch();
     };
+    const handleSyncEvent = () => {
+      void refetch();
+    };
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         void refetch();
@@ -448,6 +456,7 @@ export function useScheduledJobs() {
 
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', handleFocus);
+      window.addEventListener('job-lifecycle-sync', handleSyncEvent);
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -457,6 +466,7 @@ export function useScheduledJobs() {
       sub.unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus);
+        window.removeEventListener('job-lifecycle-sync', handleSyncEvent);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);

@@ -81,6 +81,12 @@ function validateTransition(currentStatus, targetStatus, opts) {
       return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Reopening requires Dispatcher/Admin authorization.' };
     }
   }
+  if (to === 'Cancelled' && opts.role === 'Technician' && !opts.authorizedToCancel) {
+    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Job cancellation requires Dispatcher/Admin authorization.' };
+  }
+  if ((to === 'Unassigned' || to === 'Scheduled') && opts.role === 'Technician') {
+    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Rescheduling or unassigning requires Dispatcher/Admin authorization.' };
+  }
   if ((to === 'Cancelled' || to === 'Reopened') && !(opts.reason || '').trim()) {
     return { valid: false, statusCode: 422, code: 'REASON_REQUIRED', error: 'A reason is required when transitioning to ' + to + '.' };
   }

@@ -4,10 +4,15 @@
 .container {
   background-color: #f8fafc;
   color: #1e293b;
-  min-height: 100vh;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   box-sizing: border-box;
   padding-bottom: 32px;
 }
@@ -527,8 +532,11 @@
   color: #ffffff;
   border: none;
   border-radius: 8px;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   font-weight: 600;
   font-size: 0.78rem;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
   padding: 0 12px;
   cursor: pointer;
   display: flex;
@@ -558,8 +566,11 @@
   color: #334155;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   font-weight: 600;
   font-size: 0.78rem;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
   padding: 0 12px;
   cursor: pointer;
   display: flex;
@@ -586,8 +597,11 @@
   color: #ffffff;
   border: none;
   border-radius: 8px;
-  font-weight: 700;
-  font-size: 0.82rem;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
   padding: 0 16px;
   cursor: pointer;
   display: flex;
@@ -595,12 +609,11 @@
   justify-content: center;
   gap: 6px;
   width: 100%;
-  min-height: 42px;
-  height: 42px;
+  min-height: 38px;
+  height: 38px;
   box-sizing: border-box;
   transition: all 0.2s ease;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
   box-shadow: 0 1px 3px rgba(16, 185, 129, 0.2);
 
   &:hover {
@@ -614,8 +627,11 @@
   color: #94a3b8;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  font-weight: 700;
-  font-size: 0.82rem;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
   padding: 0 16px;
   cursor: not-allowed;
   display: flex;
@@ -623,11 +639,10 @@
   justify-content: center;
   gap: 6px;
   width: 100%;
-  min-height: 42px;
-  height: 42px;
+  min-height: 38px;
+  height: 38px;
   box-sizing: border-box;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+  text-transform: none;
 }
 
 .photoUploadLabel {

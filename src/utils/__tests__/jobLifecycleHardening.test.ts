@@ -83,7 +83,9 @@ async function runTests() {
     assert.strictEqual(unchanged?.status, 'Scheduled');
     assert.strictEqual(unchanged?.version, 1);
 
-    // 1b. UI guards for Scheduled state: Complete is NOT offered; Start Job IS offered
+    // 1b. Role-based UI guards for Scheduled state:
+    //     - Technician sees Start Job, does NOT see Completed or Admin-only Cancel Job by default
+    //     - Admin sees Cancel Job and explicit-override Start Job
     const scheduledTechActions = getAllowedStatusActions('Scheduled', 'Technician');
     assert.strictEqual(
       scheduledTechActions.some((a) => a.targetStatus === 'Completed'),
@@ -95,6 +97,29 @@ async function runTests() {
       true,
       'Start Job must be offered when job is Scheduled'
     );
+    assert.strictEqual(
+      scheduledTechActions.some((a) => a.targetStatus === 'Cancelled'),
+      false,
+      'Cancel Job must be hidden from Technicians by default'
+    );
+
+    const scheduledAdminActions = getAllowedStatusActions('Scheduled', 'Admin');
+    const adminCancelAction = scheduledAdminActions.find((a) => a.targetStatus === 'Cancelled');
+    const adminStartAction = scheduledAdminActions.find((a) => a.targetStatus === 'InProgress');
+    assert.strictEqual(adminCancelAction?.authorized, true, 'Admin can cancel Scheduled job');
+    assert.strictEqual(adminStartAction?.isOverride, true, 'Admin Start Job is marked as an override');
+
+    // 1b-role. Technician attempting Cancelled without authorization must be rejected (422)
+    const techCancelRes = await handleJobStatusPatchEndpoint(repo, {
+      jobId: 'job-101',
+      targetStatus: 'Cancelled',
+      expectedVersion: 1,
+      role: 'Technician',
+      confirmed: true,
+      reason: 'Customer did not answer door',
+    });
+    assert.strictEqual(techCancelRes.statusCode, 422);
+    assert.strictEqual((techCancelRes.body as { code: string }).code, 'UNAUTHORIZED_TRANSITION');
 
     // 1c. Cancellation without reason must be rejected (422)
     const cancelNoReason = await handleJobStatusPatchEndpoint(repo, {
@@ -169,8 +194,13 @@ async function runTests() {
     assert.strictEqual(unauthReopen.valid, false);
     assert.strictEqual(unauthReopen.code, 'UNAUTHORIZED_TRANSITION');
 
-    const techUiActionsOnCompleted = getAllowedStatusActions('Completed', 'Technician');
-    assert.strictEqual(techUiActionsOnCompleted[0]?.authorized, false);
+    const techUiActionsOnCompletedHidden = getAllowedStatusActions('Completed', 'Technician');
+    assert.strictEqual(techUiActionsOnCompletedHidden.length, 0);
+
+    const techUiActionsOnCompletedAll = getAllowedStatusActions('Completed', 'Technician', {
+      includeUnauthorized: true,
+    });
+    assert.strictEqual(techUiActionsOnCompletedAll[0]?.authorized, false);
 
     const adminReopenRes = await handleJobStatusPatchEndpoint(repo, {
       jobId: 'job-101',

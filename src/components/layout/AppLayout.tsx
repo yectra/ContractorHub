@@ -314,10 +314,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         title: 'Technician Schedule',
         subtitle: 'Live Calendar & Assigned Job Execution',
         activePage: 'tech-dashboard' as ActivePageKey,
-        showBackButton: true,
+        showBackButton: role !== 'Technician',
         backTo: '/admin',
         hideSubHeader: false,
-        noScroll: true,
+        noScroll: false,
+      };
+    }
+    if (pathname.startsWith('/technician')) {
+      return {
+        title: 'Field Execution',
+        subtitle: 'Assigned Job Details & Execution Checklist',
+        activePage: 'tech-dashboard' as ActivePageKey,
+        showBackButton: true,
+        backTo: '/tech-dashboard',
+        hideSubHeader: true,
+        noScroll: false,
       };
     }
     // Default: Dispatch Center (/admin, /admin/dashboard, /)
@@ -330,7 +341,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       hideSubHeader: true,
       noScroll: true,
     };
-  }, [location.pathname]);
+  }, [location.pathname, role]);
 
   // Merge precedence: props > contextConfig > routeDefaults
   const activeTitle = propTitle ?? contextConfig.title ?? routeDefaults.title;

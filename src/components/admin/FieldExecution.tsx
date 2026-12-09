@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useServiceRequests, useScheduledJobs } from '../../hooks/useDispatchData';
+import { useServiceRequests, useScheduledJobs, useTechnicians } from '../../hooks/useDispatchData';
 import { useUserRole } from '../../hooks/useUserRole';
 import styles from '../../styles/UI/FieldExecution.module.scss';
 import { formatJobNumber } from '../../utils/formatters';
+import { formatDisplayDate, formatTimeSlot } from '../../utils/jobHelpers';
 import {
   fetchJobDetails,
   uploadJobPhoto,
@@ -262,6 +263,7 @@ export default function FieldExecution() {
     refetch: refetchScheduledJobs,
     transitionJobStatus,
   } = useScheduledJobs();
+  const { technicians } = useTechnicians();
 
   // Navigation context
   const previousView = sessionStorage.getItem('previousView') || 'ADMIN';
@@ -356,20 +358,29 @@ export default function FieldExecution() {
     };
   }, []);
 
-  // Filter out scheduled jobs that are active
+  // Filter out scheduled jobs that are active and reconcile authoritative status
   const activeJobs = useMemo(() => {
     return scheduledJobs.map((job) => {
       const request = serviceRequests.find((r) => r.id === job.serviceRequestId);
+      const resolvedStatus =
+        (request?.status as string) === 'Cancelled'
+          ? 'Cancelled'
+          : job.status || request?.status || 'Scheduled';
+      const assignedTech = technicians.find(
+        (t) => t.id === (job.techId || request?.assignedTechnicianId)
+      );
       return {
         ...job,
+        status: resolvedStatus,
         clientName: request?.client || 'Unknown Client',
         serviceName: request?.service || 'General Service',
         address: request?.location || 'Unknown Address',
         phone: '555-0199',
         serviceRequestNotes: request?.notes || null,
+        assignedTechnicianName: assignedTech?.name || job.techId || 'Assigned Technician',
       };
     });
-  }, [scheduledJobs, serviceRequests]);
+  }, [scheduledJobs, serviceRequests, technicians]);
 
   // Prefer session-passed job if it matches an active job (matching by id or serviceRequestId); otherwise first available job
   const sessionPreferredJob = useMemo(() => {
@@ -1523,6 +1534,24 @@ export default function FieldExecution() {
                     </a>
                   </span>
                 </div>
+
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Assigned Technician (Read-Only)</span>
+                  <span className={`${styles.detailValue} ${styles.muted}`}>
+                    {selectedJob.assignedTechnicianName}
+                  </span>
+                </div>
+
+                <div className={styles.detailItem}>
+                  <span className={styles.detailLabel}>Scheduled Slot (Managed by Dispatch)</span>
+                  <span className={`${styles.detailValue} ${styles.muted}`}>
+                    {formatDisplayDate(selectedJob.scheduledDate)} ·{' '}
+                    {formatTimeSlot(
+                      selectedJob.startHour ?? 8,
+                      (selectedJob.startHour ?? 8) + (selectedJob.duration ?? 2)
+                    )}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1538,7 +1567,7 @@ export default function FieldExecution() {
                   className={styles.buttonOutline}
                 >
                   <PhoneIcon />
-                  CALL SITE CONTACT
+                  Call Site Contact
                 </a>
 
                 <a
@@ -1550,13 +1579,13 @@ export default function FieldExecution() {
                   className={styles.buttonOutline}
                 >
                   <MapIcon />
-                  OPEN MAP ROUTE
+                  Open Map Route
                 </a>
 
                 {/* FSM-Guarded Status Actions & Atomic Rollback Controls */}
                 <JobStatusControls
                   confirmedStatus={confirmedStatus}
-                  role={role}
+                  role={role ?? 'Technician'}
                   isUpdating={isUpdatingStatus}
                   pendingTargetStatus={pendingTargetStatus}
                   errorMessage={statusError}

@@ -88,6 +88,12 @@ function recordVersionBump(id: string, version: number, updatedAt: string | null
   fallbackVersionMap.set(id, { version, updatedAt });
 }
 
+function broadcastJobSync(detail?: Record<string, unknown>) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('job-lifecycle-sync', { detail }));
+  }
+}
+
 /**
  * Ensures Amplify is configured with outputs before any data operations
  */
@@ -1353,6 +1359,7 @@ export async function transitionJobStatusApi(
     role?: ActorRole;
     confirmed?: boolean;
     authorizedToReopen?: boolean;
+    authorizedToCancel?: boolean;
     notes?: string;
   }
 ): Promise<{
@@ -1377,6 +1384,7 @@ export async function transitionJobStatusApi(
         parseMutationResultError(payload);
       }
       const merged = payload.jobJson ? JSON.parse(payload.jobJson) : {};
+      broadcastJobSync({ jobId, status: merged.status });
       return { job: merged, serviceRequest: null, merged };
     }
 
@@ -1470,6 +1478,7 @@ export async function transitionJobStatusApi(
       reason: params.reason,
       confirmed: params.confirmed,
       authorizedToReopen: params.authorizedToReopen ?? params.role === 'Admin',
+      authorizedToCancel: params.authorizedToCancel ?? params.role === 'Admin',
       allowSameStatus: false,
     });
     if (!validation.valid) {
@@ -1558,10 +1567,11 @@ export async function transitionJobStatusApi(
       updatedAt: updatedJob?.updatedAt || updatedSr?.updatedAt || new Date().toISOString(),
     };
 
+    broadcastJobSync({ jobId, status: merged.status });
     return { job: updatedJob, serviceRequest: updatedSr, merged };
   }
 
-  return runTransitionController(localStorageJobRepo, {
+  const localRes = await runTransitionController(localStorageJobRepo, {
     jobId,
     targetStatus: params.targetStatus,
     expectedVersion: params.expectedVersion,
@@ -1570,8 +1580,11 @@ export async function transitionJobStatusApi(
     role: params.role,
     confirmed: params.confirmed,
     authorizedToReopen: params.authorizedToReopen,
+    authorizedToCancel: params.authorizedToCancel,
     notes: params.notes,
   });
+  broadcastJobSync({ jobId, status: localRes.merged.status });
+  return localRes;
 }
 
 /**
@@ -1603,6 +1616,7 @@ export async function updateJobDetailsWithLockApi(
         parseMutationResultError(payload);
       }
       const merged = payload.jobJson ? JSON.parse(payload.jobJson) : {};
+      broadcastJobSync({ jobId, status: merged.status });
       return { job: merged, serviceRequest: null, merged };
     }
 
@@ -1669,10 +1683,11 @@ export async function updateJobDetailsWithLockApi(
       version: updatedJob?.version ?? updatedSr?.version ?? 1,
       updatedAt: updatedJob?.updatedAt || updatedSr?.updatedAt || new Date().toISOString(),
     };
+    broadcastJobSync({ jobId, status: merged.status });
     return { job: updatedJob, serviceRequest: updatedSr, merged };
   }
 
-  return runUpdateWithLockController(localStorageJobRepo, {
+  const localRes = await runUpdateWithLockController(localStorageJobRepo, {
     jobId,
     patch,
     expectedVersion: params?.expectedVersion,
@@ -1682,6 +1697,8 @@ export async function updateJobDetailsWithLockApi(
     confirmed: params?.confirmed,
     authorizedToReopen: params?.authorizedToReopen,
   });
+  broadcastJobSync({ jobId, status: localRes.merged.status });
+  return localRes;
 }
 
 export interface TechnicianPhoto {

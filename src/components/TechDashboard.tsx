@@ -20,6 +20,10 @@ import { parseDurationHours } from '../utils/jobHelpers';
 import AppLayout from './layout/AppLayout';
 import styles from '../styles/UI/TechDashboard.module.scss';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
+import {
+  getStatusDisplayLabel,
+  normalizeJobStatus,
+} from '../utils/jobStateMachine';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -212,7 +216,9 @@ function ScheduledJobCard({
   const canonicalId = getCanonicalJobId({ serviceRequestId: srId, id: jobId });
   const formattedJobNumber = formatJobNumber(canonicalId);
   const clientName = client || 'Unknown';
-  const isCancelled = status === 'Cancelled';
+  const normalizedStatus = normalizeJobStatus(status);
+  const statusDisplayLabel = getStatusDisplayLabel(normalizedStatus);
+  const isCancelled = normalizedStatus === 'Cancelled';
 
   // Mirror DispatchCenter horizontal grid placement:
   // left = ((startHour - 7) / hours.length) * 100%
@@ -245,13 +251,13 @@ function ScheduledJobCard({
         e.stopPropagation();
         onClick();
       }}
-      title={`${formattedJobNumber}${status ? ` [${status}]` : ''} — ${timeRangeLabel} | ${
+      title={`${formattedJobNumber} [${statusDisplayLabel}] — ${timeRangeLabel} | ${
         displayService ? `${displayService} | ` : ''
       }${clientName}`}
     >
       <Typography variant="caption" className={styles.techJobId}>
         {formattedJobNumber}
-        {status && status !== 'Scheduled' ? ` · ${status}` : ''}
+        {normalizedStatus !== 'Scheduled' ? ` · ${statusDisplayLabel}` : ''}
       </Typography>
       {displayService && (
         <Typography variant="caption" className={styles.techJobService}>
@@ -369,6 +375,10 @@ export default function TechDashboard() {
       );
 
       const canonicalId = getCanonicalJobId(job);
+      const resolvedStatus =
+        (sr?.status as string) === 'Cancelled'
+          ? 'Cancelled'
+          : job.status || sr?.status || 'Scheduled';
 
       map[date].push({
         jobId: job.id || '',
@@ -377,7 +387,7 @@ export default function TechDashboard() {
         service: serviceName,
         serviceType: serviceName,
         service_name: serviceName,
-        status: job.status || 'Scheduled',
+        status: resolvedStatus,
         techColor: cardColor,
         startHour: hour,
         durationHours,
@@ -436,22 +446,19 @@ export default function TechDashboard() {
       activePage="tech-dashboard"
       showBackButton={false}
       fullWidth
-      noScroll
     >
       <Box
         className={styles.techDashboardRoot}
         sx={{
-          flex: 1,
+          flex: '1 1 auto',
           minHeight: 0,
-          height: 'calc(100vh - 96px)',
           width: '100%',
           maxWidth: '100vw',
           p: { xs: 1, sm: 1.5 },
-          overflow: 'hidden',
           boxSizing: 'border-box',
         }}
       >
-        <Box className={styles.techDashboardPanel} sx={{ width: '100%', height: '100%' }}>
+        <Box className={styles.techDashboardPanel} sx={{ flex: '1 1 auto', minHeight: 0, width: '100%' }}>
           {/* ════════════════════════════════════════════════════════════════════
               CALENDAR SUB-HEADER (Title, Stats & Period Navigation Controls)
           ════════════════════════════════════════════════════════════════════ */}
@@ -583,7 +590,7 @@ export default function TechDashboard() {
               </Typography>
             </Box>
           ) : (
-            <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', width: '100%', overflow: 'auto' }}>
+            <Box sx={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', width: '100%' }}>
               {/* ───────────────────────────────────────────────────────────────
                   1. DESKTOP & TABLET VIEW (lg:block / >= 1024px)
                   Horizontal timeline grid matrix with multi-hour spanning
@@ -742,12 +749,17 @@ export default function TechDashboard() {
                             </Typography>
                           </Box>
                         ) : (
-                          dayJobs.map((job) => (
+                          dayJobs.map((job) => {
+                            const normalizedMobileStatus = normalizeJobStatus(job.status);
+                            const mobileStatusLabel = getStatusDisplayLabel(normalizedMobileStatus);
+                            const isMobileCancelled = normalizedMobileStatus === 'Cancelled';
+                            return (
                             <Box
                               key={job.jobId}
                               className={styles.mobileTaskCard}
                               sx={{
-                                borderLeft: `4px solid ${job.techColor || '#2196f3'}`,
+                                borderLeft: `4px solid ${isMobileCancelled ? '#64748b' : job.techColor || '#2196f3'}`,
+                                opacity: isMobileCancelled ? 0.72 : 1,
                               }}
                               onClick={() => handleChipClick(job.jobId, job.srId)}
                               role="button"
@@ -763,6 +775,21 @@ export default function TechDashboard() {
                                   <Typography className={styles.mobileTaskJobId}>
                                     {formatJobNumber(job.srId)}
                                   </Typography>
+                                  <Chip
+                                    label={mobileStatusLabel}
+                                    size="small"
+                                    color={
+                                      normalizedMobileStatus === 'Completed'
+                                        ? 'success'
+                                        : normalizedMobileStatus === 'InProgress'
+                                        ? 'warning'
+                                        : normalizedMobileStatus === 'Cancelled'
+                                        ? 'error'
+                                        : 'primary'
+                                    }
+                                    variant="outlined"
+                                    sx={{ height: 20, fontSize: '0.64rem', fontWeight: 700 }}
+                                  />
                                   {(job.serviceType || job.service) && (
                                     <span className={styles.mobileTaskServiceBadge}>
                                       {job.serviceType || job.service}
@@ -782,7 +809,8 @@ export default function TechDashboard() {
                                 </Typography>
                               )}
                             </Box>
-                          ))
+                          );
+                          })
                         )}
                       </Box>
                     </Box>

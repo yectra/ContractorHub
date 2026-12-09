@@ -111,8 +111,8 @@ export const TRANSITION_RULES: StatusTransitionRule[] = [
     requiresConfirmation: true,
     requiresReason: true,
     reasonPrompt: 'Provide a reason for cancelling this scheduled job',
-    allowedRoles: ['Admin', 'Technician'],
-    description: 'Cancel a scheduled job before completion.',
+    allowedRoles: ['Admin'],
+    description: 'Cancel a scheduled job before completion (Dispatcher/Admin only).',
   },
   {
     from: 'Scheduled',
@@ -144,8 +144,8 @@ export const TRANSITION_RULES: StatusTransitionRule[] = [
     requiresConfirmation: true,
     requiresReason: true,
     reasonPrompt: 'Provide a reason for cancelling an in-progress job',
-    allowedRoles: ['Admin', 'Technician'],
-    description: 'Abort and cancel an in-progress job.',
+    allowedRoles: ['Admin'],
+    description: 'Abort and cancel an in-progress job (Dispatcher/Admin only).',
   },
   {
     from: 'Completed',
@@ -199,8 +199,8 @@ export const TRANSITION_RULES: StatusTransitionRule[] = [
     requiresConfirmation: true,
     requiresReason: true,
     reasonPrompt: 'Provide a reason for cancelling this reopened job',
-    allowedRoles: ['Admin', 'Technician'],
-    description: 'Cancel a reopened job.',
+    allowedRoles: ['Admin'],
+    description: 'Cancel a reopened job (Dispatcher/Admin only).',
   },
 ];
 
@@ -304,6 +304,7 @@ export interface TransitionValidationOptions {
   reason?: string | null;
   confirmed?: boolean;
   authorizedToReopen?: boolean;
+  authorizedToCancel?: boolean;
   allowSameStatus?: boolean;
 }
 
@@ -366,6 +367,9 @@ export function validateStatusTransition(
 
   // Role & authorization check
   const effectiveRole = options.role ?? undefined;
+  const isAdminDispatcherStartOverride =
+    effectiveRole === 'Admin' && to === 'InProgress';
+
   if (rule.requiresExplicitAuthorization) {
     const isAuthorized =
       effectiveRole === 'Admin' || options.authorizedToReopen === true;
@@ -381,19 +385,23 @@ export function validateStatusTransition(
       };
     }
   } else if (effectiveRole && !rule.allowedRoles.includes(effectiveRole)) {
-    return {
-      valid: false,
-      from,
-      to,
-      statusCode: 422,
-      code: 'UNAUTHORIZED_TRANSITION',
-      error: `Role '${effectiveRole}' is not authorized to transition a job from '${getStatusDisplayLabel(from)}' to '${getStatusDisplayLabel(to)}'.`,
-      rule,
-    };
+    const explicitCancelOverride =
+      to === 'Cancelled' && options.authorizedToCancel === true;
+    if (!explicitCancelOverride) {
+      return {
+        valid: false,
+        from,
+        to,
+        statusCode: 422,
+        code: 'UNAUTHORIZED_TRANSITION',
+        error: `Role '${effectiveRole}' is not authorized to transition a job from '${getStatusDisplayLabel(from)}' to '${getStatusDisplayLabel(to)}'.`,
+        rule,
+      };
+    }
   }
 
-  // Confirmation requirement for terminal/destructive/reopen actions
-  if (rule.requiresConfirmation && options.confirmed === false) {
+  // Confirmation requirement for terminal/destructive/reopen actions or Admin Start Override
+  if ((rule.requiresConfirmation || isAdminDispatcherStartOverride) && options.confirmed === false) {
     return {
       valid: false,
       from,
@@ -438,6 +446,7 @@ export interface AllowedStatusAction {
   reasonPrompt?: string;
   description: string;
   authorized: boolean;
+  isOverride?: boolean;
   disabledReason?: string;
 }
 
@@ -447,37 +456,56 @@ export interface AllowedStatusAction {
 export function getAllowedStatusActions(
   currentStatus: string | null | undefined,
   role?: ActorRole,
-  options?: { includeUnassign?: boolean }
+  options?: { includeUnassign?: boolean; includeUnauthorized?: boolean }
 ): AllowedStatusAction[] {
   const from = normalizeJobStatus(currentStatus);
   const allowedTargets = JOB_STATUS_TRANSITIONS[from] || [];
+  const includeUnauthorized = options?.includeUnauthorized ?? false;
 
-      const actions: AllowedStatusAction[] = [];
-      for (const target of allowedTargets) {
-        if (target === 'Unassigned' && !options?.includeUnassign) {
-          continue;
-        }
-        const rule = getTransitionRule(from, target);
-        if (!rule) continue;
+  const actions: AllowedStatusAction[] = [];
+  for (const target of allowedTargets) {
+    if (target === 'Unassigned' && !options?.includeUnassign) {
+      continue;
+    }
+    const rule = getTransitionRule(from, target);
+    if (!rule) continue;
 
-        const roleAllowed = !role || rule.allowedRoles.includes(role);
-        const authorized = roleAllowed && (!rule.requiresExplicitAuthorization || role === 'Admin');
+    const roleAllowed = !role || rule.allowedRoles.includes(role);
+    const authorized = roleAllowed && (!rule.requiresExplicitAuthorization || role === 'Admin');
 
-        actions.push({
-          targetStatus: target,
-          actionLabel: rule.actionLabel,
-          buttonLabel: rule.buttonLabel,
-          requiresConfirmation: rule.requiresConfirmation,
-          requiresReason: rule.requiresReason,
-          reasonPrompt: rule.reasonPrompt,
-          description: rule.description,
-          authorized,
-          disabledReason: authorized
-            ? undefined
-            : 'Requires Dispatcher/Admin authorization',
-        });
-      }
-      return actions;
+    if (!authorized && !includeUnauthorized) {
+      continue;
+    }
+
+    const isDispatcherStartOverride = role === 'Admin' && target === 'InProgress';
+
+    actions.push({
+      targetStatus: target,
+      actionLabel: isDispatcherStartOverride
+        ? 'Override: Start Job'
+        : rule.actionLabel,
+      buttonLabel: isDispatcherStartOverride
+        ? 'Override: Start Job'
+        : rule.buttonLabel,
+      requiresConfirmation:
+        rule.requiresConfirmation || isDispatcherStartOverride,
+      requiresReason: rule.requiresReason,
+      reasonPrompt: isDispatcherStartOverride
+        ? 'Optional reason for starting this job from Dispatch instead of the technician'
+        : rule.reasonPrompt,
+      description: isDispatcherStartOverride
+        ? 'Explicit dispatcher override to mark this job In Progress on behalf of the technician.'
+        : rule.description,
+      authorized,
+      isOverride: isDispatcherStartOverride,
+      disabledReason: authorized
+        ? undefined
+        : target === 'Cancelled'
+        ? 'Job cancellation is managed by Dispatch'
+        : 'Requires Dispatcher/Admin authorization',
+    });
+  }
+  return actions;
 }
 
 /**

@@ -1027,8 +1027,13 @@ export const DispatchCenter: React.FC = () => {
           (job as unknown as { clientName?: string; client?: string }).clientName ||
           (job as unknown as { client?: string }).client ||
           'Unknown';
+        const resolvedStatus =
+          (req?.status as string) === 'Cancelled'
+            ? 'Cancelled'
+            : job.status || req?.status || 'Scheduled';
         return {
           ...job,
+          status: resolvedStatus,
           serviceType,
           service_name: serviceType,
           clientName,
@@ -1160,7 +1165,7 @@ export const DispatchCenter: React.FC = () => {
         editLocation !== (syncedBaseline.location || '') ||
         editNotes !== (syncedBaseline.notes || '') ||
         editType !== (syncedBaseline.type || 'Scheduled') ||
-        editStatus !== (syncedBaseline.status || 'Unassigned'))
+        normalizeJobStatus(editStatus) !== normalizeJobStatus(syncedBaseline.status || 'Unassigned'))
   );
 
   const selectedServiceReqKey = selectedServiceReq
@@ -1183,7 +1188,13 @@ export const DispatchCenter: React.FC = () => {
   // Synchronize edit states with selected service request (protecting unsaved local edits)
   if (selectedServiceReq && selectedServiceReqKey !== syncedServiceReqKey) {
     const isSwitchingWorkOrder = syncedEntityId !== selectedServiceReq.id;
-    const effectiveStatus = rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+    const rawEffectiveStatus =
+      (selectedServiceReq.status as string) === 'Cancelled'
+        ? 'Cancelled'
+        : rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+    const effectiveSelectStatus = toServiceRequestStatus(
+      normalizeJobStatus(rawEffectiveStatus)
+    );
     const nextSnapshot: JobSnapshot = {
       id: rightPanelJob?.id || selectedServiceReq.id!,
       serviceRequestId: selectedServiceReq.id!,
@@ -1192,7 +1203,7 @@ export const DispatchCenter: React.FC = () => {
       location: selectedServiceReq.location || '',
       notes: selectedServiceReq.notes || '',
       type: selectedServiceReq.type || 'Scheduled',
-      status: effectiveStatus,
+      status: rawEffectiveStatus,
       techId: rightPanelJob?.techId ?? selectedServiceReq.assignedTechnicianId ?? null,
       assignedTechnicianId: selectedServiceReq.assignedTechnicianId ?? rightPanelJob?.techId ?? null,
       scheduledDate: rightPanelJob?.scheduledDate ?? null,
@@ -1213,7 +1224,7 @@ export const DispatchCenter: React.FC = () => {
       setEditLocation(selectedServiceReq.location || '');
       setEditNotes(selectedServiceReq.notes || '');
       setEditType(selectedServiceReq.type || 'Scheduled');
-      setEditStatus(effectiveStatus);
+      setEditStatus(effectiveSelectStatus);
       setEditErrors({});
       setStatusError(null);
       setHasRemoteUpdateBanner(false);
@@ -1399,7 +1410,12 @@ export const DispatchCenter: React.FC = () => {
     const trimmedNotes = editNotes.trim();
 
     const confirmedServerStatus =
-      rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+      (selectedServiceReq.status as string) === 'Cancelled'
+        ? 'Cancelled'
+        : rightPanelJob?.status || selectedServiceReq.status || 'Unassigned';
+    const confirmedSelectStatus = toServiceRequestStatus(
+      normalizeJobStatus(confirmedServerStatus)
+    );
 
     // Validate status transition via shared FSM before hitting the API
     if (normalizeJobStatus(editStatus) !== normalizeJobStatus(confirmedServerStatus)) {
@@ -1422,7 +1438,7 @@ export const DispatchCenter: React.FC = () => {
             return;
           }
         }
-        setEditStatus(confirmedServerStatus);
+        setEditStatus(confirmedSelectStatus);
         showNotification_(
           transitionCheck.error || 'Invalid status transition.',
           'error'
@@ -1447,7 +1463,7 @@ export const DispatchCenter: React.FC = () => {
           editStatus === 'InProgress' ||
           editStatus === 'Completed')
       ) {
-        setEditStatus(confirmedServerStatus);
+        setEditStatus(confirmedSelectStatus);
         showNotification_(
           'Cannot set status to Assigned, In Progress, or Completed without scheduling the job on the timeline first.',
           'error'
@@ -1455,8 +1471,27 @@ export const DispatchCenter: React.FC = () => {
         return;
       }
 
-      const expectedVersion = syncedBaseline?.version ?? undefined;
-      const expectedUpdatedAt = syncedBaseline?.updatedAt ?? undefined;
+      let expectedVersion = syncedBaseline?.version ?? undefined;
+      let expectedUpdatedAt = syncedBaseline?.updatedAt ?? undefined;
+      const statusChanged =
+        normalizeJobStatus(editStatus) !== normalizeJobStatus(confirmedServerStatus);
+
+      // If status changed, perform atomic FSM transition first across ScheduledJob & ServiceRequest
+      if (statusChanged && editStatus !== 'Unassigned') {
+        const transitionRes = await transitionJobStatus(
+          associated?.id || selectedServiceReq.id!,
+          {
+            targetStatus: normalizeJobStatus(editStatus),
+            expectedVersion,
+            expectedUpdatedAt,
+            role: role ?? 'Admin',
+            confirmed: true,
+            authorizedToReopen: true,
+          }
+        );
+        expectedVersion = transitionRes.merged.version ?? undefined;
+        expectedUpdatedAt = transitionRes.merged.updatedAt ?? undefined;
+      }
 
       const reqExistsInSr = serviceRequests.some(
         (r) => r.id === selectedServiceReq.id
@@ -1470,17 +1505,23 @@ export const DispatchCenter: React.FC = () => {
             location: trimmedLocation,
             notes: trimmedNotes,
             type: editType,
-            status: editStatus as Schema['ServiceRequest']['type']['status'],
-            assignedTechnicianId:
-              editStatus === 'Unassigned'
-                ? null
-                : selectedServiceReq.assignedTechnicianId,
+            ...(editStatus === 'Unassigned'
+              ? { status: 'Unassigned', assignedTechnicianId: null }
+              : !statusChanged
+              ? {
+                  status: confirmedSelectStatus as Schema['ServiceRequest']['type']['status'],
+                  assignedTechnicianId: selectedServiceReq.assignedTechnicianId,
+                }
+              : {
+                  assignedTechnicianId: selectedServiceReq.assignedTechnicianId,
+                }),
           },
           {
-            expectedVersion: associated ? undefined : expectedVersion,
-            expectedUpdatedAt: associated ? undefined : expectedUpdatedAt,
+            expectedVersion: associated || statusChanged ? undefined : expectedVersion,
+            expectedUpdatedAt: associated || statusChanged ? undefined : expectedUpdatedAt,
             role: role ?? 'Admin',
             confirmed: true,
+            skipFsmValidation: true,
           }
         );
       }
@@ -1489,12 +1530,6 @@ export const DispatchCenter: React.FC = () => {
         if (editStatus === 'Unassigned') {
           await deleteScheduledJob(associated.id!);
         } else {
-          let jobStatus: 'Scheduled' | 'InProgress' | 'Completed' | 'Cancelled' =
-            'Scheduled';
-          if (editStatus === 'InProgress') jobStatus = 'InProgress';
-          else if (editStatus === 'Completed') jobStatus = 'Completed';
-          else if (editStatus === 'Cancelled') jobStatus = 'Cancelled';
-
           let finalScheduledNotes = trimmedNotes;
           if (associated.notes && !trimmedNotes.startsWith('CHECKLIST:')) {
             try {
@@ -1520,14 +1555,14 @@ export const DispatchCenter: React.FC = () => {
           await updateScheduledJob(
             associated.id!,
             {
-              status: jobStatus,
               notes: finalScheduledNotes,
             },
             {
-              expectedVersion,
-              expectedUpdatedAt,
+              expectedVersion: statusChanged ? undefined : expectedVersion,
+              expectedUpdatedAt: statusChanged ? undefined : expectedUpdatedAt,
               role: role ?? 'Admin',
               confirmed: true,
+              skipFsmValidation: true,
             }
           );
         }
@@ -1625,7 +1660,7 @@ export const DispatchCenter: React.FC = () => {
             'This job was updated remotely while you were editing. Your unsaved changes have been preserved.',
         });
       } else {
-        setEditStatus(confirmedServerStatus);
+        setEditStatus(confirmedSelectStatus);
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to save work order';
         showNotification_(`Save failed: ${errorMessage}. Please try again.`, 'error');
@@ -2683,10 +2718,14 @@ export const DispatchCenter: React.FC = () => {
                           urlJobId === job.id ||
                           urlJobId === job.serviceRequestId;
 
+                        const isCancelledChip =
+                          normalizeJobStatus(job.status) === 'Cancelled';
+                        const chipStatusLabel = getStatusDisplayLabel(job.status);
+
                         return (
                           <Box
                             key={job.id}
-                            draggable
+                            draggable={!isTerminalJobStatus(job.status)}
                             onDragStart={(event) =>
                               handleDragStart(event, 'job', job.id!)
                             }
@@ -2731,10 +2770,13 @@ export const DispatchCenter: React.FC = () => {
                                 ((job.startHour - 7) / hours.length) * 100
                               }%`,
                               width: `${(job.duration / hours.length) * 100}%`,
-                              backgroundColor:
-                                tech.color || getTechnicianColor(tech.id!),
+                              backgroundColor: isCancelledChip
+                                ? '#64748b'
+                                : tech.color || getTechnicianColor(tech.id!),
+                              opacity: isCancelledChip ? 0.72 : 1,
+                              textDecoration: isCancelledChip ? 'line-through' : 'none',
                             }}
-                            title={`${formatJobNumber(job, scheduledJobs)} — ${
+                            title={`${formatJobNumber(job, scheduledJobs)} [${chipStatusLabel}] — ${
                               (job.serviceType || job.service_name)
                                 ? `${job.serviceType || job.service_name} | `
                                 : ''
@@ -2745,6 +2787,9 @@ export const DispatchCenter: React.FC = () => {
                               className={styles.dashboardJobId}
                             >
                               {formatJobNumber(job, scheduledJobs)}
+                              {normalizeJobStatus(job.status) !== 'Scheduled'
+                                ? ` · ${chipStatusLabel}`
+                                : ''}
                             </Typography>
                             {(job.serviceType || job.service_name) && (
                               <Typography
@@ -3089,7 +3134,11 @@ export const DispatchCenter: React.FC = () => {
                                   disabled={!isCurrent && !check.valid}
                                 >
                                   {getStatusDisplayLabel(opt)}
-                                  {!isCurrent && !check.valid ? ' (Unavailable)' : ''}
+                                  {role === 'Admin' && opt === 'InProgress' && !isCurrent && check.valid
+                                    ? ' (Override)'
+                                    : !isCurrent && !check.valid
+                                    ? ' (Unavailable)'
+                                    : ''}
                                 </MenuItem>
                               );
                             }

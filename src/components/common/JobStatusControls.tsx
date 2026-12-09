@@ -34,7 +34,25 @@ export interface JobStatusControlsProps {
   completeBlockedReason?: string | null;
   includeUnassign?: boolean;
   compact?: boolean;
+  hideRoleNote?: boolean;
 }
+
+const STATUS_BUTTON_TYPOGRAPHY_SX = {
+  fontFamily:
+    "'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+  fontSize: '0.78rem',
+  fontWeight: 600,
+  letterSpacing: '0.01em',
+  lineHeight: 1.2,
+  textTransform: 'none' as const,
+  borderRadius: '8px',
+  '& .MuiButton-startIcon': {
+    marginRight: '6px',
+  },
+  '& .MuiButton-startIcon svg': {
+    fontSize: '1rem',
+  },
+};
 
 function getStatusChipColor(
   status: CanonicalJobStatus
@@ -55,18 +73,45 @@ function getStatusChipColor(
   }
 }
 
-function getActionButtonProps(target: CanonicalJobStatus) {
-  switch (target) {
+function getActionButtonProps(action: AllowedStatusAction) {
+  if (action.isOverride) {
+    return {
+      color: 'primary' as const,
+      variant: 'outlined' as const,
+      icon: <PlayArrowIcon />,
+    };
+  }
+  switch (action.targetStatus) {
     case 'InProgress':
-      return { color: 'primary' as const, variant: 'contained' as const, icon: <PlayArrowIcon /> };
+      return {
+        color: 'primary' as const,
+        variant: 'contained' as const,
+        icon: <PlayArrowIcon />,
+      };
     case 'Completed':
-      return { color: 'success' as const, variant: 'contained' as const, icon: <CheckCircleIcon /> };
+      return {
+        color: 'success' as const,
+        variant: 'contained' as const,
+        icon: <CheckCircleIcon />,
+      };
     case 'Cancelled':
-      return { color: 'error' as const, variant: 'outlined' as const, icon: <CancelIcon /> };
+      return {
+        color: 'error' as const,
+        variant: 'outlined' as const,
+        icon: <CancelIcon />,
+      };
     case 'Reopened':
-      return { color: 'warning' as const, variant: 'outlined' as const, icon: <ReplayIcon /> };
+      return {
+        color: 'warning' as const,
+        variant: 'outlined' as const,
+        icon: <ReplayIcon />,
+      };
     default:
-      return { color: 'inherit' as const, variant: 'outlined' as const, icon: undefined };
+      return {
+        color: 'inherit' as const,
+        variant: 'outlined' as const,
+        icon: undefined,
+      };
   }
 }
 
@@ -82,11 +127,13 @@ export const JobStatusControls: React.FC<JobStatusControlsProps> = ({
   completeBlockedReason = null,
   includeUnassign = false,
   compact = false,
+  hideRoleNote = false,
 }) => {
   const normalizedCurrent = normalizeJobStatus(confirmedStatus);
   const statusLabel = getStatusDisplayLabel(confirmedStatus);
   const actions = getAllowedStatusActions(normalizedCurrent, role, {
     includeUnassign,
+    includeUnauthorized: false,
   });
 
   return (
@@ -126,6 +173,7 @@ export const JobStatusControls: React.FC<JobStatusControlsProps> = ({
                 startIcon={<RefreshIcon />}
                 onClick={onRetry}
                 disabled={isUpdating}
+                sx={STATUS_BUTTON_TYPOGRAPHY_SX}
               >
                 Retry
               </Button>
@@ -137,9 +185,16 @@ export const JobStatusControls: React.FC<JobStatusControlsProps> = ({
         </Alert>
       )}
 
-      <Box sx={{ display: 'flex', flexDirection: compact ? 'row' : 'column', gap: 1, flexWrap: 'wrap' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: compact ? 'row' : 'column',
+          gap: 1,
+          flexWrap: 'wrap',
+        }}
+      >
         {actions.map((action) => {
-          const btnProps = getActionButtonProps(action.targetStatus);
+          const btnProps = getActionButtonProps(action);
           const isThisPending =
             isUpdating && pendingTargetStatus === action.targetStatus;
           const blockedByChecklist =
@@ -172,7 +227,12 @@ export const JobStatusControls: React.FC<JobStatusControlsProps> = ({
                       btnProps.icon
                     )
                   }
-                  sx={{ fontWeight: 700 }}
+                  sx={{
+                    ...STATUS_BUTTON_TYPOGRAPHY_SX,
+                    minHeight: compact ? '34px' : '38px',
+                    px: compact ? 1.5 : 1.75,
+                    py: 0,
+                  }}
                 >
                   {isThisPending
                     ? `Updating to ${getStatusDisplayLabel(action.targetStatus)}...`
@@ -185,6 +245,16 @@ export const JobStatusControls: React.FC<JobStatusControlsProps> = ({
           );
         })}
       </Box>
+
+      {!hideRoleNote && role === 'Technician' && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ fontSize: '0.7rem', lineHeight: 1.3 }}
+        >
+          Cancel, reopen, and reschedule actions are managed by Dispatch.
+        </Typography>
+      )}
     </Box>
   );
 };

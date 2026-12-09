@@ -45,6 +45,7 @@ export interface TransitionJobStatusRequest {
   role?: ActorRole;
   confirmed?: boolean;
   authorizedToReopen?: boolean;
+  authorizedToCancel?: boolean;
   notes?: string;
 }
 
@@ -164,6 +165,7 @@ export async function transitionJobStatus(
     reason: req.reason,
     confirmed: req.confirmed,
     authorizedToReopen: req.authorizedToReopen,
+    authorizedToCancel: req.authorizedToCancel,
     allowSameStatus: false,
   });
 

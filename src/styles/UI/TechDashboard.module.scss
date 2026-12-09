@@ -8,9 +8,12 @@
 
 .techDashboardRoot {
   display: flex;
-  min-height: 100vh;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: visible;
   position: relative;
   background-color: #f8fafc;
   padding: 8px;
@@ -19,11 +22,13 @@
 }
 
 .techDashboardPanel {
-  flex: 1;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
   background-color: #ffffff;
   border-radius: 8px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: visible;
   transition: all 0.3s ease-in-out;
   display: flex;
   flex-direction: column;
@@ -272,6 +277,7 @@
 .techDashboardDesktopView {
   display: block;
   width: 100%;
+  min-height: 0;
 
   @media (max-width: 1023px) {
     display: none !important;
@@ -279,8 +285,10 @@
 }
 
 .techDashboardGridScroll {
-  flex: 1;
-  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: visible;
   padding: 12px;
   width: 100%;
   box-sizing: border-box;
