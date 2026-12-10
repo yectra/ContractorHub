@@ -6,21 +6,29 @@ import {
 
 const cognitoClient = new CognitoIdentityProviderClient({});
 
-const validRoles = ['Admin', 'Technician'] as const;
+type UserRole = 'Admin' | 'Dispatcher' | 'Technician';
 
-type UserRole = (typeof validRoles)[number];
+const ROLE_CANONICAL_MAP: Record<string, UserRole> = {
+  admin: 'Admin',
+  dispatcher: 'Dispatcher',
+  dispatch: 'Dispatcher',
+  technician: 'Technician',
+  tech: 'Technician',
+};
 
-const isUserRole = (value: string | undefined): value is UserRole => {
-  return value === 'Admin' || value === 'Technician';
+const normalizeUserRole = (value: string | undefined): UserRole | null => {
+  if (!value) return null;
+  return ROLE_CANONICAL_MAP[value.trim().toLowerCase()] ?? null;
 };
 
 export const handler: PostConfirmationTriggerHandler = async (event) => {
-  const customRole = event.request.userAttributes['custom:role'];
+  const rawRole = event.request.userAttributes['custom:role'];
+  const customRole = normalizeUserRole(rawRole);
 
-  if (!isUserRole(customRole)) {
+  if (!customRole) {
     console.warn(
       `User ${event.userName} does not have a valid custom:role. ` +
-        `Received: ${customRole ?? 'undefined'}`,
+        `Received: ${rawRole ?? 'undefined'}`,
     );
 
     return event;

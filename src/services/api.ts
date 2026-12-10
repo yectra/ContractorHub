@@ -64,6 +64,16 @@ export const schemaCapabilities = {
     introspectionMutations?.transitionJobStatus ||
       (outputs as any)?.data?.model_introspection?.nonModels?.TransitionJobStatusReturnType
   ),
+  hasUserProfile: Boolean(introspectionModels?.UserProfile),
+  hasJobChecklistItem: Boolean(introspectionModels?.JobChecklistItem),
+  hasJobAttachment: Boolean(introspectionModels?.JobAttachment),
+  hasJobComment: Boolean(introspectionModels?.JobComment),
+  hasServiceHistory: Boolean(introspectionModels?.ServiceHistory),
+  technicianHasDeviceFields: Boolean(introspectionModels?.Technician?.fields?.devicePushToken),
+  clientHasGpsCoordinates: Boolean(introspectionModels?.Client?.fields?.gpsCoordinates),
+  serviceRequestHasClientId: Boolean(introspectionModels?.ServiceRequest?.fields?.clientId),
+  scheduledJobHasClientId: Boolean(introspectionModels?.ScheduledJob?.fields?.clientId),
+  serviceHistoryHasJobLinks: Boolean(introspectionModels?.ServiceHistory?.fields?.scheduledJobId),
 };
 
 // Track client-side monotonic versions when backend schema hasn't deployed `version` yet
@@ -289,7 +299,9 @@ const pubsub: { [model: string]: SubscriberCallback[] } = {
   ServiceRequest: [],
   Technician: [],
   ScheduledJob: [],
-  Client: []
+  Client: [],
+  UserProfile: [],
+  ServiceHistory: [],
 };
 
 const notify = (model: string, data: any) => {
@@ -580,6 +592,9 @@ export const serviceRequestAPI = {
       if (!schemaCapabilities.serviceRequestHasVersion) {
         delete createPayload.version;
       }
+      if (!schemaCapabilities.serviceRequestHasClientId) {
+        delete createPayload.clientId;
+      }
       const response = await client.models.ServiceRequest.create(createPayload);
       if (response.data?.id) {
         recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
@@ -698,6 +713,9 @@ export const serviceRequestAPI = {
       } else {
         delete updatePayload.version;
         delete updatePayload.statusReason;
+      }
+      if (!schemaCapabilities.serviceRequestHasClientId) {
+        delete updatePayload.clientId;
       }
       if (updatePayload.status === 'Cancelled' && !schemaCapabilities.serviceRequestSupportsCancelled) {
         delete updatePayload.status;
@@ -834,7 +852,13 @@ export const technicianAPI = {
   async createTechnician(data: any) {
     if (client) {
       try {
-        const response = await client.models.Technician.create(data);
+        const createPayload = { ...data };
+        if (!schemaCapabilities.technicianHasDeviceFields) {
+          delete createPayload.devicePushToken;
+          delete createPayload.deviceType;
+          delete createPayload.deviceRegisteredAt;
+        }
+        const response = await client.models.Technician.create(createPayload);
         if (response.errors && response.errors.length > 0) {
           const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
           err.errors = response.errors;
@@ -867,7 +891,13 @@ export const technicianAPI = {
   async updateTechnician(id: string, data: any) {
     if (client) {
       try {
-        const response = await client.models.Technician.update({ id, ...data });
+        const updatePayload: any = { id, ...data };
+        if (!schemaCapabilities.technicianHasDeviceFields) {
+          delete updatePayload.devicePushToken;
+          delete updatePayload.deviceType;
+          delete updatePayload.deviceRegisteredAt;
+        }
+        const response = await client.models.Technician.update(updatePayload);
         if (response.errors && response.errors.length > 0) {
           const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
           err.errors = response.errors;
@@ -1034,6 +1064,9 @@ export const scheduledJobAPI = {
       if (!schemaCapabilities.scheduledJobHasVersion) {
         delete createPayload.version;
       }
+      if (!schemaCapabilities.scheduledJobHasClientId) {
+        delete createPayload.clientId;
+      }
       const response = await client.models.ScheduledJob.create(createPayload);
       if (response.data?.id) {
         recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
@@ -1152,6 +1185,9 @@ export const scheduledJobAPI = {
       } else {
         delete updatePayload.version;
         delete updatePayload.statusReason;
+      }
+      if (!schemaCapabilities.scheduledJobHasClientId) {
+        delete updatePayload.clientId;
       }
       if (updatePayload.status === 'Reopened' && !schemaCapabilities.scheduledJobSupportsReopened) {
         updatePayload.status = 'Scheduled';
@@ -1864,7 +1900,7 @@ export async function uploadJobPhoto(
   const updatedPhotos = [...currentPhotos, newPhoto];
   setLocal(`photos_job_${jobId}`, updatedPhotos);
 
-  // Sync to ScheduledJob notes
+  // Sync to ScheduledJob notes and first-class JobAttachment model (when deployed)
   try {
     const job = currentJob || (await scheduledJobAPI.getScheduledJob(jobId));
     if (job) {
@@ -1874,6 +1910,15 @@ export async function uploadJobPhoto(
       await scheduledJobAPI.updateScheduledJob(job.id, {
         notes: JSON.stringify(notesObj),
       });
+      if (isAmplifyConfigured && client && schemaCapabilities.hasJobAttachment) {
+        await (client.models as any).JobAttachment.create({
+          scheduledJobId: job.id,
+          serviceRequestId: job.serviceRequestId || undefined,
+          name: newPhoto.name,
+          url: newPhoto.url,
+          contentType: 'image/jpeg',
+        });
+      }
     }
   } catch (err) {
     if (err instanceof JobApiError) throw err;
@@ -1994,6 +2039,19 @@ export async function addJobComment(
         { notes: JSON.stringify(notesObj) },
         { expectedVersion, expectedUpdatedAt, skipFsmValidation: true }
       );
+      if (isAmplifyConfigured && client && schemaCapabilities.hasJobComment) {
+        try {
+          await (client.models as any).JobComment.create({
+            scheduledJobId: existingJob.id,
+            serviceRequestId: existingJob.serviceRequestId || undefined,
+            text: newComment.text,
+            author: newComment.author,
+            authorRole: 'Technician',
+          });
+        } catch (commentModelErr) {
+          console.warn('Could not write JobComment record (continuing with notes sync):', commentModelErr);
+        }
+      }
       setLocal(`comments_job_${jobId}`, updatedServerComments);
     } else {
       const currentComments = getLocal<TechnicianComment[]>(`comments_job_${jobId}`, []);
@@ -2128,7 +2186,11 @@ export const clientAPI = {
     }
 
     if (client) {
-      const response = await client.models.Client.create(data);
+      const createPayload = { ...data };
+      if (!schemaCapabilities.clientHasGpsCoordinates) {
+        delete createPayload.gpsCoordinates;
+      }
+      const response = await client.models.Client.create(createPayload);
       return response.data;
     }
     const list = getLocal('mock_clients', MOCK_CLIENTS);
@@ -2164,7 +2226,11 @@ export const clientAPI = {
     }
 
     if (client) {
-      const response = await client.models.Client.update({ id, ...data });
+      const updatePayload: any = { id, ...data };
+      if (!schemaCapabilities.clientHasGpsCoordinates) {
+        delete updatePayload.gpsCoordinates;
+      }
+      const response = await client.models.Client.update(updatePayload);
       return response.data;
     }
     const list = getLocal('mock_clients', MOCK_CLIENTS);
@@ -2192,5 +2258,120 @@ export const clientAPI = {
     setLocal('mock_clients', updated);
     notify('Client', updated);
     return itemToDelete || null;
+  },
+};
+
+/**
+ * USER PROFILE & ROLE OPERATIONS
+ */
+export const userProfileAPI = {
+  async listUserProfiles(): Promise<Schema['UserProfile']['type'][]> {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+      const response = await client.models.UserProfile.list();
+      return response.data;
+    }
+    return getLocal<Schema['UserProfile']['type'][]>('mock_user_profiles', []);
+  },
+
+  async createUserProfile(data: Partial<Schema['UserProfile']['type']> & { email: string; name: string }) {
+    const emailError = validateEmail(data.email, { required: true });
+    const nameError = validateRequiredText(data.name, 'Name', 2);
+    if (emailError || nameError) {
+      throw new Error(emailError || nameError);
+    }
+    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+      const response = await client.models.UserProfile.create(data as any);
+      return response.data;
+    }
+    const list = getLocal<any[]>('mock_user_profiles', []);
+    const created = {
+      id: `usr-${Date.now()}`,
+      status: 'Active',
+      role: 'Technician',
+      ...data,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const updated = [...list, created];
+    setLocal('mock_user_profiles', updated);
+    notify('UserProfile', updated);
+    return created;
+  },
+
+  async updateUserProfile(id: string, data: Partial<Schema['UserProfile']['type']>) {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+      const response = await client.models.UserProfile.update({ id, ...data } as any);
+      return response.data;
+    }
+    const list = getLocal<any[]>('mock_user_profiles', []);
+    let updatedItem: any = null;
+    const updated = list.map((item) => {
+      if (item.id === id) {
+        updatedItem = { ...item, ...data, updatedAt: new Date().toISOString() };
+        return updatedItem;
+      }
+      return item;
+    });
+    setLocal('mock_user_profiles', updated);
+    notify('UserProfile', updated);
+    return updatedItem;
+  },
+
+  async deleteUserProfile(id: string) {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+      const response = await client.models.UserProfile.delete({ id });
+      return response.data;
+    }
+    const list = getLocal<any[]>('mock_user_profiles', []);
+    const existing = list.find((u) => u.id === id) || null;
+    const updated = list.filter((u) => u.id !== id);
+    setLocal('mock_user_profiles', updated);
+    notify('UserProfile', updated);
+    return existing;
+  },
+};
+
+/**
+ * SERVICE HISTORY OPERATIONS
+ */
+export const serviceHistoryAPI = {
+  async listServiceHistory(clientId?: string): Promise<Schema['ServiceHistory']['type'][]> {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasServiceHistory) {
+      const response = clientId
+        ? await client.models.ServiceHistory.list({ filter: { clientId: { eq: clientId } } })
+        : await client.models.ServiceHistory.list();
+      return response.data;
+    }
+    const list = getLocal<Schema['ServiceHistory']['type'][]>('mock_service_history', []);
+    return clientId ? list.filter((entry) => entry.clientId === clientId) : list;
+  },
+
+  async createServiceHistory(
+    data: Partial<Schema['ServiceHistory']['type']> & {
+      clientId: string;
+      technicianId: string;
+      service: string;
+    }
+  ) {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasServiceHistory) {
+      const createPayload: any = { ...data };
+      if (!schemaCapabilities.serviceHistoryHasJobLinks) {
+        delete createPayload.serviceRequestId;
+        delete createPayload.scheduledJobId;
+      }
+      const response = await client.models.ServiceHistory.create(createPayload);
+      return response.data;
+    }
+    const list = getLocal<any[]>('mock_service_history', []);
+    const created = {
+      id: `hist-${Date.now()}`,
+      ...data,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const updated = [...list, created];
+    setLocal('mock_service_history', updated);
+    notify('ServiceHistory', updated);
+    return created;
   },
 };

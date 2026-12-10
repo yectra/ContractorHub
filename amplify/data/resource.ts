@@ -2,13 +2,42 @@ import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 import { sendNotification } from '../functions/send-notification/resource';
 import { jobLifecycle } from '../functions/job-lifecycle/resource';
 
+const DISPATCHER_GROUPS = ['Admin', 'Dispatcher'];
+const STAFF_GROUPS = ['Admin', 'Dispatcher', 'Technician'];
+
 const schema = a.schema({
-  // Service Requests - jobs that need to be dispatched
+  // User Profiles & Roles - staff directory, role permissions, and push notification tokens
+  UserProfile: a
+    .model({
+      id: a.id(),
+      email: a.email().required(),
+      name: a.string().required(),
+      phone: a.phone(),
+      role: a.enum(['Admin', 'Dispatcher', 'Technician']),
+      status: a.enum(['Active', 'Inactive']),
+      specialty: a.enum(['Plumbing', 'HVAC', 'Electrical', 'General']),
+      permissions: a.string().array(),
+      technicianId: a.string(),
+      devicePushToken: a.string(),
+      deviceType: a.enum(['iOS', 'Android', 'Web']),
+      deviceRegisteredAt: a.datetime(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [index('email'), index('role')])
+    .authorization((allow) => [
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read']),
+      allow.owner().to(['read', 'update']),
+    ]),
+
+  // Service Requests - jobs/work orders that need to be dispatched
   ServiceRequest: a
     .model({
       id: a.id(),
       type: a.enum(['Emergency', 'WebRequest', 'Scheduled']),
       priority: a.enum(['high', 'medium', 'low']),
+      clientId: a.string(),
       client: a.string().required(),
       service: a.string().required(),
       location: a.string().required(),
@@ -22,12 +51,14 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [index('assignedTechnicianId')])
     .authorization((allow) => [
-      allow.owner(),
-      allow.authenticated().to(['read', 'update', 'delete', 'create']),
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read', 'update']),
+      allow.owner().to(['create', 'read', 'update']),
     ]),
 
-  // Technicians - staff available for dispatch
+  // Technicians - field staff available for dispatch
   Technician: a
     .model({
       id: a.id(),
@@ -38,20 +69,26 @@ const schema = a.schema({
       avatar: a.string(),
       color: a.string(),
       isAvailable: a.boolean().default(true),
+      devicePushToken: a.string(),
+      deviceType: a.enum(['iOS', 'Android', 'Web']),
+      deviceRegisteredAt: a.datetime(),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [index('email')])
     .authorization((allow) => [
-      allow.owner(),
-      allow.authenticated().to(['read', 'create', 'update', 'delete']),
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read']),
+      allow.owner().to(['read', 'update']),
     ]),
 
-  // Scheduled Jobs - dispatch assignments
+  // Scheduled Jobs - dispatch timeline assignments
   ScheduledJob: a
     .model({
       id: a.id(),
       techId: a.string().required(),
       serviceRequestId: a.string().required(),
+      clientId: a.string(),
       startHour: a.integer().required(),
       duration: a.integer().required(),
       status: a.enum(['Scheduled', 'InProgress', 'Completed', 'Cancelled', 'Reopened']),
@@ -62,12 +99,78 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [index('serviceRequestId')])
     .authorization((allow) => [
-      allow.owner(),
-      allow.authenticated().to(['read', 'create', 'update', 'delete']),
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read', 'update']),
+      allow.owner().to(['read', 'update']),
     ]),
 
-  // Client Details - company/customer information
+  // Job Checklist Items - field verification steps per work order
+  JobChecklistItem: a
+    .model({
+      id: a.id(),
+      scheduledJobId: a.string().required(),
+      serviceRequestId: a.string(),
+      text: a.string().required(),
+      checked: a.boolean().default(false),
+      sortOrder: a.integer().required(),
+      completedBy: a.string(),
+      completedAt: a.datetime(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [
+      index('scheduledJobId').sortKeys(['sortOrder']),
+      index('serviceRequestId'),
+    ])
+    .authorization((allow) => [
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read', 'update']),
+      allow.owner().to(['read', 'update']),
+    ]),
+
+  // Job Attachments - field photos and inspection documents per work order
+  JobAttachment: a
+    .model({
+      id: a.id(),
+      scheduledJobId: a.string().required(),
+      serviceRequestId: a.string(),
+      name: a.string().required(),
+      storagePath: a.string(),
+      url: a.string().required(),
+      contentType: a.string(),
+      uploadedBy: a.string(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [index('scheduledJobId'), index('serviceRequestId')])
+    .authorization((allow) => [
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['create', 'read']),
+      allow.owner().to(['create', 'read', 'update', 'delete']),
+    ]),
+
+  // Job Comments - technician and dispatcher notes/audit entries
+  JobComment: a
+    .model({
+      id: a.id(),
+      scheduledJobId: a.string().required(),
+      serviceRequestId: a.string(),
+      text: a.string().required(),
+      author: a.string().required(),
+      authorRole: a.enum(['Admin', 'Dispatcher', 'Technician']),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [index('scheduledJobId'), index('serviceRequestId')])
+    .authorization((allow) => [
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['create', 'read']),
+      allow.owner().to(['create', 'read', 'update', 'delete']),
+    ]),
+
+  // Client Details - company/customer CRM records
   Client: a
     .model({
       id: a.id(),
@@ -78,23 +181,28 @@ const schema = a.schema({
       city: a.string(),
       state: a.string(),
       zipCode: a.string(),
+      gpsCoordinates: a.string(),
       outstandingBalance: a.string(),
       notes: a.string(),
       preferenceNotes: a.string(),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [index('email')])
     .authorization((allow) => [
-      allow.owner(),
-      allow.authenticated().to(['read', 'create', 'update', 'delete']),
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['read']),
+      allow.owner().to(['read', 'update']),
     ]),
 
-  // Service History - past work records
+  // Service History - completed work records and invoicing summary
   ServiceHistory: a
     .model({
       id: a.id(),
       clientId: a.string().required(),
       technicianId: a.string().required(),
+      serviceRequestId: a.string(),
+      scheduledJobId: a.string(),
       service: a.string().required(),
       cost: a.string(),
       date: a.date(),
@@ -102,12 +210,14 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [index('clientId')])
     .authorization((allow) => [
-      allow.owner(),
-      allow.authenticated().to(['read', 'create', 'update', 'delete']),
+      allow.groups(DISPATCHER_GROUPS),
+      allow.groups(['Technician']).to(['create', 'read']),
+      allow.owner().to(['read']),
     ]),
 
-  // Secure backend email notification mutation connected to Lambda
+  // Secure backend email notification mutation connected to Lambda (authenticated staff only)
   sendEmailNotification: a
     .mutation()
     .arguments({
@@ -128,9 +238,9 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(sendNotification))
-    .authorization((allow) => [allow.authenticated(), allow.guest()]),
+    .authorization((allow) => [allow.groups(STAFF_GROUPS)]),
 
-  // Function-name aligned mutation
+  // Function-name aligned notification mutation (authenticated staff only)
   sendNotification: a
     .mutation()
     .arguments({
@@ -151,7 +261,7 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(sendNotification))
-    .authorization((allow) => [allow.authenticated(), allow.guest()]),
+    .authorization((allow) => [allow.groups(STAFF_GROUPS)]),
 
   // Guarded job status transition mutation (FSM + Optimistic Locking)
   transitionJobStatus: a
@@ -176,7 +286,7 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(jobLifecycle))
-    .authorization((allow) => [allow.authenticated()]),
+    .authorization((allow) => [allow.groups(STAFF_GROUPS)]),
 
   // Guarded job details PATCH mutation with Optimistic Concurrency Control
   updateJobWithLock: a
@@ -199,7 +309,7 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(jobLifecycle))
-    .authorization((allow) => [allow.authenticated()]),
+    .authorization((allow) => [allow.groups(STAFF_GROUPS)]),
 });
 
 export type Schema = ClientSchema<typeof schema>;

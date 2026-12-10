@@ -6,7 +6,7 @@ export const auth = defineAuth({
   loginWith: {
     email: true,
   },
-  groups: ['Admin', 'Technician'],
+  groups: ['Admin', 'Dispatcher', 'Technician'],
   userAttributes: {
     'custom:role': {
       dataType: 'String',

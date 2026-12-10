@@ -23,15 +23,23 @@ const {
 } = require('@aws-sdk/client-cognito-identity-provider');
 
 const cognitoClient = new CognitoIdentityProviderClient({});
-const validRoles = ['Admin', 'Technician'];
+const roleCanonicalMap = {
+  admin: 'Admin',
+  dispatcher: 'Dispatcher',
+  dispatch: 'Dispatcher',
+  technician: 'Technician',
+  tech: 'Technician',
+};
 
 exports.handler = async (event) => {
-  const customRole = event.request?.userAttributes?.['custom:role'];
+  const rawRole = event.request?.userAttributes?.['custom:role'];
+  const canonicalRole =
+    typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined;
 
-  if (!validRoles.includes(customRole)) {
+  if (!canonicalRole) {
     console.warn(
       \`User \${event.userName} does not have a valid custom:role. \` +
-        \`Received: \${customRole ?? 'undefined'}\`
+        \`Received: \${rawRole ?? 'undefined'}\`
     );
     return event;
   }
@@ -40,12 +48,12 @@ exports.handler = async (event) => {
     new AdminAddUserToGroupCommand({
       UserPoolId: event.userPoolId,
       Username: event.userName,
-      GroupName: customRole,
+      GroupName: canonicalRole,
     })
   );
 
   console.log(
-    \`Successfully added user \${event.userName} to group \${customRole}\`
+    \`Successfully added user \${event.userName} to group \${canonicalRole}\`
   );
 
   return event;
