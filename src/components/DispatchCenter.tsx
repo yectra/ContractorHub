@@ -46,7 +46,6 @@ import {
   useClients,
 } from '../hooks/useDispatchData';
 import {
-  serviceRequestAPI,
   scheduledJobAPI,
   populateJobRelations,
   updateChecklist,
@@ -851,6 +850,14 @@ export const DispatchCenter: React.FC = () => {
   } = useScheduledJobs();
   const { clients, loading: clLoading } = useClients();
 
+  const resyncDispatchData = useCallback(async (): Promise<boolean> => {
+    const results = await Promise.allSettled([
+      refetchScheduledJobs(),
+      refetchServiceRequests(),
+    ]);
+    return results.every((r) => r.status === 'fulfilled' && r.value !== null);
+  }, [refetchScheduledJobs, refetchServiceRequests]);
+
   // URL Deep-linking resolution
   const targetRequestFromUrl = useMemo(() => {
     if (!urlJobId) return null;
@@ -1471,6 +1478,16 @@ export const DispatchCenter: React.FC = () => {
         return;
       }
 
+      const prevServiceReqSnapshot: Partial<Schema['ServiceRequest']['type']> = {
+        service: selectedServiceReq.service,
+        priority: selectedServiceReq.priority,
+        location: selectedServiceReq.location,
+        notes: selectedServiceReq.notes,
+        type: selectedServiceReq.type,
+        status: selectedServiceReq.status,
+        assignedTechnicianId: selectedServiceReq.assignedTechnicianId,
+      };
+
       let expectedVersion = syncedBaseline?.version ?? undefined;
       let expectedUpdatedAt = syncedBaseline?.updatedAt ?? undefined;
       const statusChanged =
@@ -1496,6 +1513,7 @@ export const DispatchCenter: React.FC = () => {
       const reqExistsInSr = serviceRequests.some(
         (r) => r.id === selectedServiceReq.id
       );
+      let didUpdateServiceRequest = false;
       if (reqExistsInSr) {
         await updateServiceRequest(
           selectedServiceReq.id!,
@@ -1524,11 +1542,48 @@ export const DispatchCenter: React.FC = () => {
             skipFsmValidation: true,
           }
         );
+        didUpdateServiceRequest = true;
       }
 
       if (associated) {
         if (editStatus === 'Unassigned') {
-          await deleteScheduledJob(associated.id!);
+          try {
+            await deleteScheduledJob(associated.id!);
+          } catch (deleteJobError) {
+            let rolledBack = false;
+            if (didUpdateServiceRequest) {
+              try {
+                await updateServiceRequest(
+                  selectedServiceReq.id!,
+                  prevServiceReqSnapshot,
+                  {
+                    role: role ?? 'Admin',
+                    confirmed: true,
+                    skipFsmValidation: true,
+                  }
+                );
+                rolledBack = true;
+              } catch (rollbackError) {
+                console.error(
+                  '[DispatchCenter] Failed to restore ServiceRequest after deleteScheduledJob failure:',
+                  rollbackError
+                );
+              }
+            }
+            await resyncDispatchData();
+            setEditStatus(confirmedSelectStatus);
+            const deleteErrMsg =
+              deleteJobError instanceof Error
+                ? deleteJobError.message
+                : 'Failed to delete scheduled job';
+            showNotification_(
+              rolledBack
+                ? `Unassign failed at deleteScheduledJob (${deleteErrMsg}). ServiceRequest changes were rolled back.`
+                : `Unassign failed at deleteScheduledJob (${deleteErrMsg}). Authoritative state was resynced.`,
+              'error'
+            );
+            return;
+          }
         } else {
           let finalScheduledNotes = trimmedNotes;
           if (associated.notes && !trimmedNotes.startsWith('CHECKLIST:')) {
@@ -1552,19 +1607,64 @@ export const DispatchCenter: React.FC = () => {
             }
           }
 
-          await updateScheduledJob(
-            associated.id!,
-            {
-              notes: finalScheduledNotes,
-            },
-            {
-              expectedVersion: statusChanged ? undefined : expectedVersion,
-              expectedUpdatedAt: statusChanged ? undefined : expectedUpdatedAt,
-              role: role ?? 'Admin',
-              confirmed: true,
-              skipFsmValidation: true,
+          try {
+            await updateScheduledJob(
+              associated.id!,
+              {
+                notes: finalScheduledNotes,
+              },
+              {
+                expectedVersion: statusChanged ? undefined : expectedVersion,
+                expectedUpdatedAt: statusChanged ? undefined : expectedUpdatedAt,
+                role: role ?? 'Admin',
+                confirmed: true,
+                skipFsmValidation: true,
+              }
+            );
+          } catch (updateJobError) {
+            let rolledBack = false;
+            if (didUpdateServiceRequest) {
+              try {
+                await updateServiceRequest(
+                  selectedServiceReq.id!,
+                  prevServiceReqSnapshot,
+                  {
+                    role: role ?? 'Admin',
+                    confirmed: true,
+                    skipFsmValidation: true,
+                  }
+                );
+                rolledBack = true;
+              } catch (rollbackError) {
+                console.error(
+                  '[DispatchCenter] Failed to restore ServiceRequest after updateScheduledJob failure:',
+                  rollbackError
+                );
+              }
             }
-          );
+            await resyncDispatchData();
+            setEditStatus(confirmedSelectStatus);
+            if (isOptimisticLockConflictError(updateJobError)) {
+              setConflictModalState({
+                open: true,
+                latestJob: updateJobError.latestJob ?? null,
+                message:
+                  'This job was updated remotely while you were editing. Your unsaved changes have been preserved.',
+              });
+            } else {
+              const updateErrMsg =
+                updateJobError instanceof Error
+                  ? updateJobError.message
+                  : 'Failed to update scheduled job';
+              showNotification_(
+                rolledBack
+                  ? `Save failed at updateScheduledJob (${updateErrMsg}). ServiceRequest changes were rolled back.`
+                  : `Save failed at updateScheduledJob (${updateErrMsg}). Authoritative state was resynced.`,
+                'error'
+              );
+            }
+            return;
+          }
         }
       }
 
@@ -1653,6 +1753,7 @@ export const DispatchCenter: React.FC = () => {
       showNotification_('Work order saved successfully!', 'success');
     } catch (error) {
       if (isOptimisticLockConflictError(error)) {
+        await resyncDispatchData();
         setConflictModalState({
           open: true,
           latestJob: error.latestJob ?? null,
@@ -1660,10 +1761,11 @@ export const DispatchCenter: React.FC = () => {
             'This job was updated remotely while you were editing. Your unsaved changes have been preserved.',
         });
       } else {
+        await resyncDispatchData();
         setEditStatus(confirmedSelectStatus);
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to save work order';
-        showNotification_(`Save failed: ${errorMessage}. Please try again.`, 'error');
+        showNotification_(`Save failed at updateServiceRequest (${errorMessage}). State was resynced.`, 'error');
       }
       console.error('Save error:', error);
     } finally {
@@ -1773,15 +1875,113 @@ export const DispatchCenter: React.FC = () => {
       setIsSaving(true);
       const targetReq =
         serviceRequests.find((r) => r.id === targetId) || selectedServiceReq;
-      const associated = scheduledJobs.find(
+      const linkedJobs = scheduledJobs.filter(
         (job) => job.serviceRequestId === targetId || job.id === targetId
       );
-      if (associated) {
-        await deleteScheduledJob(associated.id!);
+      const primaryAssociated = linkedJobs[0];
+      const linkedJobSnapshots = linkedJobs
+        .filter((job): job is typeof job & { id: string } => Boolean(job.id))
+        .map((job) => ({
+          id: job.id,
+          techId: job.techId,
+          serviceRequestId: job.serviceRequestId,
+          startHour: job.startHour ?? 8,
+          duration: job.duration ?? 2,
+          status: (
+            job.status === 'InProgress' ||
+            job.status === 'Completed' ||
+            job.status === 'Cancelled'
+              ? job.status
+              : 'Scheduled'
+          ) as 'Scheduled' | 'InProgress' | 'Completed' | 'Cancelled',
+          notes: job.notes ?? undefined,
+          scheduledDate: job.scheduledDate ?? undefined,
+        }));
+
+      const deletedJobSnapshots: typeof linkedJobSnapshots = [];
+      for (const jobSnap of linkedJobSnapshots) {
+        try {
+          await deleteScheduledJob(jobSnap.id);
+          deletedJobSnapshots.push(jobSnap);
+        } catch (jobDeleteError) {
+          let rolledBackCount = 0;
+          for (const deletedSnap of deletedJobSnapshots) {
+            try {
+              await createScheduledJob({
+                techId: deletedSnap.techId,
+                serviceRequestId: deletedSnap.serviceRequestId,
+                startHour: deletedSnap.startHour,
+                duration: deletedSnap.duration,
+                status: deletedSnap.status,
+                ...(deletedSnap.notes ? { notes: deletedSnap.notes } : {}),
+                ...(deletedSnap.scheduledDate
+                  ? { scheduledDate: deletedSnap.scheduledDate }
+                  : {}),
+              });
+              rolledBackCount += 1;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to restore deleted ScheduledJob during rollback:',
+                rollbackError
+              );
+            }
+          }
+          await resyncDispatchData();
+          const errMsg =
+            jobDeleteError instanceof Error
+              ? jobDeleteError.message
+              : 'Failed to delete linked scheduled job';
+          showNotification_(
+            deletedJobSnapshots.length > 0 && rolledBackCount === deletedJobSnapshots.length
+              ? `Delete stopped at deleteScheduledJob (${errMsg}). Previously deleted slots were rolled back; work order was not deleted.`
+              : `Delete stopped at deleteScheduledJob (${errMsg}). Authoritative state was resynced; work order was not deleted.`,
+            'error'
+          );
+          return;
+        }
       }
 
       if (serviceRequests.some((r) => r.id === targetId)) {
-        await deleteServiceRequest(targetId);
+        try {
+          await deleteServiceRequest(targetId);
+        } catch (srDeleteError) {
+          let rolledBackCount = 0;
+          for (const deletedSnap of deletedJobSnapshots) {
+            try {
+              await createScheduledJob({
+                techId: deletedSnap.techId,
+                serviceRequestId: deletedSnap.serviceRequestId,
+                startHour: deletedSnap.startHour,
+                duration: deletedSnap.duration,
+                status: deletedSnap.status,
+                ...(deletedSnap.notes ? { notes: deletedSnap.notes } : {}),
+                ...(deletedSnap.scheduledDate
+                  ? { scheduledDate: deletedSnap.scheduledDate }
+                  : {}),
+              });
+              rolledBackCount += 1;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to restore ScheduledJob after deleteServiceRequest failure:',
+                rollbackError
+              );
+            }
+          }
+          await resyncDispatchData();
+          const errMsg =
+            srDeleteError instanceof Error
+              ? srDeleteError.message
+              : 'Failed to delete service request';
+          showNotification_(
+            deletedJobSnapshots.length === 0
+              ? `Delete failed at deleteServiceRequest (${errMsg}). Authoritative state was resynced.`
+              : rolledBackCount === deletedJobSnapshots.length
+              ? `Delete failed at deleteServiceRequest (${errMsg}). Deleted scheduled job(s) were rolled back.`
+              : `Delete failed at deleteServiceRequest (${errMsg}) and scheduled job rollback was incomplete. Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
       }
 
       try {
@@ -1802,7 +2002,7 @@ export const DispatchCenter: React.FC = () => {
               service: targetReq.service,
               client: client.name,
               location: targetReq.location,
-              scheduledDate: associated?.scheduledDate,
+              scheduledDate: primaryAssociated?.scheduledDate,
               status: 'Cancelled',
               notes: targetReq.notes,
             },
@@ -1823,9 +2023,10 @@ export const DispatchCenter: React.FC = () => {
       setJobIdToDelete(null);
       showNotification_('Work order deleted successfully.', 'success');
     } catch (error) {
+      await resyncDispatchData();
       const errorMsg =
         error instanceof Error ? error.message : 'Delete operation failed';
-      showNotification_(`Failed to delete: ${errorMsg}`, 'error');
+      showNotification_(`Failed to delete (${errorMsg}). Authoritative state was resynced.`, 'error');
       console.error('Delete error:', error);
     } finally {
       setIsSaving(false);
@@ -1893,15 +2094,53 @@ export const DispatchCenter: React.FC = () => {
         }
       }
 
+      let didUpdateJobNotes = false;
+      const prevJobNotes = currentJob?.notes ?? null;
       if (currentJob?.id) {
         await updateScheduledJob(currentJob.id, {
           notes: updatedNotes,
         });
+        didUpdateJobNotes = true;
       }
       if (currentReq?.id) {
-        await updateServiceRequest(currentReq.id, {
-          notes: updatedNotes,
-        });
+        try {
+          await updateServiceRequest(currentReq.id, {
+            notes: updatedNotes,
+          });
+        } catch (reqChecklistError) {
+          let rolledBack = false;
+          if (didUpdateJobNotes && currentJob?.id) {
+            try {
+              await updateScheduledJob(
+                currentJob.id,
+                { notes: prevJobNotes },
+                {
+                  role: role ?? 'Admin',
+                  confirmed: true,
+                  skipFsmValidation: true,
+                }
+              );
+              rolledBack = true;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to roll back ScheduledJob notes after checklist ServiceRequest failure:',
+                rollbackError
+              );
+            }
+          }
+          await resyncDispatchData();
+          const errMsg =
+            reqChecklistError instanceof Error
+              ? reqChecklistError.message
+              : 'Failed to update service request notes';
+          showNotification_(
+            rolledBack
+              ? `Checklist save failed at updateServiceRequest (${errMsg}). ScheduledJob notes were rolled back.`
+              : `Checklist save failed at updateServiceRequest (${errMsg}). Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
       }
       if (!currentJob?.id && !currentReq?.id) {
         try {
@@ -2101,31 +2340,119 @@ export const DispatchCenter: React.FC = () => {
       if (data.type === 'request') {
         const request = requestItem!;
         const existingJob = existingJobItem;
+        const prevExistingJobSnapshot = existingJob?.id
+          ? {
+              id: existingJob.id,
+              techId: existingJob.techId,
+              startHour: existingJob.startHour,
+              scheduledDate: existingJob.scheduledDate ?? undefined,
+              notes: existingJob.notes ?? undefined,
+            }
+          : null;
 
+        let createdJobId: string | null = null;
         if (existingJob) {
-          await updateScheduledJob(existingJob.id!, {
-            techId,
-            startHour,
-            scheduledDate: selectedDate,
-            ...( !existingJob.notes && request.notes ? { notes: request.notes } : {} ),
-          });
+          try {
+            await updateScheduledJob(existingJob.id!, {
+              techId,
+              startHour,
+              scheduledDate: selectedDate,
+              ...(!existingJob.notes && request.notes ? { notes: request.notes } : {}),
+            });
+          } catch (jobUpdateError) {
+            await resyncDispatchData();
+            const errMsg =
+              jobUpdateError instanceof Error
+                ? jobUpdateError.message
+                : 'Failed to update scheduled job';
+            showNotification_(
+              `Assign failed at updateScheduledJob (${errMsg}). Authoritative state was resynced.`,
+              'error'
+            );
+            return;
+          }
         } else {
-          // Structural transfer: unique record identifier remains fully intact
-          await createScheduledJob({
-            techId,
-            serviceRequestId: data.id,
-            startHour,
-            duration: jobDuration,
-            status: 'Scheduled',
-            scheduledDate: selectedDate,
-            ...(request.notes ? { notes: request.notes } : {}),
-          });
+          // Structural transfer: create ScheduledJob first so it can be compensated if ServiceRequest update fails
+          try {
+            const createdJob = await createScheduledJob({
+              techId,
+              serviceRequestId: data.id,
+              startHour,
+              duration: jobDuration,
+              status: 'Scheduled',
+              scheduledDate: selectedDate,
+              ...(request.notes ? { notes: request.notes } : {}),
+            });
+            createdJobId = createdJob?.id ?? null;
+          } catch (jobCreateError) {
+            await resyncDispatchData();
+            const errMsg =
+              jobCreateError instanceof Error
+                ? jobCreateError.message
+                : 'Failed to create scheduled job';
+            showNotification_(
+              `Assign failed at createScheduledJob (${errMsg}). Authoritative state was resynced.`,
+              'error'
+            );
+            return;
+          }
         }
 
-        await updateServiceRequest(data.id, {
-          status: 'Assigned',
-          assignedTechnicianId: techId,
-        });
+        try {
+          await updateServiceRequest(data.id, {
+            status: 'Assigned',
+            assignedTechnicianId: techId,
+          });
+        } catch (reqUpdateError) {
+          let rolledBack = false;
+          if (createdJobId) {
+            try {
+              await deleteScheduledJob(createdJobId);
+              rolledBack = true;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to delete created ScheduledJob during assign rollback:',
+                rollbackError
+              );
+            }
+          } else if (prevExistingJobSnapshot) {
+            try {
+              await updateScheduledJob(
+                prevExistingJobSnapshot.id,
+                {
+                  techId: prevExistingJobSnapshot.techId,
+                  startHour: prevExistingJobSnapshot.startHour,
+                  scheduledDate: prevExistingJobSnapshot.scheduledDate,
+                  notes: prevExistingJobSnapshot.notes,
+                },
+                {
+                  role: role ?? 'Admin',
+                  confirmed: true,
+                  skipFsmValidation: true,
+                }
+              );
+              rolledBack = true;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to restore existing ScheduledJob during assign rollback:',
+                rollbackError
+              );
+            }
+          }
+
+          await resyncDispatchData();
+          const errMsg =
+            reqUpdateError instanceof Error
+              ? reqUpdateError.message
+              : 'Failed to update service request';
+          showNotification_(
+            rolledBack
+              ? `Assign failed at updateServiceRequest (${errMsg}). ScheduledJob change was rolled back.`
+              : `Assign failed at updateServiceRequest (${errMsg}) and rollback failed. Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
 
         // Automatically preserve active selection on the assigned job
         handleJobSelect(data.id);
@@ -2213,16 +2540,77 @@ export const DispatchCenter: React.FC = () => {
           return;
         }
 
-        await updateScheduledJob(data.id, {
-          techId,
-          startHour,
-          scheduledDate: selectedDate,
-        });
+        const targetScheduledJobId = job.id || data.id;
+        const prevJobSnapshot = {
+          id: targetScheduledJobId,
+          techId: job.techId,
+          startHour: job.startHour,
+          scheduledDate: job.scheduledDate ?? undefined,
+        };
 
-        await updateServiceRequest(job.serviceRequestId, {
-          status: 'Assigned',
-          assignedTechnicianId: techId,
-        });
+        try {
+          await updateScheduledJob(targetScheduledJobId, {
+            techId,
+            startHour,
+            scheduledDate: selectedDate,
+          });
+        } catch (jobUpdateError) {
+          await resyncDispatchData();
+          const errMsg =
+            jobUpdateError instanceof Error
+              ? jobUpdateError.message
+              : 'Failed to update scheduled job';
+          showNotification_(
+            `Reassign failed at updateScheduledJob (${errMsg}). Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
+
+        if (job.serviceRequestId) {
+          try {
+            await updateServiceRequest(job.serviceRequestId, {
+              status: 'Assigned',
+              assignedTechnicianId: techId,
+            });
+          } catch (reqUpdateError) {
+            let rolledBack = false;
+            try {
+              await updateScheduledJob(
+                prevJobSnapshot.id,
+                {
+                  techId: prevJobSnapshot.techId,
+                  startHour: prevJobSnapshot.startHour,
+                  scheduledDate: prevJobSnapshot.scheduledDate,
+                },
+                {
+                  role: role ?? 'Admin',
+                  confirmed: true,
+                  skipFsmValidation: true,
+                }
+              );
+              rolledBack = true;
+            } catch (rollbackError) {
+              console.error(
+                '[DispatchCenter] Failed to restore ScheduledJob during reassign rollback:',
+                rollbackError
+              );
+            }
+
+            await resyncDispatchData();
+            const errMsg =
+              reqUpdateError instanceof Error
+                ? reqUpdateError.message
+                : 'Failed to update service request';
+            showNotification_(
+              rolledBack
+                ? `Reassign failed at updateServiceRequest (${errMsg}). ScheduledJob was rolled back.`
+                : `Reassign failed at updateServiceRequest (${errMsg}) and rollback failed. Authoritative state was resynced.`,
+              'error'
+            );
+            return;
+          }
+        }
 
         // Automatically preserve active selection on reassignment
         handleJobSelect(job.serviceRequestId || job.id);
@@ -2328,26 +2716,15 @@ export const DispatchCenter: React.FC = () => {
         );
       }
     } catch (error) {
+      await resyncDispatchData();
       const errorMsg =
         error instanceof Error ? error.message : 'Drop operation failed';
-      showNotification_(errorMsg, 'error');
+      showNotification_(`${errorMsg}. Authoritative state was resynced.`, 'error');
       console.error('Drop error:', error);
     } finally {
       setIsDragging(false);
     }
   };
-
-  useEffect(() => {
-    const testAPI = async () => {
-      try {
-        const data = await serviceRequestAPI.listServiceRequests();
-        console.log('===== AMPLIFY API TEST =====', data);
-      } catch (error) {
-        console.error('===== AMPLIFY API ERROR =====', error);
-      }
-    };
-    testAPI();
-  }, []);
 
   return (
     <AppLayout

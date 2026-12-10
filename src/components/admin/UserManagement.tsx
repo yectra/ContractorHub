@@ -56,6 +56,7 @@ import SmartphoneIcon from '@mui/icons-material/Smartphone';
 import styles from '../../styles/UI/UserManagement.module.scss';
 
 import { technicianAPI } from '../../services/api';
+import type { Schema } from '../../../amplify/data/resource';
 import {
   validateRequiredText,
   validateEmail,
@@ -63,6 +64,13 @@ import {
   normalizeDuplicateText,
   normalizePhoneDigits,
 } from '../../utils/validation';
+
+type TechnicianRecordWithOptionalDevice = Schema['Technician']['type'] & {
+  devicePushToken?: string | null;
+  pushToken?: string | null;
+  deviceType?: 'iOS' | 'Android' | 'Web' | null;
+  deviceRegisteredAt?: string | null;
+};
 
 // Types definition
 export interface UserAccount {
@@ -222,7 +230,27 @@ export default function UserManagement() {
     const subscription = technicianAPI.observeTechnicians(
       (techRecords) => {
         const liveTechUsers: UserAccount[] = (techRecords || []).map((t) => {
-          const isTech1Or2 = t.id === 'tech-1' || t.id === 'tech-2';
+          const record = t as TechnicianRecordWithOptionalDevice;
+          const realPushToken =
+            typeof record.devicePushToken === 'string' && record.devicePushToken.trim()
+              ? record.devicePushToken.trim()
+              : typeof record.pushToken === 'string' && record.pushToken.trim()
+              ? record.pushToken.trim()
+              : null;
+          const realDeviceType =
+            realPushToken &&
+            (record.deviceType === 'iOS' ||
+              record.deviceType === 'Android' ||
+              record.deviceType === 'Web')
+              ? record.deviceType
+              : null;
+          const realRegisteredAt =
+            realPushToken &&
+            typeof record.deviceRegisteredAt === 'string' &&
+            record.deviceRegisteredAt.trim()
+              ? record.deviceRegisteredAt
+              : null;
+
           return {
             id: t.id!,
             name: t.name || 'Unnamed Technician',
@@ -230,13 +258,9 @@ export default function UserManagement() {
             phone: t.phone || '555-0100',
             role: 'Technician',
             status: t.isAvailable ? 'Active' : 'Inactive',
-            devicePushToken: isTech1Or2
-              ? `fcm-push-token-${t.id}-892341`
-              : null,
-            deviceType: isTech1Or2 ? (t.id === 'tech-1' ? 'iOS' : 'Android') : null,
-            deviceRegisteredAt: isTech1Or2
-              ? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-              : null,
+            devicePushToken: realPushToken,
+            deviceType: realDeviceType,
+            deviceRegisteredAt: realRegisteredAt,
             permissions: [...ROLE_PRESETS.Technician],
             specialty: (t.specialty as 'Plumbing' | 'HVAC' | 'Electrical' | 'General') || 'General',
             createdAt: t.createdAt || new Date().toISOString(),
@@ -519,9 +543,10 @@ export default function UserManagement() {
     }
   };
 
-  // Simulate registering a device push token
-  const handleSimulateRegisterToken = async (user: UserAccount) => {
-    const generatedToken = `fcm-push-token-${user.id}-${Math.floor(100000 + Math.random() * 900000)}`;
+  // Dev-only: simulate registering a local device push token (not persisted to backend)
+  const handleSimulateRegisterToken = (user: UserAccount) => {
+    if (!import.meta.env.DEV) return;
+    const generatedToken = `dev-sim-push-token-${user.id}-${Math.floor(100000 + Math.random() * 900000)}`;
     const randomOS: 'iOS' | 'Android' | 'Web' = user.role === 'Technician' ? (Math.random() > 0.5 ? 'iOS' : 'Android') : 'Web';
 
     setUsers((prev) =>
@@ -539,7 +564,7 @@ export default function UserManagement() {
       })
     );
 
-    showSnackbar(`Push device token registered for ${user.name}`, 'success');
+    showSnackbar(`Dev-only simulated push token set locally for ${user.name} (not persisted)`, 'success');
   };
 
   // Simulate Sending push notification
@@ -1011,7 +1036,7 @@ export default function UserManagement() {
                                 </Button>
                               </Tooltip>
                             </Box>
-                          )}
+                           )}
                         </TableCell>
 
                         {/* Column 6: Actions buttons (Edit, Status Toggle, Delete) */}
