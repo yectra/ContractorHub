@@ -1,23 +1,31 @@
 import { useEffect } from 'react';
 import { CircularProgress } from '@mui/material';
 import SecurityIcon from '@mui/icons-material/Security';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { useUserRole } from '../../hooks/useUserRole';
 import styles from '../../styles/UI/RoleUI.module.scss';
 
 export default function RoleBasedRouter() {
   const { role, isLoading, error, setRole, refreshRole } = useUserRole();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const requestedLocation = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)
+    ?.from;
+  const requestedPath = requestedLocation?.pathname;
+  const returnTo =
+    requestedPath?.startsWith('/') &&
+    !requestedPath.startsWith('//') &&
+    requestedPath !== '/login'
+      ? `${requestedPath}${requestedLocation?.search ?? ''}${requestedLocation?.hash ?? ''}`
+      : null;
 
   useEffect(() => {
     if (!isLoading && role) {
-      if (role === 'Admin') {
-        navigate('/admin', { replace: true });
-      } else if (role === 'Technician') {
-        navigate('/tech-dashboard', { replace: true });
-      }
+      const defaultDestination = role === 'Admin' ? '/admin' : '/tech-dashboard';
+      navigate(returnTo ?? defaultDestination, { replace: true });
     }
-  }, [role, isLoading, navigate]);
+  }, [role, isLoading, navigate, returnTo]);
 
   if (isLoading) {
     return (
@@ -35,12 +43,12 @@ export default function RoleBasedRouter() {
 
   // Admin / Dispatcher Role View Redirection
   if (role === 'Admin') {
-    return <Navigate to="/admin" replace />;
+    return <Navigate to={returnTo ?? '/admin'} replace />;
   }
 
   // Technician Role View Redirection
   if (role === 'Technician') {
-    return <Navigate to="/tech-dashboard" replace />;
+    return <Navigate to={returnTo ?? '/tech-dashboard'} replace />;
   }
 
   // Fallback state if user doesn't have an assigned Cognito group yet

@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import RoleBasedRouter from './components/auth/RoleBasedRouter';
 import RoleGuard from './components/auth/RoleGuard';
+import ProtectedRoute from './components/auth/ProtectedRoute';
 import Dashboard from './app/Dashboard';
 import NotFoundPage from './app/NotFoundPage';
 import RouteErrorBoundary from './components/common/RouteErrorBoundary';
@@ -14,7 +15,11 @@ import AppLayout from './components/layout/AppLayout';
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <RoleBasedRouter />,
+    element: (
+      <ProtectedRoute>
+        <RoleBasedRouter />
+      </ProtectedRoute>
+    ),
     errorElement: <RouteErrorBoundary />,
   },
   {
@@ -23,7 +28,11 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorBoundary />,
   },
   {
-    element: <AppLayout />,
+    element: (
+      <ProtectedRoute>
+        <AppLayout />
+      </ProtectedRoute>
+    ),
     errorElement: <RouteErrorBoundary />,
     children: [
       {
@@ -78,7 +87,11 @@ export const router = createBrowserRouter([
   },
   {
     path: '/technician',
-    element: <AppLayout activePage="tech-dashboard" hideSubHeader />,
+    element: (
+      <ProtectedRoute>
+        <AppLayout activePage="tech-dashboard" hideSubHeader />
+      </ProtectedRoute>
+    ),
     errorElement: <RouteErrorBoundary />,
     children: [
       {
