@@ -1,10 +1,17 @@
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import type { PropsWithChildren } from 'react';
-import theme from '../styles/theme';
+import { getTheme, type ThemeVariant } from '../styles/themes';
 
-export default function Providers({ children }: PropsWithChildren) {
+export type ProvidersProps = PropsWithChildren<{
+  themeVariant?: ThemeVariant;
+}>;
+
+export default function Providers({
+  children,
+  themeVariant = 'default',
+}: ProvidersProps) {
   return (
-    <ThemeProvider theme={theme}>
+    <ThemeProvider theme={getTheme(themeVariant)}>
       <CssBaseline />
       {children}
     </ThemeProvider>
