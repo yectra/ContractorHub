@@ -1,0 +1,1414 @@
+type UserProfile @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  email: AWSEmail!
+  name: String!
+  phone: AWSPhone
+  role: UserProfileRole
+  status: UserProfileStatus
+  specialty: UserProfileSpecialty
+  permissions: [String]
+  technicianId: String
+  devicePushToken: String
+  deviceType: UserProfileDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type ServiceRequest @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  type: ServiceRequestType
+  priority: ServiceRequestPriority
+  clientId: String
+  client: String!
+  service: String!
+  location: String!
+  requestTime: String!
+  estimatedDuration: String!
+  status: ServiceRequestStatus
+  assignedTechnicianId: String
+  notes: String
+  statusReason: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type Technician @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  name: String!
+  specialty: TechnicianSpecialty
+  email: AWSEmail
+  phone: AWSPhone
+  avatar: String
+  color: String
+  isAvailable: Boolean
+  devicePushToken: String
+  deviceType: TechnicianDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type ScheduledJob @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  techId: String!
+  serviceRequestId: String!
+  clientId: String
+  startHour: Int!
+  duration: Int!
+  status: ScheduledJobStatus
+  notes: String
+  statusReason: String
+  scheduledDate: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type JobChecklistItem @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  scheduledJobId: String!
+  serviceRequestId: String
+  text: String!
+  checked: Boolean
+  sortOrder: Int!
+  completedBy: String
+  completedAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type JobAttachment @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  scheduledJobId: String!
+  serviceRequestId: String
+  name: String!
+  storagePath: String
+  url: String!
+  contentType: String
+  uploadedBy: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type JobComment @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  scheduledJobId: String!
+  serviceRequestId: String
+  text: String!
+  author: String!
+  authorRole: JobCommentAuthorRole
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type Client @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  name: String!
+  email: AWSEmail
+  phone: AWSPhone
+  address: String
+  city: String
+  state: String
+  zipCode: String
+  gpsCoordinates: String
+  outstandingBalance: String
+  notes: String
+  preferenceNotes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+type ServiceHistory @aws_iam @aws_cognito_user_pools {
+  id: ID!
+  clientId: String!
+  technicianId: String!
+  serviceRequestId: String
+  scheduledJobId: String
+  service: String!
+  cost: String
+  date: AWSDate
+  notes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+  owner: String
+}
+
+enum UserProfileRole {
+  Admin
+  Dispatcher
+  Technician
+}
+
+enum UserProfileStatus {
+  Active
+  Inactive
+}
+
+enum UserProfileSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum UserProfileDeviceType {
+  iOS
+  Android
+  Web
+}
+
+enum ServiceRequestType {
+  Emergency
+  WebRequest
+  Scheduled
+}
+
+enum ServiceRequestPriority {
+  high
+  medium
+  low
+}
+
+enum ServiceRequestStatus {
+  Unassigned
+  Assigned
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+enum TechnicianSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum TechnicianDeviceType {
+  iOS
+  Android
+  Web
+}
+
+enum ScheduledJobStatus {
+  Scheduled
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+enum JobCommentAuthorRole {
+  Admin
+  Dispatcher
+  Technician
+}
+
+type SendEmailNotificationReturnType @aws_cognito_user_pools(cognito_groups: ["Admin", "Dispatcher", "Technician"]) @aws_iam {
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type SendNotificationReturnType @aws_cognito_user_pools(cognito_groups: ["Admin", "Dispatcher", "Technician"]) @aws_iam {
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type TransitionJobStatusReturnType @aws_cognito_user_pools(cognito_groups: ["Admin", "Dispatcher", "Technician"]) @aws_iam {
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type UpdateJobWithLockReturnType @aws_cognito_user_pools(cognito_groups: ["Admin", "Dispatcher", "Technician"]) @aws_iam {
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type Mutation @aws_iam {
+  createUserProfile(input: CreateUserProfileInput!, condition: ModelUserProfileConditionInput): UserProfile @aws_iam @aws_cognito_user_pools
+  updateUserProfile(input: UpdateUserProfileInput!, condition: ModelUserProfileConditionInput): UserProfile @aws_iam @aws_cognito_user_pools
+  deleteUserProfile(input: DeleteUserProfileInput!, condition: ModelUserProfileConditionInput): UserProfile @aws_iam @aws_cognito_user_pools
+  createServiceRequest(input: CreateServiceRequestInput!, condition: ModelServiceRequestConditionInput): ServiceRequest @aws_iam @aws_cognito_user_pools
+  updateServiceRequest(input: UpdateServiceRequestInput!, condition: ModelServiceRequestConditionInput): ServiceRequest @aws_iam @aws_cognito_user_pools
+  deleteServiceRequest(input: DeleteServiceRequestInput!, condition: ModelServiceRequestConditionInput): ServiceRequest @aws_iam @aws_cognito_user_pools
+  createTechnician(input: CreateTechnicianInput!, condition: ModelTechnicianConditionInput): Technician @aws_iam @aws_cognito_user_pools
+  updateTechnician(input: UpdateTechnicianInput!, condition: ModelTechnicianConditionInput): Technician @aws_iam @aws_cognito_user_pools
+  deleteTechnician(input: DeleteTechnicianInput!, condition: ModelTechnicianConditionInput): Technician @aws_iam @aws_cognito_user_pools
+  createScheduledJob(input: CreateScheduledJobInput!, condition: ModelScheduledJobConditionInput): ScheduledJob @aws_iam @aws_cognito_user_pools
+  updateScheduledJob(input: UpdateScheduledJobInput!, condition: ModelScheduledJobConditionInput): ScheduledJob @aws_iam @aws_cognito_user_pools
+  deleteScheduledJob(input: DeleteScheduledJobInput!, condition: ModelScheduledJobConditionInput): ScheduledJob @aws_iam @aws_cognito_user_pools
+  createJobChecklistItem(input: CreateJobChecklistItemInput!, condition: ModelJobChecklistItemConditionInput): JobChecklistItem @aws_iam @aws_cognito_user_pools
+  updateJobChecklistItem(input: UpdateJobChecklistItemInput!, condition: ModelJobChecklistItemConditionInput): JobChecklistItem @aws_iam @aws_cognito_user_pools
+  deleteJobChecklistItem(input: DeleteJobChecklistItemInput!, condition: ModelJobChecklistItemConditionInput): JobChecklistItem @aws_iam @aws_cognito_user_pools
+  createJobAttachment(input: CreateJobAttachmentInput!, condition: ModelJobAttachmentConditionInput): JobAttachment @aws_iam @aws_cognito_user_pools
+  updateJobAttachment(input: UpdateJobAttachmentInput!, condition: ModelJobAttachmentConditionInput): JobAttachment @aws_iam @aws_cognito_user_pools
+  deleteJobAttachment(input: DeleteJobAttachmentInput!, condition: ModelJobAttachmentConditionInput): JobAttachment @aws_iam @aws_cognito_user_pools
+  createJobComment(input: CreateJobCommentInput!, condition: ModelJobCommentConditionInput): JobComment @aws_iam @aws_cognito_user_pools
+  updateJobComment(input: UpdateJobCommentInput!, condition: ModelJobCommentConditionInput): JobComment @aws_iam @aws_cognito_user_pools
+  deleteJobComment(input: DeleteJobCommentInput!, condition: ModelJobCommentConditionInput): JobComment @aws_iam @aws_cognito_user_pools
+  createClient(input: CreateClientInput!, condition: ModelClientConditionInput): Client @aws_iam @aws_cognito_user_pools
+  updateClient(input: UpdateClientInput!, condition: ModelClientConditionInput): Client @aws_iam @aws_cognito_user_pools
+  deleteClient(input: DeleteClientInput!, condition: ModelClientConditionInput): Client @aws_iam @aws_cognito_user_pools
+  createServiceHistory(input: CreateServiceHistoryInput!, condition: ModelServiceHistoryConditionInput): ServiceHistory @aws_iam @aws_cognito_user_pools
+  updateServiceHistory(input: UpdateServiceHistoryInput!, condition: ModelServiceHistoryConditionInput): ServiceHistory @aws_iam @aws_cognito_user_pools
+  deleteServiceHistory(input: DeleteServiceHistoryInput!, condition: ModelServiceHistoryConditionInput): ServiceHistory @aws_iam @aws_cognito_user_pools
+  sendEmailNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendEmailNotificationReturnType @aws_iam @aws_cognito_user_pools
+  sendNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendNotificationReturnType @aws_iam @aws_cognito_user_pools
+  transitionJobStatus(jobId: String!, targetStatus: String!, expectedVersion: Int, expectedUpdatedAt: String, reason: String, userRole: String, confirmed: Boolean): TransitionJobStatusReturnType @aws_iam @aws_cognito_user_pools
+  updateJobWithLock(jobId: String!, patchJson: String!, expectedVersion: Int, expectedUpdatedAt: String, userRole: String): UpdateJobWithLockReturnType @aws_iam @aws_cognito_user_pools
+}
+
+input AmplifyAIConversationTurnErrorInput {
+  errorType: String!
+  message: String!
+}
+
+input ModelStringInput {
+  ne: String
+  eq: String
+  le: String
+  lt: String
+  ge: String
+  gt: String
+  contains: String
+  notContains: String
+  between: [String]
+  beginsWith: String
+  attributeExists: Boolean
+  attributeType: ModelAttributeTypes
+  size: ModelSizeInput
+}
+
+input ModelIntInput {
+  ne: Int
+  eq: Int
+  le: Int
+  lt: Int
+  ge: Int
+  gt: Int
+  between: [Int]
+  attributeExists: Boolean
+  attributeType: ModelAttributeTypes
+}
+
+input ModelFloatInput {
+  ne: Float
+  eq: Float
+  le: Float
+  lt: Float
+  ge: Float
+  gt: Float
+  between: [Float]
+  attributeExists: Boolean
+  attributeType: ModelAttributeTypes
+}
+
+input ModelBooleanInput {
+  ne: Boolean
+  eq: Boolean
+  attributeExists: Boolean
+  attributeType: ModelAttributeTypes
+}
+
+input ModelIDInput {
+  ne: ID
+  eq: ID
+  le: ID
+  lt: ID
+  ge: ID
+  gt: ID
+  contains: ID
+  notContains: ID
+  between: [ID]
+  beginsWith: ID
+  attributeExists: Boolean
+  attributeType: ModelAttributeTypes
+  size: ModelSizeInput
+}
+
+input ModelSubscriptionStringInput {
+  ne: String
+  eq: String
+  le: String
+  lt: String
+  ge: String
+  gt: String
+  contains: String
+  notContains: String
+  between: [String]
+  beginsWith: String
+  in: [String]
+  notIn: [String]
+}
+
+input ModelSubscriptionIntInput {
+  ne: Int
+  eq: Int
+  le: Int
+  lt: Int
+  ge: Int
+  gt: Int
+  between: [Int]
+  in: [Int]
+  notIn: [Int]
+}
+
+input ModelSubscriptionFloatInput {
+  ne: Float
+  eq: Float
+  le: Float
+  lt: Float
+  ge: Float
+  gt: Float
+  between: [Float]
+  in: [Float]
+  notIn: [Float]
+}
+
+input ModelSubscriptionBooleanInput {
+  ne: Boolean
+  eq: Boolean
+}
+
+input ModelSubscriptionIDInput {
+  ne: ID
+  eq: ID
+  le: ID
+  lt: ID
+  ge: ID
+  gt: ID
+  contains: ID
+  notContains: ID
+  between: [ID]
+  beginsWith: ID
+  in: [ID]
+  notIn: [ID]
+}
+
+enum ModelAttributeTypes {
+  binary
+  binarySet
+  bool
+  list
+  map
+  number
+  numberSet
+  string
+  stringSet
+  _null
+}
+
+input ModelSizeInput {
+  ne: Int
+  eq: Int
+  le: Int
+  lt: Int
+  ge: Int
+  gt: Int
+  between: [Int]
+}
+
+enum ModelSortDirection {
+  ASC
+  DESC
+}
+
+type ModelUserProfileConnection @aws_iam @aws_cognito_user_pools {
+  items: [UserProfile]!
+  nextToken: String
+}
+
+input ModelUserProfileRoleInput {
+  eq: UserProfileRole
+  ne: UserProfileRole
+}
+
+input ModelUserProfileStatusInput {
+  eq: UserProfileStatus
+  ne: UserProfileStatus
+}
+
+input ModelUserProfileSpecialtyInput {
+  eq: UserProfileSpecialty
+  ne: UserProfileSpecialty
+}
+
+input ModelUserProfileDeviceTypeInput {
+  eq: UserProfileDeviceType
+  ne: UserProfileDeviceType
+}
+
+input ModelUserProfileFilterInput {
+  id: ModelIDInput
+  email: ModelStringInput
+  name: ModelStringInput
+  phone: ModelStringInput
+  role: ModelUserProfileRoleInput
+  status: ModelUserProfileStatusInput
+  specialty: ModelUserProfileSpecialtyInput
+  permissions: ModelStringInput
+  technicianId: ModelStringInput
+  devicePushToken: ModelStringInput
+  deviceType: ModelUserProfileDeviceTypeInput
+  deviceRegisteredAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelUserProfileFilterInput]
+  or: [ModelUserProfileFilterInput]
+  not: ModelUserProfileFilterInput
+  owner: ModelStringInput
+}
+
+type Query {
+  getUserProfile(id: ID!): UserProfile @aws_iam @aws_cognito_user_pools
+  listUserProfiles(id: ID, filter: ModelUserProfileFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelUserProfileConnection @aws_iam @aws_cognito_user_pools
+  listUserProfileByEmail(email: AWSEmail!, sortDirection: ModelSortDirection, filter: ModelUserProfileFilterInput, limit: Int, nextToken: String): ModelUserProfileConnection @aws_iam @aws_cognito_user_pools
+  listUserProfileByRole(role: UserProfileRole!, sortDirection: ModelSortDirection, filter: ModelUserProfileFilterInput, limit: Int, nextToken: String): ModelUserProfileConnection @aws_iam @aws_cognito_user_pools
+  getServiceRequest(id: ID!): ServiceRequest @aws_iam @aws_cognito_user_pools
+  listServiceRequests(id: ID, filter: ModelServiceRequestFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelServiceRequestConnection @aws_iam @aws_cognito_user_pools
+  listServiceRequestByAssignedTechnicianId(assignedTechnicianId: String!, sortDirection: ModelSortDirection, filter: ModelServiceRequestFilterInput, limit: Int, nextToken: String): ModelServiceRequestConnection @aws_iam @aws_cognito_user_pools
+  getTechnician(id: ID!): Technician @aws_iam @aws_cognito_user_pools
+  listTechnicians(id: ID, filter: ModelTechnicianFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelTechnicianConnection @aws_iam @aws_cognito_user_pools
+  listTechnicianByEmail(email: AWSEmail!, sortDirection: ModelSortDirection, filter: ModelTechnicianFilterInput, limit: Int, nextToken: String): ModelTechnicianConnection @aws_iam @aws_cognito_user_pools
+  getScheduledJob(id: ID!): ScheduledJob @aws_iam @aws_cognito_user_pools
+  listScheduledJobs(id: ID, filter: ModelScheduledJobFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelScheduledJobConnection @aws_iam @aws_cognito_user_pools
+  listScheduledJobByServiceRequestId(serviceRequestId: String!, sortDirection: ModelSortDirection, filter: ModelScheduledJobFilterInput, limit: Int, nextToken: String): ModelScheduledJobConnection @aws_iam @aws_cognito_user_pools
+  getJobChecklistItem(id: ID!): JobChecklistItem @aws_iam @aws_cognito_user_pools
+  listJobChecklistItems(id: ID, filter: ModelJobChecklistItemFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelJobChecklistItemConnection @aws_iam @aws_cognito_user_pools
+  listJobChecklistItemByScheduledJobIdAndSortOrder(scheduledJobId: String!, sortOrder: ModelIntKeyConditionInput, sortDirection: ModelSortDirection, filter: ModelJobChecklistItemFilterInput, limit: Int, nextToken: String): ModelJobChecklistItemConnection @aws_iam @aws_cognito_user_pools
+  listJobChecklistItemByServiceRequestId(serviceRequestId: String!, sortDirection: ModelSortDirection, filter: ModelJobChecklistItemFilterInput, limit: Int, nextToken: String): ModelJobChecklistItemConnection @aws_iam @aws_cognito_user_pools
+  getJobAttachment(id: ID!): JobAttachment @aws_iam @aws_cognito_user_pools
+  listJobAttachments(id: ID, filter: ModelJobAttachmentFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelJobAttachmentConnection @aws_iam @aws_cognito_user_pools
+  listJobAttachmentByScheduledJobId(scheduledJobId: String!, sortDirection: ModelSortDirection, filter: ModelJobAttachmentFilterInput, limit: Int, nextToken: String): ModelJobAttachmentConnection @aws_iam @aws_cognito_user_pools
+  listJobAttachmentByServiceRequestId(serviceRequestId: String!, sortDirection: ModelSortDirection, filter: ModelJobAttachmentFilterInput, limit: Int, nextToken: String): ModelJobAttachmentConnection @aws_iam @aws_cognito_user_pools
+  getJobComment(id: ID!): JobComment @aws_iam @aws_cognito_user_pools
+  listJobComments(id: ID, filter: ModelJobCommentFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelJobCommentConnection @aws_iam @aws_cognito_user_pools
+  listJobCommentByScheduledJobId(scheduledJobId: String!, sortDirection: ModelSortDirection, filter: ModelJobCommentFilterInput, limit: Int, nextToken: String): ModelJobCommentConnection @aws_iam @aws_cognito_user_pools
+  listJobCommentByServiceRequestId(serviceRequestId: String!, sortDirection: ModelSortDirection, filter: ModelJobCommentFilterInput, limit: Int, nextToken: String): ModelJobCommentConnection @aws_iam @aws_cognito_user_pools
+  getClient(id: ID!): Client @aws_iam @aws_cognito_user_pools
+  listClients(id: ID, filter: ModelClientFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelClientConnection @aws_iam @aws_cognito_user_pools
+  listClientByEmail(email: AWSEmail!, sortDirection: ModelSortDirection, filter: ModelClientFilterInput, limit: Int, nextToken: String): ModelClientConnection @aws_iam @aws_cognito_user_pools
+  getServiceHistory(id: ID!): ServiceHistory @aws_iam @aws_cognito_user_pools
+  listServiceHistories(id: ID, filter: ModelServiceHistoryFilterInput, limit: Int, nextToken: String, sortDirection: ModelSortDirection): ModelServiceHistoryConnection @aws_iam @aws_cognito_user_pools
+  listServiceHistoryByClientId(clientId: String!, sortDirection: ModelSortDirection, filter: ModelServiceHistoryFilterInput, limit: Int, nextToken: String): ModelServiceHistoryConnection @aws_iam @aws_cognito_user_pools
+}
+
+input ModelUserProfileConditionInput {
+  email: ModelStringInput
+  name: ModelStringInput
+  phone: ModelStringInput
+  role: ModelUserProfileRoleInput
+  status: ModelUserProfileStatusInput
+  specialty: ModelUserProfileSpecialtyInput
+  permissions: ModelStringInput
+  technicianId: ModelStringInput
+  devicePushToken: ModelStringInput
+  deviceType: ModelUserProfileDeviceTypeInput
+  deviceRegisteredAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelUserProfileConditionInput]
+  or: [ModelUserProfileConditionInput]
+  not: ModelUserProfileConditionInput
+  owner: ModelStringInput
+}
+
+input CreateUserProfileInput {
+  id: ID
+  email: AWSEmail!
+  name: String!
+  phone: AWSPhone
+  role: UserProfileRole
+  status: UserProfileStatus
+  specialty: UserProfileSpecialty
+  permissions: [String]
+  technicianId: String
+  devicePushToken: String
+  deviceType: UserProfileDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateUserProfileInput {
+  id: ID!
+  email: AWSEmail
+  name: String
+  phone: AWSPhone
+  role: UserProfileRole
+  status: UserProfileStatus
+  specialty: UserProfileSpecialty
+  permissions: [String]
+  technicianId: String
+  devicePushToken: String
+  deviceType: UserProfileDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteUserProfileInput {
+  id: ID!
+}
+
+input ModelSubscriptionUserProfileFilterInput {
+  id: ModelSubscriptionIDInput
+  email: ModelSubscriptionStringInput
+  name: ModelSubscriptionStringInput
+  phone: ModelSubscriptionStringInput
+  role: ModelSubscriptionStringInput
+  status: ModelSubscriptionStringInput
+  specialty: ModelSubscriptionStringInput
+  permissions: ModelSubscriptionStringInput
+  technicianId: ModelSubscriptionStringInput
+  devicePushToken: ModelSubscriptionStringInput
+  deviceType: ModelSubscriptionStringInput
+  deviceRegisteredAt: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionUserProfileFilterInput]
+  or: [ModelSubscriptionUserProfileFilterInput]
+  owner: ModelStringInput
+}
+
+type Subscription {
+  onCreateUserProfile(filter: ModelSubscriptionUserProfileFilterInput, owner: String): UserProfile @aws_subscribe(mutations: ["createUserProfile"]) @aws_iam @aws_cognito_user_pools
+  onUpdateUserProfile(filter: ModelSubscriptionUserProfileFilterInput, owner: String): UserProfile @aws_subscribe(mutations: ["updateUserProfile"]) @aws_iam @aws_cognito_user_pools
+  onDeleteUserProfile(filter: ModelSubscriptionUserProfileFilterInput, owner: String): UserProfile @aws_subscribe(mutations: ["deleteUserProfile"]) @aws_iam @aws_cognito_user_pools
+  onCreateServiceRequest(filter: ModelSubscriptionServiceRequestFilterInput, owner: String): ServiceRequest @aws_subscribe(mutations: ["createServiceRequest"]) @aws_iam @aws_cognito_user_pools
+  onUpdateServiceRequest(filter: ModelSubscriptionServiceRequestFilterInput, owner: String): ServiceRequest @aws_subscribe(mutations: ["updateServiceRequest"]) @aws_iam @aws_cognito_user_pools
+  onDeleteServiceRequest(filter: ModelSubscriptionServiceRequestFilterInput, owner: String): ServiceRequest @aws_subscribe(mutations: ["deleteServiceRequest"]) @aws_iam @aws_cognito_user_pools
+  onCreateTechnician(filter: ModelSubscriptionTechnicianFilterInput, owner: String): Technician @aws_subscribe(mutations: ["createTechnician"]) @aws_iam @aws_cognito_user_pools
+  onUpdateTechnician(filter: ModelSubscriptionTechnicianFilterInput, owner: String): Technician @aws_subscribe(mutations: ["updateTechnician"]) @aws_iam @aws_cognito_user_pools
+  onDeleteTechnician(filter: ModelSubscriptionTechnicianFilterInput, owner: String): Technician @aws_subscribe(mutations: ["deleteTechnician"]) @aws_iam @aws_cognito_user_pools
+  onCreateScheduledJob(filter: ModelSubscriptionScheduledJobFilterInput, owner: String): ScheduledJob @aws_subscribe(mutations: ["createScheduledJob"]) @aws_iam @aws_cognito_user_pools
+  onUpdateScheduledJob(filter: ModelSubscriptionScheduledJobFilterInput, owner: String): ScheduledJob @aws_subscribe(mutations: ["updateScheduledJob"]) @aws_iam @aws_cognito_user_pools
+  onDeleteScheduledJob(filter: ModelSubscriptionScheduledJobFilterInput, owner: String): ScheduledJob @aws_subscribe(mutations: ["deleteScheduledJob"]) @aws_iam @aws_cognito_user_pools
+  onCreateJobChecklistItem(filter: ModelSubscriptionJobChecklistItemFilterInput, owner: String): JobChecklistItem @aws_subscribe(mutations: ["createJobChecklistItem"]) @aws_iam @aws_cognito_user_pools
+  onUpdateJobChecklistItem(filter: ModelSubscriptionJobChecklistItemFilterInput, owner: String): JobChecklistItem @aws_subscribe(mutations: ["updateJobChecklistItem"]) @aws_iam @aws_cognito_user_pools
+  onDeleteJobChecklistItem(filter: ModelSubscriptionJobChecklistItemFilterInput, owner: String): JobChecklistItem @aws_subscribe(mutations: ["deleteJobChecklistItem"]) @aws_iam @aws_cognito_user_pools
+  onCreateJobAttachment(filter: ModelSubscriptionJobAttachmentFilterInput, owner: String): JobAttachment @aws_subscribe(mutations: ["createJobAttachment"]) @aws_iam @aws_cognito_user_pools
+  onUpdateJobAttachment(filter: ModelSubscriptionJobAttachmentFilterInput, owner: String): JobAttachment @aws_subscribe(mutations: ["updateJobAttachment"]) @aws_iam @aws_cognito_user_pools
+  onDeleteJobAttachment(filter: ModelSubscriptionJobAttachmentFilterInput, owner: String): JobAttachment @aws_subscribe(mutations: ["deleteJobAttachment"]) @aws_iam @aws_cognito_user_pools
+  onCreateJobComment(filter: ModelSubscriptionJobCommentFilterInput, owner: String): JobComment @aws_subscribe(mutations: ["createJobComment"]) @aws_iam @aws_cognito_user_pools
+  onUpdateJobComment(filter: ModelSubscriptionJobCommentFilterInput, owner: String): JobComment @aws_subscribe(mutations: ["updateJobComment"]) @aws_iam @aws_cognito_user_pools
+  onDeleteJobComment(filter: ModelSubscriptionJobCommentFilterInput, owner: String): JobComment @aws_subscribe(mutations: ["deleteJobComment"]) @aws_iam @aws_cognito_user_pools
+  onCreateClient(filter: ModelSubscriptionClientFilterInput, owner: String): Client @aws_subscribe(mutations: ["createClient"]) @aws_iam @aws_cognito_user_pools
+  onUpdateClient(filter: ModelSubscriptionClientFilterInput, owner: String): Client @aws_subscribe(mutations: ["updateClient"]) @aws_iam @aws_cognito_user_pools
+  onDeleteClient(filter: ModelSubscriptionClientFilterInput, owner: String): Client @aws_subscribe(mutations: ["deleteClient"]) @aws_iam @aws_cognito_user_pools
+  onCreateServiceHistory(filter: ModelSubscriptionServiceHistoryFilterInput, owner: String): ServiceHistory @aws_subscribe(mutations: ["createServiceHistory"]) @aws_iam @aws_cognito_user_pools
+  onUpdateServiceHistory(filter: ModelSubscriptionServiceHistoryFilterInput, owner: String): ServiceHistory @aws_subscribe(mutations: ["updateServiceHistory"]) @aws_iam @aws_cognito_user_pools
+  onDeleteServiceHistory(filter: ModelSubscriptionServiceHistoryFilterInput, owner: String): ServiceHistory @aws_subscribe(mutations: ["deleteServiceHistory"]) @aws_iam @aws_cognito_user_pools
+}
+
+type ModelServiceRequestConnection @aws_iam @aws_cognito_user_pools {
+  items: [ServiceRequest]!
+  nextToken: String
+}
+
+input ModelServiceRequestTypeInput {
+  eq: ServiceRequestType
+  ne: ServiceRequestType
+}
+
+input ModelServiceRequestPriorityInput {
+  eq: ServiceRequestPriority
+  ne: ServiceRequestPriority
+}
+
+input ModelServiceRequestStatusInput {
+  eq: ServiceRequestStatus
+  ne: ServiceRequestStatus
+}
+
+input ModelServiceRequestFilterInput {
+  id: ModelIDInput
+  type: ModelServiceRequestTypeInput
+  priority: ModelServiceRequestPriorityInput
+  clientId: ModelStringInput
+  client: ModelStringInput
+  service: ModelStringInput
+  location: ModelStringInput
+  requestTime: ModelStringInput
+  estimatedDuration: ModelStringInput
+  status: ModelServiceRequestStatusInput
+  assignedTechnicianId: ModelStringInput
+  notes: ModelStringInput
+  statusReason: ModelStringInput
+  version: ModelIntInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelServiceRequestFilterInput]
+  or: [ModelServiceRequestFilterInput]
+  not: ModelServiceRequestFilterInput
+  owner: ModelStringInput
+}
+
+input ModelServiceRequestConditionInput {
+  type: ModelServiceRequestTypeInput
+  priority: ModelServiceRequestPriorityInput
+  clientId: ModelStringInput
+  client: ModelStringInput
+  service: ModelStringInput
+  location: ModelStringInput
+  requestTime: ModelStringInput
+  estimatedDuration: ModelStringInput
+  status: ModelServiceRequestStatusInput
+  assignedTechnicianId: ModelStringInput
+  notes: ModelStringInput
+  statusReason: ModelStringInput
+  version: ModelIntInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelServiceRequestConditionInput]
+  or: [ModelServiceRequestConditionInput]
+  not: ModelServiceRequestConditionInput
+  owner: ModelStringInput
+}
+
+input CreateServiceRequestInput {
+  id: ID
+  type: ServiceRequestType
+  priority: ServiceRequestPriority
+  clientId: String
+  client: String!
+  service: String!
+  location: String!
+  requestTime: String!
+  estimatedDuration: String!
+  status: ServiceRequestStatus
+  assignedTechnicianId: String
+  notes: String
+  statusReason: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateServiceRequestInput {
+  id: ID!
+  type: ServiceRequestType
+  priority: ServiceRequestPriority
+  clientId: String
+  client: String
+  service: String
+  location: String
+  requestTime: String
+  estimatedDuration: String
+  status: ServiceRequestStatus
+  assignedTechnicianId: String
+  notes: String
+  statusReason: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteServiceRequestInput {
+  id: ID!
+}
+
+input ModelSubscriptionServiceRequestFilterInput {
+  id: ModelSubscriptionIDInput
+  type: ModelSubscriptionStringInput
+  priority: ModelSubscriptionStringInput
+  clientId: ModelSubscriptionStringInput
+  client: ModelSubscriptionStringInput
+  service: ModelSubscriptionStringInput
+  location: ModelSubscriptionStringInput
+  requestTime: ModelSubscriptionStringInput
+  estimatedDuration: ModelSubscriptionStringInput
+  status: ModelSubscriptionStringInput
+  assignedTechnicianId: ModelSubscriptionStringInput
+  notes: ModelSubscriptionStringInput
+  statusReason: ModelSubscriptionStringInput
+  version: ModelSubscriptionIntInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionServiceRequestFilterInput]
+  or: [ModelSubscriptionServiceRequestFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelTechnicianConnection @aws_iam @aws_cognito_user_pools {
+  items: [Technician]!
+  nextToken: String
+}
+
+input ModelTechnicianSpecialtyInput {
+  eq: TechnicianSpecialty
+  ne: TechnicianSpecialty
+}
+
+input ModelTechnicianDeviceTypeInput {
+  eq: TechnicianDeviceType
+  ne: TechnicianDeviceType
+}
+
+input ModelTechnicianFilterInput {
+  id: ModelIDInput
+  name: ModelStringInput
+  specialty: ModelTechnicianSpecialtyInput
+  email: ModelStringInput
+  phone: ModelStringInput
+  avatar: ModelStringInput
+  color: ModelStringInput
+  isAvailable: ModelBooleanInput
+  devicePushToken: ModelStringInput
+  deviceType: ModelTechnicianDeviceTypeInput
+  deviceRegisteredAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelTechnicianFilterInput]
+  or: [ModelTechnicianFilterInput]
+  not: ModelTechnicianFilterInput
+  owner: ModelStringInput
+}
+
+input ModelTechnicianConditionInput {
+  name: ModelStringInput
+  specialty: ModelTechnicianSpecialtyInput
+  email: ModelStringInput
+  phone: ModelStringInput
+  avatar: ModelStringInput
+  color: ModelStringInput
+  isAvailable: ModelBooleanInput
+  devicePushToken: ModelStringInput
+  deviceType: ModelTechnicianDeviceTypeInput
+  deviceRegisteredAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelTechnicianConditionInput]
+  or: [ModelTechnicianConditionInput]
+  not: ModelTechnicianConditionInput
+  owner: ModelStringInput
+}
+
+input CreateTechnicianInput {
+  id: ID
+  name: String!
+  specialty: TechnicianSpecialty
+  email: AWSEmail
+  phone: AWSPhone
+  avatar: String
+  color: String
+  isAvailable: Boolean
+  devicePushToken: String
+  deviceType: TechnicianDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateTechnicianInput {
+  id: ID!
+  name: String
+  specialty: TechnicianSpecialty
+  email: AWSEmail
+  phone: AWSPhone
+  avatar: String
+  color: String
+  isAvailable: Boolean
+  devicePushToken: String
+  deviceType: TechnicianDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteTechnicianInput {
+  id: ID!
+}
+
+input ModelSubscriptionTechnicianFilterInput {
+  id: ModelSubscriptionIDInput
+  name: ModelSubscriptionStringInput
+  specialty: ModelSubscriptionStringInput
+  email: ModelSubscriptionStringInput
+  phone: ModelSubscriptionStringInput
+  avatar: ModelSubscriptionStringInput
+  color: ModelSubscriptionStringInput
+  isAvailable: ModelSubscriptionBooleanInput
+  devicePushToken: ModelSubscriptionStringInput
+  deviceType: ModelSubscriptionStringInput
+  deviceRegisteredAt: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionTechnicianFilterInput]
+  or: [ModelSubscriptionTechnicianFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelScheduledJobConnection @aws_iam @aws_cognito_user_pools {
+  items: [ScheduledJob]!
+  nextToken: String
+}
+
+input ModelScheduledJobStatusInput {
+  eq: ScheduledJobStatus
+  ne: ScheduledJobStatus
+}
+
+input ModelScheduledJobFilterInput {
+  id: ModelIDInput
+  techId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  clientId: ModelStringInput
+  startHour: ModelIntInput
+  duration: ModelIntInput
+  status: ModelScheduledJobStatusInput
+  notes: ModelStringInput
+  statusReason: ModelStringInput
+  scheduledDate: ModelStringInput
+  version: ModelIntInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelScheduledJobFilterInput]
+  or: [ModelScheduledJobFilterInput]
+  not: ModelScheduledJobFilterInput
+  owner: ModelStringInput
+}
+
+input ModelScheduledJobConditionInput {
+  techId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  clientId: ModelStringInput
+  startHour: ModelIntInput
+  duration: ModelIntInput
+  status: ModelScheduledJobStatusInput
+  notes: ModelStringInput
+  statusReason: ModelStringInput
+  scheduledDate: ModelStringInput
+  version: ModelIntInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelScheduledJobConditionInput]
+  or: [ModelScheduledJobConditionInput]
+  not: ModelScheduledJobConditionInput
+  owner: ModelStringInput
+}
+
+input CreateScheduledJobInput {
+  id: ID
+  techId: String!
+  serviceRequestId: String!
+  clientId: String
+  startHour: Int!
+  duration: Int!
+  status: ScheduledJobStatus
+  notes: String
+  statusReason: String
+  scheduledDate: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateScheduledJobInput {
+  id: ID!
+  techId: String
+  serviceRequestId: String
+  clientId: String
+  startHour: Int
+  duration: Int
+  status: ScheduledJobStatus
+  notes: String
+  statusReason: String
+  scheduledDate: String
+  version: Int
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteScheduledJobInput {
+  id: ID!
+}
+
+input ModelSubscriptionScheduledJobFilterInput {
+  id: ModelSubscriptionIDInput
+  techId: ModelSubscriptionStringInput
+  serviceRequestId: ModelSubscriptionStringInput
+  clientId: ModelSubscriptionStringInput
+  startHour: ModelSubscriptionIntInput
+  duration: ModelSubscriptionIntInput
+  status: ModelSubscriptionStringInput
+  notes: ModelSubscriptionStringInput
+  statusReason: ModelSubscriptionStringInput
+  scheduledDate: ModelSubscriptionStringInput
+  version: ModelSubscriptionIntInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionScheduledJobFilterInput]
+  or: [ModelSubscriptionScheduledJobFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelJobChecklistItemConnection @aws_iam @aws_cognito_user_pools {
+  items: [JobChecklistItem]!
+  nextToken: String
+}
+
+input ModelJobChecklistItemFilterInput {
+  id: ModelIDInput
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  text: ModelStringInput
+  checked: ModelBooleanInput
+  sortOrder: ModelIntInput
+  completedBy: ModelStringInput
+  completedAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobChecklistItemFilterInput]
+  or: [ModelJobChecklistItemFilterInput]
+  not: ModelJobChecklistItemFilterInput
+  owner: ModelStringInput
+}
+
+input ModelJobChecklistItemConditionInput {
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  text: ModelStringInput
+  checked: ModelBooleanInput
+  sortOrder: ModelIntInput
+  completedBy: ModelStringInput
+  completedAt: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobChecklistItemConditionInput]
+  or: [ModelJobChecklistItemConditionInput]
+  not: ModelJobChecklistItemConditionInput
+  owner: ModelStringInput
+}
+
+input CreateJobChecklistItemInput {
+  id: ID
+  scheduledJobId: String!
+  serviceRequestId: String
+  text: String!
+  checked: Boolean
+  sortOrder: Int!
+  completedBy: String
+  completedAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateJobChecklistItemInput {
+  id: ID!
+  scheduledJobId: String
+  serviceRequestId: String
+  text: String
+  checked: Boolean
+  sortOrder: Int
+  completedBy: String
+  completedAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteJobChecklistItemInput {
+  id: ID!
+}
+
+input ModelSubscriptionJobChecklistItemFilterInput {
+  id: ModelSubscriptionIDInput
+  scheduledJobId: ModelSubscriptionStringInput
+  serviceRequestId: ModelSubscriptionStringInput
+  text: ModelSubscriptionStringInput
+  checked: ModelSubscriptionBooleanInput
+  sortOrder: ModelSubscriptionIntInput
+  completedBy: ModelSubscriptionStringInput
+  completedAt: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionJobChecklistItemFilterInput]
+  or: [ModelSubscriptionJobChecklistItemFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelJobAttachmentConnection @aws_iam @aws_cognito_user_pools {
+  items: [JobAttachment]!
+  nextToken: String
+}
+
+input ModelJobAttachmentFilterInput {
+  id: ModelIDInput
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  name: ModelStringInput
+  storagePath: ModelStringInput
+  url: ModelStringInput
+  contentType: ModelStringInput
+  uploadedBy: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobAttachmentFilterInput]
+  or: [ModelJobAttachmentFilterInput]
+  not: ModelJobAttachmentFilterInput
+  owner: ModelStringInput
+}
+
+input ModelJobAttachmentConditionInput {
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  name: ModelStringInput
+  storagePath: ModelStringInput
+  url: ModelStringInput
+  contentType: ModelStringInput
+  uploadedBy: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobAttachmentConditionInput]
+  or: [ModelJobAttachmentConditionInput]
+  not: ModelJobAttachmentConditionInput
+  owner: ModelStringInput
+}
+
+input CreateJobAttachmentInput {
+  id: ID
+  scheduledJobId: String!
+  serviceRequestId: String
+  name: String!
+  storagePath: String
+  url: String!
+  contentType: String
+  uploadedBy: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateJobAttachmentInput {
+  id: ID!
+  scheduledJobId: String
+  serviceRequestId: String
+  name: String
+  storagePath: String
+  url: String
+  contentType: String
+  uploadedBy: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteJobAttachmentInput {
+  id: ID!
+}
+
+input ModelSubscriptionJobAttachmentFilterInput {
+  id: ModelSubscriptionIDInput
+  scheduledJobId: ModelSubscriptionStringInput
+  serviceRequestId: ModelSubscriptionStringInput
+  name: ModelSubscriptionStringInput
+  storagePath: ModelSubscriptionStringInput
+  url: ModelSubscriptionStringInput
+  contentType: ModelSubscriptionStringInput
+  uploadedBy: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionJobAttachmentFilterInput]
+  or: [ModelSubscriptionJobAttachmentFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelJobCommentConnection @aws_iam @aws_cognito_user_pools {
+  items: [JobComment]!
+  nextToken: String
+}
+
+input ModelJobCommentAuthorRoleInput {
+  eq: JobCommentAuthorRole
+  ne: JobCommentAuthorRole
+}
+
+input ModelJobCommentFilterInput {
+  id: ModelIDInput
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  text: ModelStringInput
+  author: ModelStringInput
+  authorRole: ModelJobCommentAuthorRoleInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobCommentFilterInput]
+  or: [ModelJobCommentFilterInput]
+  not: ModelJobCommentFilterInput
+  owner: ModelStringInput
+}
+
+input ModelJobCommentConditionInput {
+  scheduledJobId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  text: ModelStringInput
+  author: ModelStringInput
+  authorRole: ModelJobCommentAuthorRoleInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelJobCommentConditionInput]
+  or: [ModelJobCommentConditionInput]
+  not: ModelJobCommentConditionInput
+  owner: ModelStringInput
+}
+
+input CreateJobCommentInput {
+  id: ID
+  scheduledJobId: String!
+  serviceRequestId: String
+  text: String!
+  author: String!
+  authorRole: JobCommentAuthorRole
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateJobCommentInput {
+  id: ID!
+  scheduledJobId: String
+  serviceRequestId: String
+  text: String
+  author: String
+  authorRole: JobCommentAuthorRole
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteJobCommentInput {
+  id: ID!
+}
+
+input ModelSubscriptionJobCommentFilterInput {
+  id: ModelSubscriptionIDInput
+  scheduledJobId: ModelSubscriptionStringInput
+  serviceRequestId: ModelSubscriptionStringInput
+  text: ModelSubscriptionStringInput
+  author: ModelSubscriptionStringInput
+  authorRole: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionJobCommentFilterInput]
+  or: [ModelSubscriptionJobCommentFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelClientConnection @aws_iam @aws_cognito_user_pools {
+  items: [Client]!
+  nextToken: String
+}
+
+input ModelClientFilterInput {
+  id: ModelIDInput
+  name: ModelStringInput
+  email: ModelStringInput
+  phone: ModelStringInput
+  address: ModelStringInput
+  city: ModelStringInput
+  state: ModelStringInput
+  zipCode: ModelStringInput
+  gpsCoordinates: ModelStringInput
+  outstandingBalance: ModelStringInput
+  notes: ModelStringInput
+  preferenceNotes: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelClientFilterInput]
+  or: [ModelClientFilterInput]
+  not: ModelClientFilterInput
+  owner: ModelStringInput
+}
+
+input ModelClientConditionInput {
+  name: ModelStringInput
+  email: ModelStringInput
+  phone: ModelStringInput
+  address: ModelStringInput
+  city: ModelStringInput
+  state: ModelStringInput
+  zipCode: ModelStringInput
+  gpsCoordinates: ModelStringInput
+  outstandingBalance: ModelStringInput
+  notes: ModelStringInput
+  preferenceNotes: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelClientConditionInput]
+  or: [ModelClientConditionInput]
+  not: ModelClientConditionInput
+  owner: ModelStringInput
+}
+
+input CreateClientInput {
+  id: ID
+  name: String!
+  email: AWSEmail
+  phone: AWSPhone
+  address: String
+  city: String
+  state: String
+  zipCode: String
+  gpsCoordinates: String
+  outstandingBalance: String
+  notes: String
+  preferenceNotes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateClientInput {
+  id: ID!
+  name: String
+  email: AWSEmail
+  phone: AWSPhone
+  address: String
+  city: String
+  state: String
+  zipCode: String
+  gpsCoordinates: String
+  outstandingBalance: String
+  notes: String
+  preferenceNotes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteClientInput {
+  id: ID!
+}
+
+input ModelSubscriptionClientFilterInput {
+  id: ModelSubscriptionIDInput
+  name: ModelSubscriptionStringInput
+  email: ModelSubscriptionStringInput
+  phone: ModelSubscriptionStringInput
+  address: ModelSubscriptionStringInput
+  city: ModelSubscriptionStringInput
+  state: ModelSubscriptionStringInput
+  zipCode: ModelSubscriptionStringInput
+  gpsCoordinates: ModelSubscriptionStringInput
+  outstandingBalance: ModelSubscriptionStringInput
+  notes: ModelSubscriptionStringInput
+  preferenceNotes: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionClientFilterInput]
+  or: [ModelSubscriptionClientFilterInput]
+  owner: ModelStringInput
+}
+
+type ModelServiceHistoryConnection @aws_iam @aws_cognito_user_pools {
+  items: [ServiceHistory]!
+  nextToken: String
+}
+
+input ModelServiceHistoryFilterInput {
+  id: ModelIDInput
+  clientId: ModelStringInput
+  technicianId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  scheduledJobId: ModelStringInput
+  service: ModelStringInput
+  cost: ModelStringInput
+  date: ModelStringInput
+  notes: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelServiceHistoryFilterInput]
+  or: [ModelServiceHistoryFilterInput]
+  not: ModelServiceHistoryFilterInput
+  owner: ModelStringInput
+}
+
+input ModelServiceHistoryConditionInput {
+  clientId: ModelStringInput
+  technicianId: ModelStringInput
+  serviceRequestId: ModelStringInput
+  scheduledJobId: ModelStringInput
+  service: ModelStringInput
+  cost: ModelStringInput
+  date: ModelStringInput
+  notes: ModelStringInput
+  createdAt: ModelStringInput
+  updatedAt: ModelStringInput
+  and: [ModelServiceHistoryConditionInput]
+  or: [ModelServiceHistoryConditionInput]
+  not: ModelServiceHistoryConditionInput
+  owner: ModelStringInput
+}
+
+input CreateServiceHistoryInput {
+  id: ID
+  clientId: String!
+  technicianId: String!
+  serviceRequestId: String
+  scheduledJobId: String
+  service: String!
+  cost: String
+  date: AWSDate
+  notes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input UpdateServiceHistoryInput {
+  id: ID!
+  clientId: String
+  technicianId: String
+  serviceRequestId: String
+  scheduledJobId: String
+  service: String
+  cost: String
+  date: AWSDate
+  notes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+input DeleteServiceHistoryInput {
+  id: ID!
+}
+
+input ModelSubscriptionServiceHistoryFilterInput {
+  id: ModelSubscriptionIDInput
+  clientId: ModelSubscriptionStringInput
+  technicianId: ModelSubscriptionStringInput
+  serviceRequestId: ModelSubscriptionStringInput
+  scheduledJobId: ModelSubscriptionStringInput
+  service: ModelSubscriptionStringInput
+  cost: ModelSubscriptionStringInput
+  date: ModelSubscriptionStringInput
+  notes: ModelSubscriptionStringInput
+  createdAt: ModelSubscriptionStringInput
+  updatedAt: ModelSubscriptionStringInput
+  and: [ModelSubscriptionServiceHistoryFilterInput]
+  or: [ModelSubscriptionServiceHistoryFilterInput]
+  owner: ModelStringInput
+}
+
+input ModelIntKeyConditionInput {
+  eq: Int
+  le: Int
+  lt: Int
+  ge: Int
+  gt: Int
+  between: [Int]
+}

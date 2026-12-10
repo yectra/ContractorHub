@@ -1,4 +1,35 @@
-# React + TypeScript + Vite
+# Contractor SaaS
+
+Field service scheduling, dispatch, and technician execution application built with React, TypeScript, Vite, and AWS Amplify Gen 2.
+
+## AWS Amplify Setup & Configuration
+
+`amplify_outputs.json` is **gitignored** and must never be committed because it contains environment-specific AWS Cognito and AppSync resource identifiers. A structural reference template is provided in [`amplify_outputs.example.json`](./amplify_outputs.example.json).
+
+### Local Development Bootstrap
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Configure your AWS CLI credentials (or AWS profile) for the target sandbox account.
+3. Start the Amplify Gen 2 sandbox to deploy backend resources and generate a local `amplify_outputs.json`:
+   ```bash
+   npx ampx sandbox
+   ```
+4. In a separate terminal, start the frontend dev server:
+   ```bash
+   npm run dev
+   ```
+   > **Note:** If `amplify_outputs.json` was created or replaced after `npm run dev` was already running, restart the Vite dev server (`npm run dev`) so the bundler picks up the new file.
+
+### Local vs. Deployed (CI/CD) Configuration
+
+- **Local (`npx ampx sandbox`)**: Generates `amplify_outputs.json` at the project root for your personal sandbox stack. `src/amplify-config.ts` loads it automatically via Vite (`import.meta.glob`) and calls `Amplify.configure(...)` when valid `auth` / `data` settings are present.
+- **Deployed / CI-CD**: AWS Amplify Hosting / CI pipelines run `ampx pipeline-deploy` (or `ampx generate outputs`) during the build to produce `amplify_outputs.json` before `npm run build` bundles the app.
+- **Missing or Unconfigured Outputs**: If `amplify_outputs.json` does not exist yet or contains `{}` / placeholder values, `src/amplify-config.ts` logs a warning instead of configuring Amplify with empty settings, and `src/main.tsx` renders a non-crashing setup notice instead of mounting Cognito `<Authenticator>`.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

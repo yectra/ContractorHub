@@ -17,7 +17,7 @@ import {
   validateStatusTransition,
   type ActorRole,
   type JobSnapshot,
-} from '../utils/jobStateMachine.ts';
+} from '../utils/jobStateMachine';
 
 export interface JobPersistenceAdapter {
   getScheduledJobByIdOrSrId(id: string): Promise<JobSnapshot | null>;

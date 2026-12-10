@@ -403,6 +403,73 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/amplifyAuth/AdminGroup"
    }
   },
+  "amplifyAuthDispatcherGroupRole692857FE": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRoleWithWebIdentity",
+       "Condition": {
+        "StringEquals": {
+         "cognito-identity.amazonaws.com:aud": {
+          "Ref": "amplifyAuthIdentityPool3FDE84CC"
+         }
+        },
+        "ForAnyValue:StringLike": {
+         "cognito-identity.amazonaws.com:amr": "authenticated"
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Federated": "cognito-identity.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyAuth"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/amplifyAuth/DispatcherGroupRole/Resource"
+   }
+  },
+  "amplifyAuthDispatcherGroup04885D14": {
+   "Type": "AWS::Cognito::UserPoolGroup",
+   "Properties": {
+    "GroupName": "Dispatcher",
+    "Precedence": 1,
+    "RoleArn": {
+     "Fn::GetAtt": [
+      "amplifyAuthDispatcherGroupRole692857FE",
+      "Arn"
+     ]
+    },
+    "UserPoolId": {
+     "Ref": "amplifyAuthUserPool4BA7F805"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/amplifyAuth/DispatcherGroup"
+   }
+  },
   "amplifyAuthTechnicianGroupRole12B02266": {
    "Type": "AWS::IAM::Role",
    "Properties": {
@@ -453,7 +520,7 @@
    "Type": "AWS::Cognito::UserPoolGroup",
    "Properties": {
     "GroupName": "Technician",
-    "Precedence": 1,
+    "Precedence": 2,
     "RoleArn": {
      "Fn::GetAtt": [
       "amplifyAuthTechnicianGroupRole12B02266",
@@ -520,7 +587,7 @@
    "Type": "AWS::Lambda::Function",
    "Properties": {
     "Code": {
-     "ZipFile": "\nconst {\n  AdminAddUserToGroupCommand,\n  CognitoIdentityProviderClient,\n} = require('@aws-sdk/client-cognito-identity-provider');\n\nconst cognitoClient = new CognitoIdentityProviderClient({});\nconst validRoles = ['Admin', 'Technician'];\n\nexports.handler = async (event) => {\n  const customRole = event.request?.userAttributes?.['custom:role'];\n\n  if (!validRoles.includes(customRole)) {\n    console.warn(\n      `User ${event.userName} does not have a valid custom:role. ` +\n        `Received: ${customRole ?? 'undefined'}`\n    );\n    return event;\n  }\n\n  await cognitoClient.send(\n    new AdminAddUserToGroupCommand({\n      UserPoolId: event.userPoolId,\n      Username: event.userName,\n      GroupName: customRole,\n    })\n  );\n\n  console.log(\n    `Successfully added user ${event.userName} to group ${customRole}`\n  );\n\n  return event;\n};\n"
+     "ZipFile": "\nconst {\n  AdminAddUserToGroupCommand,\n  CognitoIdentityProviderClient,\n} = require('@aws-sdk/client-cognito-identity-provider');\n\nconst cognitoClient = new CognitoIdentityProviderClient({});\nconst roleCanonicalMap = {\n  admin: 'Admin',\n  dispatcher: 'Dispatcher',\n  dispatch: 'Dispatcher',\n  technician: 'Technician',\n  tech: 'Technician',\n};\n\nexports.handler = async (event) => {\n  const rawRole = event.request?.userAttributes?.['custom:role'];\n  const canonicalRole =\n    typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined;\n\n  if (!canonicalRole) {\n    console.warn(\n      `User ${event.userName} does not have a valid custom:role. ` +\n        `Received: ${rawRole ?? 'undefined'}`\n    );\n    return event;\n  }\n\n  await cognitoClient.send(\n    new AdminAddUserToGroupCommand({\n      UserPoolId: event.userPoolId,\n      Username: event.userName,\n      GroupName: canonicalRole,\n    })\n  );\n\n  console.log(\n    `Successfully added user ${event.userName} to group ${canonicalRole}`\n  );\n\n  return event;\n};\n"
     },
     "Environment": {
      "Variables": {

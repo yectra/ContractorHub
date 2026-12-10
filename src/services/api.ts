@@ -1,8 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Amplify } from 'aws-amplify';
 import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../amplify/data/resource';
-import outputs from '../../amplify_outputs.json';
+import {
+  outputs,
+  isAmplifyDataConfigured,
+  ensureAmplifyConfigured,
+} from '../amplify-config';
 import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
 import {
   validateRequiredText,
@@ -37,13 +40,11 @@ import {
 export { parseNotesObject, extractChecklistFromNotes };
 
 // Detect if Amplify is configured with a backend
-export const isAmplifyConfigured = Boolean(
-  outputs && Object.keys(outputs).length > 0 && (outputs as any).data?.url
-);
+export const isAmplifyConfigured = isAmplifyDataConfigured;
 
-const introspectionModels = (outputs as any)?.data?.model_introspection?.models || {};
-const introspectionEnums = (outputs as any)?.data?.model_introspection?.enums || {};
-const introspectionMutations = (outputs as any)?.data?.model_introspection?.mutations || {};
+const introspectionModels = outputs?.data?.model_introspection?.models ?? {};
+const introspectionEnums = outputs?.data?.model_introspection?.enums ?? {};
+const introspectionMutations = outputs?.data?.model_introspection?.mutations ?? {};
 
 export const schemaCapabilities = {
   scheduledJobHasVersion: Boolean(introspectionModels?.ScheduledJob?.fields?.version),
@@ -104,23 +105,7 @@ function broadcastJobSync(detail?: Record<string, unknown>) {
   }
 }
 
-/**
- * Ensures Amplify is configured with outputs before any data operations
- */
-export function ensureAmplifyConfigured(): void {
-  try {
-    const config = Amplify.getConfig();
-    if (!config || Object.keys(config).length === 0) {
-      if (outputs && Object.keys(outputs).length > 0) {
-        Amplify.configure(outputs);
-      }
-    }
-  } catch {
-    if (outputs && Object.keys(outputs).length > 0) {
-      Amplify.configure(outputs);
-    }
-  }
-}
+export { ensureAmplifyConfigured };
 
 let cachedClient: ReturnType<typeof generateClient<Schema>> | null = null;
 

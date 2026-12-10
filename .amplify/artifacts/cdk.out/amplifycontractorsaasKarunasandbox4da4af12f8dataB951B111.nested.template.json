@@ -125,6 +125,246 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-notification-lambda/Resource"
    }
   },
+  "joblifecyclelambdaServiceRole81D7A036": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/job-lifecycle-lambda/ServiceRole/Resource"
+   }
+  },
+  "joblifecyclelambdaServiceRoleDefaultPolicyFE1B46D5": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "joblifecyclelambdaServiceRoleDefaultPolicyFE1B46D5",
+    "Roles": [
+     {
+      "Ref": "joblifecyclelambdaServiceRole81D7A036"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/job-lifecycle-lambda/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "joblifecyclelambda2D65FAC6": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "\nconst { DynamoDBClient, GetItemCommand, UpdateItemCommand, ScanCommand } = require('@aws-sdk/client-dynamodb');\n\nconst ddb = new DynamoDBClient({});\n\nconst JOB_STATUS_TRANSITIONS = {\n  Unassigned: ['Scheduled', 'Cancelled'],\n  Scheduled: ['InProgress', 'Cancelled', 'Unassigned'],\n  InProgress: ['Completed', 'Cancelled'],\n  Completed: ['Reopened'],\n  Cancelled: ['Reopened'],\n  Reopened: ['InProgress', 'Scheduled', 'Cancelled'],\n};\n\nfunction normalizeJobStatus(status) {\n  if (!status) return 'Scheduled';\n  const s = String(status).trim();\n  if (s === 'Assigned') return 'Scheduled';\n  if (s === 'In Progress') return 'InProgress';\n  if (s === 'Canceled') return 'Cancelled';\n  return s;\n}\n\nfunction toScheduledJobStatus(c) {\n  return c === 'Unassigned' ? 'Scheduled' : c;\n}\n\nfunction toServiceRequestStatus(c) {\n  return c === 'Scheduled' ? 'Assigned' : c;\n}\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction validateTransition(currentStatus, targetStatus, opts) {\n  const from = normalizeJobStatus(currentStatus);\n  const to = normalizeJobStatus(targetStatus);\n  if (from === to) {\n    if (opts.allowSameStatus) return { valid: true, from, to };\n    return { valid: false, statusCode: 422, code: 'INVALID_STATUS_TRANSITION', error: 'Job is already in ' + from + ' status.' };\n  }\n  const allowed = JOB_STATUS_TRANSITIONS[from] || [];\n  if (!allowed.includes(to)) {\n    const isTerminal = from === 'Completed' || from === 'Cancelled';\n    return {\n      valid: false,\n      statusCode: isTerminal ? 409 : 422,\n      code: isTerminal ? 'TERMINAL_STATUS_LOCKED' : 'INVALID_STATUS_TRANSITION',\n      error: 'Invalid status transition from ' + from + ' to ' + to + '. Allowed: ' + (allowed.join(', ') || 'None'),\n    };\n  }\n  if ((from === 'Completed' || from === 'Cancelled') && to === 'Reopened') {\n    if (opts.role !== 'Admin' && !opts.authorizedToReopen) {\n      return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Reopening requires Dispatcher/Admin authorization.' };\n    }\n  }\n  if (to === 'Cancelled' && opts.role === 'Technician' && !opts.authorizedToCancel) {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Job cancellation requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Unassigned' || to === 'Scheduled') && opts.role === 'Technician') {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Rescheduling or unassigning requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Cancelled' || to === 'Reopened') && !(opts.reason || '').trim()) {\n    return { valid: false, statusCode: 422, code: 'REASON_REQUIRED', error: 'A reason is required when transitioning to ' + to + '.' };\n  }\n  if ((to === 'Completed' || to === 'Cancelled' || to === 'Reopened') && opts.confirmed === false) {\n    return { valid: false, statusCode: 422, code: 'CONFIRMATION_REQUIRED', error: 'Explicit confirmation is required for ' + to + '.' };\n  }\n  return { valid: true, from, to };\n}\n\nasync function getItemById(tableName, id) {\n  if (!tableName || !id) return null;\n  const res = await ddb.send(new GetItemCommand({ TableName: tableName, Key: { id: { S: id } } }));\n  return fromAttr(res.Item);\n}\n\nasync function findScheduledJob(tableName, id) {\n  const direct = await getItemById(tableName, id);\n  if (direct) return direct;\n  if (!tableName) return null;\n  const scan = await ddb.send(new ScanCommand({\n    TableName: tableName,\n    FilterExpression: 'serviceRequestId = :srId',\n    ExpressionAttributeValues: { ':srId': { S: id } },\n    Limit: 1,\n  }));\n  return scan.Items && scan.Items.length > 0 ? fromAttr(scan.Items[0]) : null;\n}\n\nexports.handler = async (event) => {\n  const scheduledTable = process.env.SCHEDULED_JOB_TABLE;\n  const srTable = process.env.SERVICE_REQUEST_TABLE;\n  const args = event && event.arguments ? event.arguments : {};\n  const fieldName = (event && event.info && event.info.fieldName) || (event && event.fieldName);\n  const groups = (event && event.identity && event.identity.groups) || [];\n  const role = groups.some((g) => ['admin', 'dispatcher'].includes(String(g).toLowerCase()))\n    ? 'Admin'\n    : (args.userRole || 'Technician');\n\n  try {\n    const jobId = String(args.jobId || '');\n    const existingJob = await findScheduledJob(scheduledTable, jobId);\n    const existingSr = await getItemById(srTable, (existingJob && existingJob.serviceRequestId) || jobId);\n    const primary = existingJob || existingSr;\n\n    if (!primary) {\n      return { success: false, statusCode: 404, code: 'NOT_FOUND', error: 'Job not found', jobJson: null, latestJobJson: null };\n    }\n\n    const latestMerged = { ...(existingSr || {}), ...(existingJob || {}), version: (primary.version || 1) };\n\n    const expectedVersion = args.expectedVersion;\n    const expectedUpdatedAt = args.expectedUpdatedAt;\n    const actualVersion = primary.version || 1;\n\n    if ((expectedVersion !== undefined && expectedVersion !== null && actualVersion !== expectedVersion) ||\n        (expectedUpdatedAt && primary.updatedAt && primary.updatedAt !== expectedUpdatedAt)) {\n      return {\n        success: false,\n        statusCode: 409,\n        code: 'VERSION_CONFLICT',\n        error: 'This job was modified by another user. Please reload the latest state.',\n        jobJson: null,\n        latestJobJson: JSON.stringify(latestMerged),\n      };\n    }\n\n    const isStatusMutation = fieldName === 'transitionJobStatus';\n    const patch = isStatusMutation\n      ? { status: args.targetStatus }\n      : JSON.parse(args.patchJson || '{}');\n\n    if (patch.status !== undefined) {\n      const check = validateTransition(primary.status, patch.status, {\n        role,\n        reason: args.reason || patch.statusReason,\n        confirmed: args.confirmed !== false && patch.confirmed !== false,\n        allowSameStatus: !isStatusMutation,\n      });\n      if (!check.valid) {\n        return {\n          success: false,\n          statusCode: check.statusCode,\n          code: check.code,\n          error: check.error,\n          jobJson: null,\n          latestJobJson: JSON.stringify(latestMerged),\n        };\n      }\n    }\n\n    const nowIso = new Date().toISOString();\n    const nextVersion = actualVersion + 1;\n\n    if (existingJob && scheduledTable) {\n      const targetJobStatus = patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : existingJob.status;\n      const condExpr = existingJob.version !== undefined\n        ? 'attribute_exists(id) AND #v = :expV'\n        : 'attribute_exists(id)';\n      const exprNames = { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' };\n      const exprVals = {\n        ':st': { S: targetJobStatus },\n        ':ua': { S: nowIso },\n        ':nv': { N: String(nextVersion) },\n      };\n      if (existingJob.version !== undefined) {\n        exprVals[':expV'] = { N: String(existingJob.version) };\n      }\n\n      const sets = ['#st = :st', '#ua = :ua', '#v = :nv'];\n      if (args.reason || patch.statusReason) {\n        exprNames['#sr'] = 'statusReason';\n        exprVals[':sr'] = { S: String(args.reason || patch.statusReason) };\n        sets.push('#sr = :sr');\n      }\n      if (patch.notes !== undefined) {\n        exprNames['#nt'] = 'notes';\n        exprVals[':nt'] = { S: String(patch.notes) };\n        sets.push('#nt = :nt');\n      }\n\n      try {\n        await ddb.send(new UpdateItemCommand({\n          TableName: scheduledTable,\n          Key: { id: { S: existingJob.id } },\n          UpdateExpression: 'SET ' + sets.join(', '),\n          ConditionExpression: condExpr,\n          ExpressionAttributeNames: exprNames,\n          ExpressionAttributeValues: exprVals,\n        }));\n      } catch (err) {\n        if (err && err.name === 'ConditionalCheckFailedException') {\n          const freshJob = await findScheduledJob(scheduledTable, existingJob.id);\n          return {\n            success: false,\n            statusCode: 409,\n            code: 'VERSION_CONFLICT',\n            error: 'Concurrent update conflict detected while saving.',\n            jobJson: null,\n            latestJobJson: JSON.stringify(freshJob || latestMerged),\n          };\n        }\n        throw err;\n      }\n    }\n\n    if (existingSr && srTable) {\n      const targetSrStatus = patch.status ? toServiceRequestStatus(normalizeJobStatus(patch.status)) : existingSr.status;\n      await ddb.send(new UpdateItemCommand({\n        TableName: srTable,\n        Key: { id: { S: existingSr.id } },\n        UpdateExpression: 'SET #st = :st, #ua = :ua, #v = :nv',\n        ExpressionAttributeNames: { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' },\n        ExpressionAttributeValues: {\n          ':st': { S: targetSrStatus },\n          ':ua': { S: nowIso },\n          ':nv': { N: String((existingSr.version || 1) + 1) },\n        },\n      }));\n    }\n\n    const updatedMerged = {\n      ...latestMerged,\n      ...patch,\n      status: patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : latestMerged.status,\n      version: nextVersion,\n      updatedAt: nowIso,\n    };\n\n    return {\n      success: true,\n      statusCode: 200,\n      code: null,\n      error: null,\n      jobJson: JSON.stringify(updatedMerged),\n      latestJobJson: null,\n    };\n  } catch (err) {\n    return {\n      success: false,\n      statusCode: 500,\n      code: 'SERVER_ERROR',\n      error: err && err.message ? err.message : 'Internal server error',\n      jobJson: null,\n      latestJobJson: null,\n    };\n  }\n};\n"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_NODEJS_CONNECTION_REUSE_ENABLED": "1",
+      "SCHEDULED_JOB_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "SERVICE_REQUEST_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "AMPLIFY_SSM_ENV_CONFIG": "{}"
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "joblifecyclelambdaServiceRole81D7A036",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs20.x",
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "job-lifecycle-lambda"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "DependsOn": [
+    "joblifecyclelambdaServiceRoleDefaultPolicyFE1B46D5",
+    "joblifecyclelambdaServiceRole81D7A036"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/job-lifecycle-lambda/Resource"
+   }
+  },
   "amplifyDataGraphQLAPI42A6FA33": {
    "Type": "AWS::AppSync::GraphQLApi",
    "Properties": {
@@ -175,7 +415,7 @@
      ]
     },
     "DefinitionS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/50e904b847e716e296651a906e81be2dd726c156e67a10a69567dd06da9e98c9.graphql"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/03c550f61f55d1a76636a14df2985dd36771c1512f67a9668454737088ab8acc.graphql"
     }
    },
    "UpdateReplacePolicy": "Delete",
@@ -256,6 +496,99 @@
     "aws:asset:property": "TemplateURL"
    }
   },
+  "amplifyDataUserProfileNestedStackUserProfileNestedStackResource1B3713C5": {
+   "Type": "AWS::CloudFormation::Stack",
+   "Properties": {
+    "Parameters": {
+     "DynamoDBModelTableReadIOPS": {
+      "Ref": "DynamoDBModelTableReadIOPS"
+     },
+     "DynamoDBModelTableWriteIOPS": {
+      "Ref": "DynamoDBModelTableWriteIOPS"
+     },
+     "DynamoDBBillingMode": {
+      "Ref": "DynamoDBBillingMode"
+     },
+     "DynamoDBEnablePointInTimeRecovery": {
+      "Ref": "DynamoDBEnablePointInTimeRecovery"
+     },
+     "DynamoDBEnableServerSideEncryption": {
+      "Ref": "DynamoDBEnableServerSideEncryption"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD": {
+      "Fn::GetAtt": [
+       "amplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResource86290833",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPI42A6FA33",
+       "ApiId"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPINONEDS684BF699",
+       "Name"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     }
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyData"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "TemplateURL": {
+     "Fn::Join": [
+      "",
+      [
+       "https://s3.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".",
+       {
+        "Ref": "AWS::URLSuffix"
+       },
+       "/",
+       {
+        "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+       },
+       "/8d951097459bc6bddcfbf06ab8d0a0174fc9ba4831e8187686235e96670716ce.json"
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "amplifyDataGraphQLAPITransformerSchemaFF50A789"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile.NestedStack/UserProfile.NestedStackResource",
+    "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataUserProfile924274E2.nested.template.json",
+    "aws:asset:property": "TemplateURL"
+   }
+  },
   "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC": {
    "Type": "AWS::CloudFormation::Stack",
    "Properties": {
@@ -333,7 +666,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/96a9f0dcefff68a23174bbfa295a38ea0ea8e5cd592d4fb8272e0e6ecfd23ab8.json"
+       "/567bc12dd78712171925f68f75fcf484fa80acf6445c53483f0b3bd6f7e3a801.json"
       ]
      ]
     }
@@ -426,7 +759,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/296aa14b83be8cab969cce1e185abdb897c91341993e525ac47606e65dbeee7f.json"
+       "/96a10da9acf4b474eb5178af9f45479d1e7fd5d7d6ddb8fb17166b118a77a618.json"
       ]
      ]
     }
@@ -519,7 +852,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/5bbf5ee297d56557bd1c4c037e60673288143105e137e46d7775f4d12d28604f.json"
+       "/0411c182aaafa29c5c1157d4cb638701c7c60720a7185082305f760da1f22d38.json"
       ]
      ]
     }
@@ -532,6 +865,285 @@
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob.NestedStack/ScheduledJob.NestedStackResource",
     "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobEE722EA3.nested.template.json",
+    "aws:asset:property": "TemplateURL"
+   }
+  },
+  "amplifyDataJobChecklistItemNestedStackJobChecklistItemNestedStackResource7A78322E": {
+   "Type": "AWS::CloudFormation::Stack",
+   "Properties": {
+    "Parameters": {
+     "DynamoDBModelTableReadIOPS": {
+      "Ref": "DynamoDBModelTableReadIOPS"
+     },
+     "DynamoDBModelTableWriteIOPS": {
+      "Ref": "DynamoDBModelTableWriteIOPS"
+     },
+     "DynamoDBBillingMode": {
+      "Ref": "DynamoDBBillingMode"
+     },
+     "DynamoDBEnablePointInTimeRecovery": {
+      "Ref": "DynamoDBEnablePointInTimeRecovery"
+     },
+     "DynamoDBEnableServerSideEncryption": {
+      "Ref": "DynamoDBEnableServerSideEncryption"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD": {
+      "Fn::GetAtt": [
+       "amplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResource86290833",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPI42A6FA33",
+       "ApiId"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPINONEDS684BF699",
+       "Name"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     }
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyData"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "TemplateURL": {
+     "Fn::Join": [
+      "",
+      [
+       "https://s3.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".",
+       {
+        "Ref": "AWS::URLSuffix"
+       },
+       "/",
+       {
+        "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+       },
+       "/aaf6e65b2ee986f69dc0f29bd3fca958844cabc72e349d967a17160ddc11a4f8.json"
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "amplifyDataGraphQLAPITransformerSchemaFF50A789"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/JobChecklistItem.NestedStack/JobChecklistItem.NestedStackResource",
+    "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataJobChecklistItem43E50F47.nested.template.json",
+    "aws:asset:property": "TemplateURL"
+   }
+  },
+  "amplifyDataJobAttachmentNestedStackJobAttachmentNestedStackResourceD8699FE9": {
+   "Type": "AWS::CloudFormation::Stack",
+   "Properties": {
+    "Parameters": {
+     "DynamoDBModelTableReadIOPS": {
+      "Ref": "DynamoDBModelTableReadIOPS"
+     },
+     "DynamoDBModelTableWriteIOPS": {
+      "Ref": "DynamoDBModelTableWriteIOPS"
+     },
+     "DynamoDBBillingMode": {
+      "Ref": "DynamoDBBillingMode"
+     },
+     "DynamoDBEnablePointInTimeRecovery": {
+      "Ref": "DynamoDBEnablePointInTimeRecovery"
+     },
+     "DynamoDBEnableServerSideEncryption": {
+      "Ref": "DynamoDBEnableServerSideEncryption"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD": {
+      "Fn::GetAtt": [
+       "amplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResource86290833",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPI42A6FA33",
+       "ApiId"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPINONEDS684BF699",
+       "Name"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     }
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyData"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "TemplateURL": {
+     "Fn::Join": [
+      "",
+      [
+       "https://s3.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".",
+       {
+        "Ref": "AWS::URLSuffix"
+       },
+       "/",
+       {
+        "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+       },
+       "/e89183649cfb5de37988c5f1d8f8ee5bb6ff703ddb8e8faafa549c9e9c22fc17.json"
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "amplifyDataGraphQLAPITransformerSchemaFF50A789"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/JobAttachment.NestedStack/JobAttachment.NestedStackResource",
+    "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataJobAttachmentC23F86E6.nested.template.json",
+    "aws:asset:property": "TemplateURL"
+   }
+  },
+  "amplifyDataJobCommentNestedStackJobCommentNestedStackResource99214BF7": {
+   "Type": "AWS::CloudFormation::Stack",
+   "Properties": {
+    "Parameters": {
+     "DynamoDBModelTableReadIOPS": {
+      "Ref": "DynamoDBModelTableReadIOPS"
+     },
+     "DynamoDBModelTableWriteIOPS": {
+      "Ref": "DynamoDBModelTableWriteIOPS"
+     },
+     "DynamoDBBillingMode": {
+      "Ref": "DynamoDBBillingMode"
+     },
+     "DynamoDBEnablePointInTimeRecovery": {
+      "Ref": "DynamoDBEnablePointInTimeRecovery"
+     },
+     "DynamoDBEnableServerSideEncryption": {
+      "Ref": "DynamoDBEnableServerSideEncryption"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD": {
+      "Fn::GetAtt": [
+       "amplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResource86290833",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPI42A6FA33",
+       "ApiId"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPINONEDS684BF699",
+       "Name"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     }
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyData"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "TemplateURL": {
+     "Fn::Join": [
+      "",
+      [
+       "https://s3.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".",
+       {
+        "Ref": "AWS::URLSuffix"
+       },
+       "/",
+       {
+        "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+       },
+       "/6a22582a36713f1a4684f6c3aaf582e5f3081e8cfbe34b0d411673c565607a6a.json"
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "amplifyDataGraphQLAPITransformerSchemaFF50A789"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/JobComment.NestedStack/JobComment.NestedStackResource",
+    "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataJobCommentFE80C805.nested.template.json",
     "aws:asset:property": "TemplateURL"
    }
   },
@@ -612,7 +1224,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/436013a40c23ab29848edfcf710f75e84663f037289b521b44c39c64e704995a.json"
+       "/e2eb780feada07127a2defbe05690cd192134015f0634670c082f8ca9cd97953.json"
       ]
      ]
     }
@@ -705,7 +1317,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/fe977b0bcb207e435b8fa34df6a7eb4fcec339617234d55ece26da909448bdb8.json"
+       "/8d91a88a9fc4b40476e2bce275f9f5f7e3f0d269c6eb09f289cf675a9c106cc7.json"
       ]
      ]
     }
@@ -746,6 +1358,12 @@
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
       "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
      },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DArn": {
+      "Fn::GetAtt": [
+       "joblifecyclelambda2D65FAC6",
+       "Arn"
+      ]
+     },
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
       "Fn::GetAtt": [
        "amplifyDataGraphQLAPINONEDS684BF699",
@@ -783,7 +1401,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/23d777a67fc616259dc66a58c45eb7262ab04ebfb59ad1b81ade0be5bea292f6.json"
+       "/02e044f509f7b1a7a5d43ca824db07b0859c940d6da5d3a63af87756dcfefb1a.json"
       ]
      ]
     }
@@ -797,122 +1415,6 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack.NestedStack/FunctionDirectiveStack.NestedStackResource",
     "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataFunctionDirectiveStack3B7D8CE4.nested.template.json",
     "aws:asset:property": "TemplateURL"
-   }
-  },
-  "amplifyDataAuthRolePolicy01567A5654": {
-   "Type": "AWS::IAM::ManagedPolicy",
-   "Properties": {
-    "Description": "",
-    "Path": "/",
-    "PolicyDocument": {
-     "Statement": [
-      {
-       "Action": "appsync:GraphQL",
-       "Effect": "Allow",
-       "Resource": [
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendEmailNotification"
-          }
-         ]
-        },
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendNotification"
-          }
-         ]
-        }
-       ]
-      }
-     ],
-     "Version": "2012-10-17"
-    },
-    "Roles": [
-     {
-      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
-     }
-    ]
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/AuthRolePolicy01/Resource"
-   }
-  },
-  "amplifyDataUnauthRolePolicy01355B9DCF": {
-   "Type": "AWS::IAM::ManagedPolicy",
-   "Properties": {
-    "Description": "",
-    "Path": "/",
-    "PolicyDocument": {
-     "Statement": [
-      {
-       "Action": "appsync:GraphQL",
-       "Effect": "Allow",
-       "Resource": [
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendEmailNotification"
-          }
-         ]
-        },
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendNotification"
-          }
-         ]
-        }
-       ]
-      }
-     ],
-     "Version": "2012-10-17"
-    },
-    "Roles": [
-     {
-      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
-     }
-    ]
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UnauthRolePolicy01/Resource"
    }
   },
   "amplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsBucket9CCB4ACA": {
@@ -1088,7 +1590,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "bd10d600de8f7823adab51dfe562599b88e15c0eb313e5fc0807952f2a30c6b8.zip"
+     "f5fa7b85a7e28e1913db05cb1f778ee56e3c4642316e9af1bcf0e5a37cafe5c3.zip"
     ],
     "SourceMarkers": [
      {}
@@ -1596,7 +2098,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "72693e73d7bec0f00a711561cb621cb318b3c87714a904c578ebdd7d77bca87c.zip"
+     "f0e7096e477dff65c5adf3f8b297af99a95e51e2b52f41c4e54b2fedf915d4ec.zip"
     ],
     "SourceMarkers": [
      {}
@@ -1692,7 +2194,7 @@
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTU8jMQz9LfSchlIQK+1taAUXProdaS8IVW7GDGnzMcQeShXNf0fJlLbsnhAnv/fm2fHYHsvxr5EcncCGhqpaD41eyniPxFiVDGotYEOLaMAuK5DxunWKtXdi8uyO8S1sMfzFQImX2tUG2e8dndBgZZx7g8mc48wbrbaJ7tAdOKixOuhfhE5A09DWKRlvAjQvr6Zo9BVQLpiVP7dFo49YqV7Qgrj3DqfAUPo2qOw+sE7Q+SICETLJIgVRYWP81qJjedWqNfJ0LyS3jL2aX+5hKtmjxziw+l27we/B8TTTAOlc5k+0q1q07KdokPFhuULFNOjEj7Kfdt0cxnfMv9FZn1AyMKaf/l5j/yc/dYLIylhy0K6eQQCLjCHv/ZN0nZgj9fvJWygZau3qZOpvcNISe7s3pRv6xP1lLkw6wAVsSBktiw1NjM43+eWhf+rMgn/TFYa0zE44X6Fc0enb+EKeXcrRyYq0HobWsbYo5338ANrF6ZIuAwAA"
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTW8TQQz9Lc15MoQUgcRtmwguVQlZiQuqImfWpE7mYxl7G6LR/nc0M20a4FRx8nveZ4/XfnM9/zDTsys48tR0h6mlrU53yIJdK2AOCo68SRbctgOdPg3eCAWvFj/8Jb6FE8ZvGDnzlvzOooSzYlQETqd1sJjFJa6CJXPKtKJRQd/zyRudPkfoH37apqcb4FJRMl9vm54uWGse0IG6Cx6XINCGIZqifmGj4utNAmYU1k0OqsPehpNDL/pmMAeU5TmR1TrVbHm5wtyyou9p4ugX+cnHyeW68ob4WpdP/NS1GSQs0aLgl+0ejfBkVP9Vff80zcveLvkrJqsFrYBg/unXDfZv8f2omJ1OrUTyuxVEcCgYy2GfyTiqNXK9T7lCK7Ajv8uiarLFwBLcWZRN8oyr9TY2O2wDRzaWdHPkhaViuj8e+qvPKoZH6jDmY47Khw71nt88zt/pt+/17GrPRNM4eCGHel3jb+b0kocPAwAA"
    },
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/CDKMetadata/Default"
@@ -2021,6 +2523,11 @@
   "amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref": {
    "Value": {
     "Ref": "sendnotificationlambdaD10EB6D8"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef": {
+   "Value": {
+    "Ref": "joblifecyclelambda2D65FAC6"
    }
   },
   "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {

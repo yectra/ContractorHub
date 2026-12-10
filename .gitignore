@@ -14,6 +14,9 @@
 # AWS / Cloud Provider local configurations & legacy exports
 .aws/
 aws-exports.js
+amplify_outputs.json
+amplify_outputs*.json
+!amplify_outputs.example.json
 
 # ==============================================================================
 # Dependencies

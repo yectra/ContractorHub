@@ -1,5 +1,9 @@
 // 1. Ensure Amplify is configured first before any service or component is imported/evaluated
-import './amplify-config';
+import {
+  amplifyConfigError,
+  ensureAmplifyConfigured,
+  isAmplifyAuthConfigured,
+} from './amplify-config';
 
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,6 +17,7 @@ import '@aws-amplify/ui-react/styles.css';
 import './index.css';
 import App from './App';
 import Providers from './app/providers';
+import AmplifyConfigFallback from './components/common/AmplifyConfigFallback';
 import { AuthRoleProvider } from './contexts/AuthRoleProvider';
 import styles from './styles/UI/RoleUI.module.scss';
 
@@ -98,18 +103,26 @@ const services = {
   },
 };
 
+const isAuthConfigured = ensureAmplifyConfigured() && isAmplifyAuthConfigured;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Authenticator
-      formFields={formFields}
-      components={authComponents}
-      services={services}
-    >
+    {isAuthConfigured ? (
+      <Authenticator
+        formFields={formFields}
+        components={authComponents}
+        services={services}
+      >
+        <Providers>
+          <AuthRoleProvider>
+            <App />
+          </AuthRoleProvider>
+        </Providers>
+      </Authenticator>
+    ) : (
       <Providers>
-        <AuthRoleProvider>
-          <App />
-        </AuthRoleProvider>
+        <AmplifyConfigFallback configError={amplifyConfigError} />
       </Providers>
-    </Authenticator>
+    )}
   </StrictMode>,
 );

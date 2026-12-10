@@ -144,7 +144,7 @@
    }
   },
   "groups": {
-   "Value": "[{\"Admin\":{\"precedence\":0}},{\"Technician\":{\"precedence\":1}}]"
+   "Value": "[{\"Admin\":{\"precedence\":0}},{\"Dispatcher\":{\"precedence\":1}},{\"Technician\":{\"precedence\":2}}]"
   },
   "definedFunctions": {
    "Value": {
@@ -163,6 +163,13 @@
        "Fn::GetAtt": [
         "data7552DF31",
         "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref"
+       ]
+      },
+      "\",\"",
+      {
+       "Fn::GetAtt": [
+        "data7552DF31",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef"
        ]
       },
       "\"]"
@@ -265,7 +272,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/5d1759fcf2785d29d229ed55ad28f00b8e8040e39a3c58822d5068cbed34df0f.json"
+       "/91b22f968f3ef4a00bcd287a5207d4de38984373707febb83ba58d3c64d05369.json"
       ]
      ]
     }
@@ -333,7 +340,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/7aa189ba39ec938ceef310f3a88835681ad21fc2ce0e8af00b3cb13382e382d2.json"
+       "/ec328b466ca7e673ab6e610521b0a7f3813d813898be18940bcd7a667231f336.json"
       ]
      ]
     }
