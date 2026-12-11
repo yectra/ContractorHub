@@ -75,15 +75,15 @@ export const ActionMenuButton = styled((props: IconButtonProps) => (
     <MoreVertIcon fontSize={props.size === 'large' ? 'medium' : props.size} />
   </IconButton>
 ))(({ theme }) => ({
-  color: '#9ca3af',
+  color: theme.palette.semantic.actionMenu.icon,
   '&:hover': {
-    backgroundColor: theme.palette.action.hover,
+    backgroundColor: theme.palette.semantic.actionMenu.hover,
   },
 }));
 
 export const StatusChip = styled(Chip)(({ theme }) => ({
-  backgroundColor: '#ecfdf5',
-  color: '#065f46',
+  backgroundColor: theme.palette.semantic.statusChip.background,
+  color: theme.palette.semantic.statusChip.text,
   fontSize: '13px',
   fontWeight: 600,
   borderRadius: '999px',

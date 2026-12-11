@@ -11,6 +11,19 @@ declare module '@mui/material/styles' {
       hover: string;
       selected: string;
     };
+    semantic: {
+      statusChip: {
+        background: string;
+        text: string;
+      };
+      actionMenu: {
+        icon: string;
+        hover: string;
+      };
+      formLabel: {
+        text: string;
+      };
+    };
   }
 
   interface PaletteOptions {
@@ -22,6 +35,19 @@ declare module '@mui/material/styles' {
       rowOdd?: string;
       hover?: string;
       selected?: string;
+    };
+    semantic?: {
+      statusChip?: {
+        background?: string;
+        text?: string;
+      };
+      actionMenu?: {
+        icon?: string;
+        hover?: string;
+      };
+      formLabel?: {
+        text?: string;
+      };
     };
   }
 }
@@ -84,6 +110,19 @@ const theme = createTheme({
       rowOdd: '#f1f5f9',
       hover: '#e2e8f0',
       selected: '#dbeafe',
+    },
+    semantic: {
+      statusChip: {
+        background: '#ecfdf5',
+        text: '#065f46',
+      },
+      actionMenu: {
+        icon: '#9ca3af',
+        hover: '#f1f5f9',
+      },
+      formLabel: {
+        text: '#374151',
+      },
     },
     text: {
       primary: '#0f172a',
@@ -238,11 +277,11 @@ const theme = createTheme({
     },
     MuiFormLabel: {
       styleOverrides: {
-        root: {
+        root: ({ theme }) => ({
           fontSize: '0.875rem',
-          color: '#374151',
+          color: theme.palette.semantic.formLabel.text,
           fontWeight: 500,
-        },
+        }),
       },
     },
     MuiTableCell: {

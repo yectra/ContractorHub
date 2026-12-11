@@ -25,10 +25,10 @@ export const StyledSelect = styled((props: SelectProps) => (
   },
 }));
 
-export const FormLabel = styled(Typography)(() => ({
+export const FormLabel = styled(Typography)(({ theme }) => ({
   fontSize: '12px',
   fontWeight: 500,
-  color: '#374151',
+  color: theme.palette.semantic.formLabel.text,
   letterSpacing: '0.2px',
   textTransform: 'uppercase',
   marginBottom: '8px',
