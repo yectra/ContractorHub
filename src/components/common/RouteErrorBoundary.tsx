@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useRouteError, isRouteErrorResponse, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button } from '@mui/material';
 import PriorityHighIcon from '@mui/icons-material/PriorityHigh';
@@ -9,23 +9,29 @@ import NotFoundPage from '../../app/NotFoundPage';
 export const RouteErrorBoundary: React.FC = () => {
   const error = useRouteError();
   const navigate = useNavigate();
+  const isNotFound = isRouteErrorResponse(error) && error.status === 404;
+  const routeStatus = isRouteErrorResponse(error) ? error.status : undefined;
 
-  // If this is an actual 404 HTTP/route response, render the standard NotFoundPage
-  if (isRouteErrorResponse(error) && error.status === 404) {
-    return <NotFoundPage />;
-  }
+  useEffect(() => {
+    if (isNotFound) return;
 
-  // Log runtime errors for diagnostic tracking
-  console.error('[RouteErrorBoundary caught runtime error]:', error);
+    // Keep diagnostics useful without logging raw messages, response data, or tokens.
+    console.error('[RouteErrorBoundary] Route failed.', {
+      type: routeStatus === undefined ? 'runtime' : 'route-response',
+      status: routeStatus,
+      errorName: error instanceof Error ? error.name : undefined,
+    });
+  }, [error, isNotFound, routeStatus]);
+
+  // Only route responses with status 404 should render the not-found experience.
+  if (isNotFound) return <NotFoundPage />;
 
   const errorMessage =
-    error instanceof Error
-      ? error.message
-      : isRouteErrorResponse(error)
-      ? `${error.status} ${error.statusText}`
-      : typeof error === 'string'
-      ? error
-      : 'An unexpected application error occurred.';
+    routeStatus === 401 || routeStatus === 403
+      ? 'Your session may have expired or you may not have access to this page. Try again or return home.'
+      : routeStatus !== undefined
+        ? 'This page could not be loaded. Try again or return home.'
+        : 'An unexpected error interrupted this page. Try again or return home.';
 
   return (
     <Box
@@ -78,10 +84,10 @@ export const RouteErrorBoundary: React.FC = () => {
             variant="contained"
             color="primary"
             startIcon={<SpeedIcon />}
-            onClick={() => navigate('/admin')}
+            onClick={() => navigate('/')}
             sx={{ textTransform: 'none', fontWeight: 600 }}
           >
-            Go to Dispatch Board
+            Go to Home
           </Button>
           <Button
             variant="outlined"
