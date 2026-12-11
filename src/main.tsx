@@ -1,8 +1,7 @@
 // 1. Ensure Amplify is configured first before any service or component is imported/evaluated
 import {
-  amplifyConfigError,
   ensureAmplifyConfigured,
-  isAmplifyAuthConfigured,
+  getAmplifyConfigStatus,
 } from './amplify-config';
 
 import { StrictMode, useState } from 'react';
@@ -103,11 +102,29 @@ const services = {
   },
 };
 
-const isAuthConfigured = ensureAmplifyConfigured() && isAmplifyAuthConfigured;
+let isAmplifyReady: boolean;
+let amplifyInitErrors: string[] = [];
+
+try {
+  const configured = ensureAmplifyConfigured();
+  const status = getAmplifyConfigStatus();
+  isAmplifyReady = configured && status.configured;
+  if (!isAmplifyReady) {
+    amplifyInitErrors = status.configureError
+      ? Array.from(new Set([...status.errors, status.configureError]))
+      : status.errors;
+  }
+} catch (err) {
+  const message =
+    err instanceof Error ? err.message : 'Unexpected Amplify configuration error.';
+  console.error('[Amplify] Configuration failed during app bootstrap:', err);
+  isAmplifyReady = false;
+  amplifyInitErrors = [message];
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isAuthConfigured ? (
+    {isAmplifyReady ? (
       <Authenticator
         formFields={formFields}
         components={authComponents}
@@ -121,7 +138,10 @@ createRoot(document.getElementById('root')!).render(
       </Authenticator>
     ) : (
       <Providers>
-        <AmplifyConfigFallback configError={amplifyConfigError} />
+        <AmplifyConfigFallback
+          configError={amplifyInitErrors[0] ?? null}
+          validationErrors={amplifyInitErrors}
+        />
       </Providers>
     )}
   </StrictMode>,

@@ -40,6 +40,21 @@ export interface AmplifyOutputs {
   [key: string]: unknown;
 }
 
+export interface AmplifyValidationResult {
+  isValid: boolean;
+  authValid: boolean;
+  dataValid: boolean;
+  errors: string[];
+}
+
+export interface AmplifyConfigStatus {
+  configured: boolean;
+  authValid: boolean;
+  dataValid: boolean;
+  errors: string[];
+  configureError: string | null;
+}
+
 type AmplifyConfigureInput = Parameters<typeof Amplify.configure>[0];
 
 type AmplifyJsonModule = AmplifyOutputs & { default?: AmplifyOutputs };
@@ -72,32 +87,91 @@ function isConfiguredString(value: unknown): value is string {
   );
 }
 
+function isValidHttpsUrl(value: unknown): value is string {
+  if (!isConfiguredString(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function validateAmplifyOutputs(candidate: unknown): AmplifyValidationResult {
+  if (!isPlainRecord(candidate) || Object.keys(candidate).length === 0) {
+    return {
+      isValid: false,
+      authValid: false,
+      dataValid: false,
+      errors: [
+        'amplify_outputs.json is missing, empty ({}), or not a valid JSON object.',
+      ],
+    };
+  }
+
+  const errors: string[] = [];
+
+  const auth = candidate.auth;
+  let authValid = true;
+  if (!isPlainRecord(auth)) {
+    authValid = false;
+    errors.push('Missing or invalid "auth" section in amplify_outputs.json.');
+  } else {
+    if (!isConfiguredString(auth.user_pool_id)) {
+      authValid = false;
+      errors.push('Missing or placeholder "auth.user_pool_id".');
+    }
+    if (!isConfiguredString(auth.user_pool_client_id)) {
+      authValid = false;
+      errors.push('Missing or placeholder "auth.user_pool_client_id".');
+    }
+    if (!isConfiguredString(auth.aws_region)) {
+      authValid = false;
+      errors.push('Missing or placeholder "auth.aws_region".');
+    }
+  }
+
+  const data = candidate.data;
+  let dataValid = true;
+  if (!isPlainRecord(data)) {
+    dataValid = false;
+    errors.push('Missing or invalid "data" section in amplify_outputs.json.');
+  } else {
+    if (!isValidHttpsUrl(data.url)) {
+      dataValid = false;
+      errors.push('Missing or invalid HTTPS "data.url" endpoint.');
+    }
+    if (!isConfiguredString(data.aws_region)) {
+      dataValid = false;
+      errors.push('Missing or placeholder "data.aws_region".');
+    }
+  }
+
+  return {
+    isValid: authValid && dataValid && errors.length === 0,
+    authValid,
+    dataValid,
+    errors,
+  };
+}
+
 export function hasValidAuthConfig(config: AmplifyOutputs): boolean {
-  const auth = config.auth;
-  if (!isPlainRecord(auth)) return false;
-  return (
-    isConfiguredString(auth.user_pool_id) &&
-    isConfiguredString(auth.user_pool_client_id) &&
-    isConfiguredString(auth.aws_region)
-  );
+  return validateAmplifyOutputs(config).authValid;
 }
 
 export function hasValidDataConfig(config: AmplifyOutputs): boolean {
-  const data = config.data;
-  if (!isPlainRecord(data)) return false;
-  return (
-    isConfiguredString(data.url) &&
-    data.url.startsWith('https://') &&
-    isConfiguredString(data.aws_region)
-  );
+  return validateAmplifyOutputs(config).dataValid;
 }
 
 export const outputs: AmplifyOutputs = isPlainRecord(rawOutputs) ? rawOutputs : {};
-export const isAmplifyAuthConfigured = hasValidAuthConfig(outputs);
-export const isAmplifyDataConfigured = hasValidDataConfig(outputs);
-export const isAmplifyConfigured = isAmplifyAuthConfigured || isAmplifyDataConfigured;
+const initialValidation = validateAmplifyOutputs(outputs);
+
+export const isAmplifyAuthConfigured = initialValidation.authValid;
+export const isAmplifyDataConfigured = initialValidation.dataValid;
+export const isAmplifyConfigured = initialValidation.isValid;
 
 let configureError: string | null = null;
+let isConfigured = false;
 let hasWarnedUnconfigured = false;
 
 function warnUnconfigured(message?: string): void {
@@ -105,19 +179,22 @@ function warnUnconfigured(message?: string): void {
   hasWarnedUnconfigured = true;
   console.warn(
     message ??
-      '[Amplify] amplify_outputs.json is missing, empty, or contains placeholder values. ' +
+      '[Amplify] amplify_outputs.json is missing, empty, or incomplete. ' +
         'Run `npx ampx sandbox` (or deploy via Amplify CI/CD) to generate real backend outputs. ' +
         'See amplify_outputs.example.json and README.md for setup details.',
   );
 }
 
 /**
- * Configures AWS Amplify once when valid generated outputs are available.
- * Returns true if Amplify is configured, or false when running without backend outputs.
+ * Configures AWS Amplify once when valid generated outputs (auth + data) are available.
+ * Returns true if Amplify is configured, or false when outputs are missing or invalid.
  */
 export function ensureAmplifyConfigured(): boolean {
-  if (!isAmplifyConfigured) {
-    warnUnconfigured();
+  if (!initialValidation.isValid) {
+    isConfigured = false;
+    warnUnconfigured(
+      `[Amplify] Invalid or incomplete amplify_outputs.json: ${initialValidation.errors.join(' ')}`,
+    );
     return false;
   }
 
@@ -126,14 +203,20 @@ export function ensureAmplifyConfigured(): boolean {
     if (!existing || Object.keys(existing).length === 0) {
       Amplify.configure(outputs as AmplifyConfigureInput);
     }
+    configureError = null;
+    isConfigured = true;
     return true;
   } catch (err) {
     try {
       Amplify.configure(outputs as AmplifyConfigureInput);
+      configureError = null;
+      isConfigured = true;
       return true;
     } catch (configErr) {
+      isConfigured = false;
       configureError =
         configErr instanceof Error ? configErr.message : String(configErr ?? err);
+      console.error('[Amplify] Failed to configure Amplify:', configErr);
       warnUnconfigured(
         `[Amplify] Failed to configure Amplify from amplify_outputs.json: ${configureError}`,
       );
@@ -144,5 +227,17 @@ export function ensureAmplifyConfigured(): boolean {
 
 ensureAmplifyConfigured();
 
-export const amplifyConfigError = configureError;
+export function getAmplifyConfigStatus(): AmplifyConfigStatus {
+  return {
+    configured: isConfigured && initialValidation.isValid && configureError === null,
+    authValid: initialValidation.authValid,
+    dataValid: initialValidation.dataValid,
+    errors: initialValidation.errors,
+    configureError,
+  };
+}
+
+export const amplifyConfigError: string | null =
+  configureError ??
+  (initialValidation.errors.length > 0 ? initialValidation.errors.join(' ') : null);
 export default outputs;
