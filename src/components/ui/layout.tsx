@@ -2,27 +2,57 @@ import { Box, Container, Typography, type BoxProps } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { Link } from 'react-router-dom';
 
+/** Shared layout values used by the sidebar and its adjacent page content. */
+export const SIDEBAR_DIMENSIONS = {
+  expanded: 240,
+  collapsed: 72,
+  transition: '0.3s ease',
+  mobileBreakpoint: 'md',
+} as const;
+
+const hasLegacyClass = (className: string | undefined, classNameToMatch: string) =>
+  className?.split(/\s+/).includes(classNameToMatch) ?? false;
+
+type CollapsibleLayoutProps = BoxProps & {
+  /** Preferred state prop; `sidebar-collapsed` remains supported for older callers. */
+  collapsed?: boolean;
+};
+
+type SidebarContainerProps = BoxProps & {
+  /** Preferred desktop collapsed state; the legacy `collapsed` class is also read. */
+  collapsed?: boolean;
+  /** Controls visibility on mobile. Omitted values retain legacy class behavior. */
+  mobileOpen?: boolean;
+};
+
+type CollapsibleItemProps = BoxProps & {
+  /** Preferred state prop; the legacy `collapsed` class is also read. */
+  collapsed?: boolean;
+};
+
+const shouldForwardLayoutStateProp = (prop: PropertyKey) =>
+  prop !== 'collapsed' && prop !== 'mobileOpen';
+
 export const PageLayout = styled(Box)<BoxProps>(() => ({
   display: 'flex',
   flexDirection: 'row',
   minHeight: '100vh',
 }));
 
-export const LayoutContainer = styled(Box)<BoxProps>(({ theme }) => ({
+export const LayoutContainer = styled(Box, {
+  shouldForwardProp: shouldForwardLayoutStateProp,
+})<CollapsibleLayoutProps>(({ theme, collapsed, className }) => ({
   display: 'flex',
   flexDirection: 'column',
   flexGrow: 1,
-  marginLeft: 240,
-  transition: 'margin-left 0.3s ease',
+  marginLeft: SIDEBAR_DIMENSIONS.expanded,
+  transition: `margin-left ${SIDEBAR_DIMENSIONS.transition}`,
   minHeight: '100vh',
-  '&.sidebar-collapsed': {
-    marginLeft: 72,
-  },
-  [theme.breakpoints.down('md')]: {
+  ...(collapsed ?? hasLegacyClass(className, 'sidebar-collapsed')
+    ? { marginLeft: SIDEBAR_DIMENSIONS.collapsed }
+    : {}),
+  [theme.breakpoints.down(SIDEBAR_DIMENSIONS.mobileBreakpoint)]: {
     marginLeft: 0,
-    '&.sidebar-collapsed': {
-      marginLeft: 0,
-    },
   },
 }));
 
@@ -75,32 +105,35 @@ export const LogoText = styled(Typography)(({ theme }) => ({
   textDecoration: 'none',
 }));
 
-export const SidebarContainer = styled(Box)<BoxProps>(({ theme }) => ({
-  width: 240,
-  background: `linear-gradient(180deg, ${theme.palette.appbar.main} 0%, ${theme.palette.appbar.light} 100%)`,
-  position: 'fixed',
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100vh',
-  overflow: 'hidden',
-  transition: 'width 0.3s ease',
-  top: 0,
-  left: 0,
-  zIndex: 1101,
-  [theme.breakpoints.down('md')]: {
+export const SidebarContainer = styled(Box, {
+  shouldForwardProp: shouldForwardLayoutStateProp,
+})<SidebarContainerProps>(({ theme, collapsed, mobileOpen, className }) => {
+  const isCollapsed = collapsed ?? hasLegacyClass(className, 'collapsed');
+  return {
+    width: isCollapsed ? SIDEBAR_DIMENSIONS.collapsed : SIDEBAR_DIMENSIONS.expanded,
+    background: `linear-gradient(180deg, ${theme.palette.appbar.main} 0%, ${theme.palette.appbar.light} 100%)`,
     position: 'fixed',
-    left: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100vh',
+    overflow: 'hidden',
+    transition: `width ${SIDEBAR_DIMENSIONS.transition}`,
     top: 0,
-    bottom: 0,
-    zIndex: 9999,
-    '&.collapsed': {
-      display: 'none',
+    left: 0,
+    zIndex: theme.zIndex.appBar + 1,
+    [theme.breakpoints.down(SIDEBAR_DIMENSIONS.mobileBreakpoint)]: {
+      width: SIDEBAR_DIMENSIONS.expanded,
+      position: 'fixed',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      zIndex: theme.zIndex.drawer,
+      ...(mobileOpen === undefined
+        ? (isCollapsed ? { display: 'none' } : {})
+        : { display: mobileOpen ? 'flex' : 'none' }),
     },
-  },
-  '&.collapsed': {
-    width: 72,
-  },
-}));
+  };
+});
 
 export const SidebarTop = styled(Box)(({ theme }) => ({
   display: 'flex',
@@ -112,7 +145,9 @@ export const SidebarTop = styled(Box)(({ theme }) => ({
   marginBottom: theme.spacing(1),
 }));
 
-export const SidebarCollapseBtn = styled(Box)(({ theme }) => ({
+export const SidebarCollapseBtn = styled(Box, {
+  shouldForwardProp: shouldForwardLayoutStateProp,
+})<CollapsibleItemProps>(({ theme, collapsed, className }) => ({
   alignSelf: 'center',
   width: 24,
   height: 36,
@@ -127,15 +162,13 @@ export const SidebarCollapseBtn = styled(Box)(({ theme }) => ({
   cursor: 'pointer',
   boxShadow: theme.shadows[1],
   color: theme.palette.text.primary,
-  transition: 'all 0.3s ease',
+  transition: `all ${SIDEBAR_DIMENSIONS.transition}`,
   zIndex: theme.zIndex.drawer + 2,
   '&:hover': {
     backgroundColor: theme.palette.action.hover,
     boxShadow: theme.shadows[4],
   },
-  '&.collapsed': {
-    marginLeft: 'auto',
-  },
+  ...(collapsed ?? hasLegacyClass(className, 'collapsed') ? { marginLeft: 'auto' } : {}),
 }));
 
 export const SidebarNav = styled(Box)(() => ({
@@ -161,7 +194,9 @@ export const SidebarNavLink = styled(Link)(() => ({
   display: 'block',
 }));
 
-export const SidebarNavItem = styled(Box)(({ theme }) => ({
+export const SidebarNavItem = styled(Box, {
+  shouldForwardProp: shouldForwardLayoutStateProp,
+})<CollapsibleItemProps>(({ theme, collapsed, className }) => ({
   display: 'flex',
   gap: theme.spacing(2),
   alignItems: 'center',
@@ -177,9 +212,7 @@ export const SidebarNavItem = styled(Box)(({ theme }) => ({
   '&.active': {
     backgroundColor: theme.palette.appbar.dark,
   },
-  '&.collapsed': {
-    justifyContent: 'center',
-  },
+  ...(collapsed ?? hasLegacyClass(className, 'collapsed') ? { justifyContent: 'center' } : {}),
 }));
 
 export const SidebarIcon = styled(Box)(() => ({
