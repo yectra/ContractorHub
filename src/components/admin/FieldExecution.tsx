@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useServiceRequests, useScheduledJobs, useTechnicians } from '../../hooks/useDispatchData';
+import { useServiceRequests,
+  useScheduledJobs,
+  useTechnicians,
+  useClients,
+} from '../../hooks/useDispatchData';
 import { useUserRole } from '../../hooks/useUserRole';
 import styles from '../../styles/UI/FieldExecution.module.scss';
 import { formatJobNumber } from '../../utils/formatters';
@@ -253,17 +257,47 @@ export default function FieldExecution() {
     message: string;
   } | null>(null);
 
-  // Auth role
-  const { role } = useUserRole();
+  // Auth role & session identity
+  const { role, groups, userEmail, userSub, isLoading: roleLoading } = useUserRole();
 
   // Load backend hooks
   const { serviceRequests, refetch: refetchServiceRequests } = useServiceRequests();
   const {
     scheduledJobs,
+    loading: jobsLoading,
     refetch: refetchScheduledJobs,
     transitionJobStatus,
   } = useScheduledJobs();
-  const { technicians } = useTechnicians();
+  const { technicians, loading: techLoading } = useTechnicians();
+  const { clients } = useClients();
+
+  const isAdminOrDispatcher = useMemo(
+    () =>
+      role === 'Admin' ||
+      groups.some((g) => {
+        const lower = g.trim().toLowerCase();
+        return lower === 'admin' || lower === 'dispatcher' || lower === 'dispatch';
+      }),
+    [role, groups]
+  );
+
+  const resolvedTechnician = useMemo(() => {
+    if (isAdminOrDispatcher) return null;
+    const normalizedEmail = userEmail?.trim().toLowerCase() || '';
+    return (
+      technicians.find((t) => {
+        const cognitoSub = (t as { cognitoSub?: string | null }).cognitoSub;
+        if (userSub && (t.id === userSub || cognitoSub === userSub)) return true;
+        if (normalizedEmail && t.email && t.email.trim().toLowerCase() === normalizedEmail) {
+          return true;
+        }
+        return false;
+      }) || null
+    );
+  }, [isAdminOrDispatcher, technicians, userEmail, userSub]);
+
+  const isTechnicianUnresolved =
+    !isAdminOrDispatcher && !roleLoading && !techLoading && !resolvedTechnician;
 
   // Navigation context
   const previousView = sessionStorage.getItem('previousView') || 'ADMIN';
@@ -358,9 +392,21 @@ export default function FieldExecution() {
     };
   }, []);
 
-  // Filter out scheduled jobs that are active and reconcile authoritative status
+  // Filter scheduled jobs scoped to signed-in technician (unless Admin/Dispatcher) and reconcile metadata
   const activeJobs = useMemo(() => {
-    return scheduledJobs.map((job) => {
+    const scopedJobs = isAdminOrDispatcher
+      ? scheduledJobs
+      : resolvedTechnician?.id
+      ? scheduledJobs.filter((job) => {
+          const request = serviceRequests.find((r) => r.id === job.serviceRequestId);
+          return (
+            job.techId === resolvedTechnician.id ||
+            (!job.techId && request?.assignedTechnicianId === resolvedTechnician.id)
+          );
+        })
+      : [];
+
+    return scopedJobs.map((job) => {
       const request = serviceRequests.find((r) => r.id === job.serviceRequestId);
       const resolvedStatus =
         (request?.status as string) === 'Cancelled'
@@ -369,21 +415,59 @@ export default function FieldExecution() {
       const assignedTech = technicians.find(
         (t) => t.id === (job.techId || request?.assignedTechnicianId)
       );
+      const linkedClient = clients.find(
+        (c) => request?.client && (c.name === request.client || c.id === request.client)
+      );
+      const requestContactPhone =
+        (request as { clientPhone?: string | null; phone?: string | null } | undefined)?.clientPhone ||
+        (request as { phone?: string | null } | undefined)?.phone ||
+        '';
+      const rawPhone = linkedClient?.phone || requestContactPhone || '';
+      const resolvedPhone = rawPhone.trim() ? rawPhone.trim() : null;
+      const persistedJobNumber =
+        (request as { jobNumber?: string | null } | undefined)?.jobNumber ||
+        (job as { jobNumber?: string | null }).jobNumber ||
+        null;
+
       return {
         ...job,
+        ...(persistedJobNumber ? { jobNumber: persistedJobNumber } : {}),
         status: resolvedStatus,
         clientName: request?.client || 'Unknown Client',
         serviceName: request?.service || 'General Service',
         address: request?.location || 'Unknown Address',
-        phone: '555-0199',
+        phone: resolvedPhone,
         serviceRequestNotes: request?.notes || null,
         assignedTechnicianName: assignedTech?.name || job.techId || 'Assigned Technician',
       };
     });
-  }, [scheduledJobs, serviceRequests, technicians]);
+  }, [scheduledJobs, serviceRequests, technicians, clients, isAdminOrDispatcher, resolvedTechnician]);
+
+  const requestedTargetId = selectedJobId || sessionJobId || sessionSrId || queryJobId;
+  const isUnauthorizedJobAccess = useMemo(() => {
+    if (isAdminOrDispatcher || roleLoading || techLoading || jobsLoading) return false;
+    if (isTechnicianUnresolved || !requestedTargetId) return false;
+    const existsInAll = scheduledJobs.some(
+      (j) => j.id === requestedTargetId || j.serviceRequestId === requestedTargetId
+    );
+    const existsInScoped = activeJobs.some(
+      (j) => j.id === requestedTargetId || j.serviceRequestId === requestedTargetId
+    );
+    return existsInAll && !existsInScoped;
+  }, [
+    isAdminOrDispatcher,
+    roleLoading,
+    techLoading,
+    jobsLoading,
+    isTechnicianUnresolved,
+    requestedTargetId,
+    scheduledJobs,
+    activeJobs,
+  ]);
 
   // Prefer session-passed job if it matches an active job (matching by id or serviceRequestId); otherwise first available job
   const sessionPreferredJob = useMemo(() => {
+    if (isTechnicianUnresolved || isUnauthorizedJobAccess) return null;
     const target = selectedJobId || sessionJobId || sessionSrId || queryJobId;
     if (!target) return null;
     return (
@@ -391,15 +475,25 @@ export default function FieldExecution() {
         (j) => j.id === target || j.serviceRequestId === target
       ) || null
     );
-  }, [selectedJobId, sessionJobId, sessionSrId, queryJobId, activeJobs]);
+  }, [
+    isTechnicianUnresolved,
+    isUnauthorizedJobAccess,
+    selectedJobId,
+    sessionJobId,
+    sessionSrId,
+    queryJobId,
+    activeJobs,
+  ]);
 
   const effectiveSelectedJobId =
-    sessionPreferredJob?.id ||
-    selectedJobId ||
-    sessionJobId ||
-    queryJobId ||
-    activeJobs[0]?.id ||
-    '';
+    isTechnicianUnresolved || isUnauthorizedJobAccess
+      ? ''
+      : sessionPreferredJob?.id ||
+        selectedJobId ||
+        sessionJobId ||
+        queryJobId ||
+        activeJobs[0]?.id ||
+        '';
 
   useEffect(() => {
     if (activeJobs.length > 0 && sessionJobId) {
@@ -1186,18 +1280,51 @@ export default function FieldExecution() {
       )}
 
       {/* Main Content Area */}
-      {!selectedJob ? (
+      {isTechnicianUnresolved ? (
+        <div className={styles.noRecordsContainer}>
+          <CloudIcon />
+          <h2>Technician Profile Not Linked</h2>
+          <p>
+            Your signed-in account ({userEmail || 'unknown user'}) is not linked to an active technician record. Contact an administrator to link your profile.
+          </p>
+          <button
+            onClick={handleBackNavigation}
+            className={styles.buttonPrimary}
+          >
+            Back to Schedule
+          </button>
+        </div>
+      ) : isUnauthorizedJobAccess ? (
+        <div className={styles.noRecordsContainer}>
+          <CloudIcon />
+          <h2>Access Restricted</h2>
+          <p>
+            This work order is not assigned to your technician account. You can only view and execute jobs assigned to you.
+          </p>
+          <button
+            onClick={() => {
+              setSelectedJobId('');
+              navigate('/tech-dashboard');
+            }}
+            className={styles.buttonPrimary}
+          >
+            View My Assigned Jobs
+          </button>
+        </div>
+      ) : !selectedJob ? (
         <div className={styles.noRecordsContainer}>
           <CloudIcon />
           <h2>No Active Job Selected</h2>
           <p>
-            To start executing work, schedule a job on the Dispatch timeline and make sure you select it from the dropdown above.
+            {isAdminOrDispatcher
+              ? 'To start executing work, schedule a job on the Dispatch timeline and make sure you select it from the dropdown above.'
+              : 'No jobs are currently assigned to your technician account.'}
           </p>
           <button
-            onClick={() => navigate('/admin')}
+            onClick={() => navigate(isAdminOrDispatcher ? '/admin' : '/tech-dashboard')}
             className={styles.buttonPrimary}
           >
-            Go to Dispatch Board
+            {isAdminOrDispatcher ? 'Go to Dispatch Board' : 'Back to Schedule'}
           </button>
         </div>
       ) : (
@@ -1562,13 +1689,25 @@ export default function FieldExecution() {
               </div>
 
               <div className={styles.quickActionsList}>
-                <a
-                  href={`tel:${selectedJob.phone}`}
-                  className={styles.buttonOutline}
-                >
-                  <PhoneIcon />
-                  Call Site Contact
-                </a>
+                {selectedJob.phone ? (
+                  <a
+                    href={`tel:${selectedJob.phone}`}
+                    className={styles.buttonOutline}
+                  >
+                    <PhoneIcon />
+                    Call Client
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className={styles.buttonOutline}
+                  >
+                    <PhoneIcon />
+                    Call Client
+                  </button>
+                )}
 
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(

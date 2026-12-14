@@ -1038,8 +1038,13 @@ export const DispatchCenter: React.FC = () => {
           (req?.status as string) === 'Cancelled'
             ? 'Cancelled'
             : job.status || req?.status || 'Scheduled';
+        const resolvedJobNumber =
+          (job as { jobNumber?: string | null }).jobNumber ||
+          (req as { jobNumber?: string | null } | undefined)?.jobNumber ||
+          undefined;
         return {
           ...job,
+          ...(resolvedJobNumber ? { jobNumber: resolvedJobNumber } : {}),
           status: resolvedStatus,
           serviceType,
           service_name: serviceType,
@@ -1076,6 +1081,7 @@ export const DispatchCenter: React.FC = () => {
       // Fallback synthesis from matched ScheduledJob data so the right-side inspection panel always displays
       const synthesizedReq: ServiceRequest = {
         id: matchedJob.serviceRequestId || matchedJob.id || selectedRequest,
+        jobNumber: matchedJob.jobNumber ?? null,
         client:
           (matchedJob as any).clientName ||
           (matchedJob as any).client ||
@@ -2357,6 +2363,9 @@ export const DispatchCenter: React.FC = () => {
               techId,
               startHour,
               scheduledDate: selectedDate,
+              ...(!existingJob.jobNumber && request.jobNumber
+                ? { jobNumber: request.jobNumber }
+                : {}),
               ...(!existingJob.notes && request.notes ? { notes: request.notes } : {}),
             });
           } catch (jobUpdateError) {
@@ -2374,6 +2383,9 @@ export const DispatchCenter: React.FC = () => {
         } else {
           // Structural transfer: create ScheduledJob first so it can be compensated if ServiceRequest update fails
           try {
+            const targetTech = technicians.find((t) => t.id === techId);
+            const targetTechSub = (targetTech as { cognitoSub?: string | null } | undefined)?.cognitoSub || undefined;
+            const reqJobNumber = (request as { jobNumber?: string | null }).jobNumber || undefined;
             const createdJob = await createScheduledJob({
               techId,
               serviceRequestId: data.id,
@@ -2381,6 +2393,8 @@ export const DispatchCenter: React.FC = () => {
               duration: jobDuration,
               status: 'Scheduled',
               scheduledDate: selectedDate,
+              ...(reqJobNumber ? { jobNumber: reqJobNumber } : {}),
+              ...(targetTechSub ? { technicianOwner: targetTechSub } : {}),
               ...(request.notes ? { notes: request.notes } : {}),
             });
             createdJobId = createdJob?.id ?? null;

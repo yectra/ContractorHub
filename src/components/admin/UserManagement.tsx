@@ -55,7 +55,7 @@ import SmartphoneIcon from '@mui/icons-material/Smartphone';
 
 import styles from '../../styles/UI/UserManagement.module.scss';
 
-import { technicianAPI } from '../../services/api';
+import { technicianAPI, scheduledJobAPI } from '../../services/api';
 import type { Schema } from '../../../amplify/data/resource';
 import {
   validateRequiredText,
@@ -178,6 +178,8 @@ export default function UserManagement() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
   const [userToDelete, setUserToDelete] = useState<UserAccount | null>(null);
   const [deletingUser, setDeletingUser] = useState<boolean>(false);
+  const [assignedJobsCountForDelete, setAssignedJobsCountForDelete] = useState<number>(0);
+  const [checkingAssignedJobs, setCheckingAssignedJobs] = useState<boolean>(false);
   
   // Form States
   const [formName, setFormName] = useState<string>('');
@@ -514,10 +516,30 @@ export default function UserManagement() {
     }
   };
 
+  const fetchLiveAssignedJobCount = useCallback(async (userId: string): Promise<number> => {
+    try {
+      const liveJobs = await scheduledJobAPI.listScheduledJobs();
+      if (Array.isArray(liveJobs)) {
+        return liveJobs.filter((job) => job.techId === userId).length;
+      }
+    } catch (err) {
+      console.warn('[UserManagement] Failed to inspect live scheduled jobs:', err);
+    }
+    return 0;
+  }, []);
+
   // 4. CRUD: Open Delete Confirmation
-  const handleDeleteClick = (user: UserAccount) => {
+  const handleDeleteClick = async (user: UserAccount) => {
     setUserToDelete(user);
+    setAssignedJobsCountForDelete(0);
     setDeleteDialogOpen(true);
+    setCheckingAssignedJobs(true);
+    try {
+      const liveCount = await fetchLiveAssignedJobCount(user.id);
+      setAssignedJobsCountForDelete(liveCount);
+    } finally {
+      setCheckingAssignedJobs(false);
+    }
   };
 
   // 4. CRUD: Execute Delete Operation
@@ -526,6 +548,18 @@ export default function UserManagement() {
 
     setDeletingUser(true);
     try {
+      const liveAssignedCount = await fetchLiveAssignedJobCount(userToDelete.id);
+      setAssignedJobsCountForDelete(liveAssignedCount);
+      if (liveAssignedCount > 0) {
+        showSnackbar(
+          `Cannot delete ${userToDelete.name}: ${liveAssignedCount} scheduled ${
+            liveAssignedCount === 1 ? 'job is' : 'jobs are'
+          } still assigned. Reassign or unassign those jobs first.`,
+          'error'
+        );
+        return;
+      }
+
       if (userToDelete.role === 'Technician') {
         // Execute live delete mutation on AWS Amplify sandbox API
         await technicianAPI.deleteTechnician(userToDelete.id);
@@ -535,6 +569,7 @@ export default function UserManagement() {
       showSnackbar(`User account ${userToDelete.name} permanently purged`, 'success');
       setDeleteDialogOpen(false);
       setUserToDelete(null);
+      setAssignedJobsCountForDelete(0);
     } catch (err) {
       console.error('Failed to delete user from sandbox API:', err);
       showSnackbar('Failed to delete user profile from sandbox', 'error');
@@ -1467,6 +1502,17 @@ export default function UserManagement() {
           <DialogContentText id="delete-dialog-description" sx={{ color: '#475569', fontSize: '0.875rem' }}>
             Are you sure you want to permanently delete <strong>{userToDelete?.name}</strong>? This action will purge the record from the active AWS Amplify sandbox database and cannot be undone.
           </DialogContentText>
+          <DialogContentText sx={{ mt: 1.5, color: '#334155', fontSize: '0.82rem', fontWeight: 600 }}>
+            {checkingAssignedJobs
+              ? 'Checking assigned scheduled jobs...'
+              : `Assigned Scheduled Jobs: ${assignedJobsCountForDelete}`}
+          </DialogContentText>
+          {assignedJobsCountForDelete > 0 && (
+            <DialogContentText sx={{ mt: 1, color: '#dc2626', fontSize: '0.8rem', fontWeight: 600 }}>
+              Deletion blocked: {userToDelete?.name} currently has {assignedJobsCountForDelete}{' '}
+              assigned scheduled {assignedJobsCountForDelete === 1 ? 'job' : 'jobs'}. Please reassign or unassign those jobs first.
+            </DialogContentText>
+          )}
         </DialogContent>
         <DialogActions sx={{ p: 2, pt: 0, gap: 1 }}>
           <Button
@@ -1479,7 +1525,7 @@ export default function UserManagement() {
           </Button>
           <Button
             onClick={handleConfirmDelete}
-            disabled={deletingUser}
+            disabled={deletingUser || checkingAssignedJobs || assignedJobsCountForDelete > 0}
             variant="contained"
             color="error"
             startIcon={deletingUser ? <CircularProgress size={16} color="inherit" /> : <DeleteIcon />}

@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Typography,
@@ -16,10 +17,11 @@ import TodayIcon from '@mui/icons-material/Today';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useNavigate } from 'react-router-dom';
 import { useServiceRequests, useScheduledJobs, useTechnicians } from '../hooks/useDispatchData';
+import { useUserRole } from '../hooks/useUserRole';
 import { parseDurationHours } from '../utils/jobHelpers';
 import AppLayout from './layout/AppLayout';
 import styles from '../styles/UI/TechDashboard.module.scss';
-import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
+import { formatJobNumber } from '../utils/formatters';
 import {
   getStatusDisplayLabel,
   normalizeJobStatus,
@@ -184,6 +186,7 @@ function formatTimeRange(startHour: number, durationHours: number): string {
 interface ScheduledJobCardProps {
   jobId: string;
   srId: string;
+  jobNumber?: string | null;
   client: string;
   service: string;
   serviceType?: string;
@@ -200,6 +203,7 @@ interface ScheduledJobCardProps {
 function ScheduledJobCard({
   jobId,
   srId,
+  jobNumber,
   client,
   service,
   serviceType,
@@ -213,8 +217,11 @@ function ScheduledJobCard({
   onClick,
 }: ScheduledJobCardProps) {
   const displayService = serviceType || service_name || service;
-  const canonicalId = getCanonicalJobId({ serviceRequestId: srId, id: jobId });
-  const formattedJobNumber = formatJobNumber(canonicalId);
+  const formattedJobNumber = formatJobNumber({
+    id: jobId,
+    serviceRequestId: srId,
+    jobNumber,
+  });
   const clientName = client || 'Unknown';
   const normalizedStatus = normalizeJobStatus(status);
   const statusDisplayLabel = getStatusDisplayLabel(normalizedStatus);
@@ -278,6 +285,8 @@ type ViewMode = 'week' | 'month';
 type JobItemData = {
   jobId: string;
   srId: string;
+  jobNumber: string | null;
+  techId: string;
   client: string;
   service: string;
   serviceType: string;
@@ -300,9 +309,52 @@ type DayTimelineLayout = {
 export default function TechDashboard() {
   const routerNavigate = useNavigate();
 
+  const { role, groups, userEmail, userSub, isLoading: roleLoading } = useUserRole();
   const { serviceRequests, loading: srLoading } = useServiceRequests();
   const { scheduledJobs, loading: jobsLoading } = useScheduledJobs();
-  const { technicians } = useTechnicians();
+  const { technicians, loading: techLoading } = useTechnicians();
+
+  const [accessError, setAccessError] = useState<string | null>(null);
+
+  const isAdminOrDispatcher = useMemo(
+    () =>
+      role === 'Admin' ||
+      groups.some((g) => {
+        const lower = g.trim().toLowerCase();
+        return lower === 'admin' || lower === 'dispatcher' || lower === 'dispatch';
+      }),
+    [role, groups]
+  );
+
+  // Resolve the signed-in user's technician record from the auth session
+  const resolvedTechnician = useMemo(() => {
+    if (isAdminOrDispatcher) return null;
+    const normalizedEmail = userEmail?.trim().toLowerCase() || '';
+    return (
+      technicians.find((t) => {
+        const cognitoSub = (t as { cognitoSub?: string | null }).cognitoSub;
+        if (userSub && (t.id === userSub || cognitoSub === userSub)) return true;
+        if (normalizedEmail && t.email && t.email.trim().toLowerCase() === normalizedEmail) {
+          return true;
+        }
+        return false;
+      }) || null
+    );
+  }, [isAdminOrDispatcher, technicians, userEmail, userSub]);
+
+  const isTechnicianUnresolved =
+    !isAdminOrDispatcher && !roleLoading && !techLoading && !resolvedTechnician;
+
+  const scopedTechnicians = useMemo(() => {
+    if (isAdminOrDispatcher) return technicians;
+    return resolvedTechnician ? [resolvedTechnician] : [];
+  }, [isAdminOrDispatcher, technicians, resolvedTechnician]);
+
+  const scopedScheduledJobs = useMemo(() => {
+    if (isAdminOrDispatcher) return scheduledJobs;
+    if (!resolvedTechnician?.id) return [];
+    return scheduledJobs.filter((job) => job.techId === resolvedTechnician.id);
+  }, [isAdminOrDispatcher, scheduledJobs, resolvedTechnician]);
 
   // ── Navigation state ──────────────────────────────────────────────────────
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
@@ -345,14 +397,14 @@ export default function TechDashboard() {
       map[date] = [];
     });
 
-    scheduledJobs.forEach((job) => {
+    scopedScheduledJobs.forEach((job) => {
       const date = job.scheduledDate;
       const hour = job.startHour;
       if (!date || hour == null) return;
       if (!calendarDates.includes(date)) return;
 
       const sr = serviceRequests.find((r) => r.id === job.serviceRequestId);
-      const tech = technicians.find((t) => t.id === job.techId);
+      const tech = scopedTechnicians.find((t) => t.id === job.techId);
       const cardColor = tech?.color || '#2196f3';
 
       if (!map[date]) {
@@ -374,7 +426,10 @@ export default function TechDashboard() {
         sr?.estimatedDuration
       );
 
-      const canonicalId = getCanonicalJobId(job);
+      const persistedJobNumber =
+        (sr as { jobNumber?: string | null } | undefined)?.jobNumber ||
+        (job as { jobNumber?: string | null }).jobNumber ||
+        null;
       const resolvedStatus =
         (sr?.status as string) === 'Cancelled'
           ? 'Cancelled'
@@ -382,7 +437,9 @@ export default function TechDashboard() {
 
       map[date].push({
         jobId: job.id || '',
-        srId: canonicalId || job.serviceRequestId || job.id || '',
+        srId: job.serviceRequestId || job.id || '',
+        jobNumber: persistedJobNumber,
+        techId: job.techId || '',
         client: sr?.client || 'Unknown',
         service: serviceName,
         serviceType: serviceName,
@@ -400,7 +457,7 @@ export default function TechDashboard() {
     });
 
     return map;
-  }, [scheduledJobs, serviceRequests, technicians, calendarDates]);
+  }, [scopedScheduledJobs, serviceRequests, scopedTechnicians, calendarDates]);
 
   // ── Desktop matrix lane assignment per date (prevents overlapping card collisions) ──
   const timelineLayoutsByDate = useMemo(() => {
@@ -430,14 +487,28 @@ export default function TechDashboard() {
   }, [jobsByDate]);
 
   // ── Navigate to FieldExecution with context ───────────────────────────────
-  const handleChipClick = (jobId: string, srId: string) => {
+  const handleChipClick = (jobId: string, srId: string, techId?: string) => {
+    if (!isAdminOrDispatcher) {
+      if (!resolvedTechnician?.id || techId !== resolvedTechnician.id) {
+        setAccessError('Access denied: You can only open jobs assigned to your technician account.');
+        return;
+      }
+      const ownsJob = scopedScheduledJobs.some(
+        (j) => (j.id === jobId || j.serviceRequestId === srId) && j.techId === resolvedTechnician.id
+      );
+      if (!ownsJob) {
+        setAccessError('Access denied: This job is not assigned to your technician account.');
+        return;
+      }
+    }
+    setAccessError(null);
     sessionStorage.setItem('previousView', 'TECH_DASHBOARD');
     sessionStorage.setItem('selectedJobId', jobId);
     sessionStorage.setItem('selectedSrId', srId);
     routerNavigate(`/technician?jobId=${encodeURIComponent(jobId)}&srId=${encodeURIComponent(srId)}`);
   };
 
-  const isLoading = srLoading || jobsLoading;
+  const isLoading = srLoading || jobsLoading || roleLoading || techLoading;
 
   return (
     <AppLayout
@@ -497,7 +568,7 @@ export default function TechDashboard() {
                   className={styles.techDashboardDateChip}
                 />
                 <Chip
-                  label={`${scheduledJobs.length} Jobs Scheduled`}
+                  label={`${scopedScheduledJobs.length} Jobs Scheduled`}
                   size="small"
                   className={styles.techDashboardJobsChip}
                 />
@@ -589,8 +660,19 @@ export default function TechDashboard() {
                 Loading schedule data…
               </Typography>
             </Box>
+          ) : isTechnicianUnresolved ? (
+            <Box className={styles.techDashboardLoadingBox}>
+              <Alert severity="warning">
+                No technician profile is linked to your signed-in account ({userEmail || 'unknown user'}). Please contact an administrator to link your technician record.
+              </Alert>
+            </Box>
           ) : (
             <Box sx={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', width: '100%' }}>
+              {accessError && (
+                <Alert severity="error" onClose={() => setAccessError(null)}>
+                  {accessError}
+                </Alert>
+              )}
               {/* ───────────────────────────────────────────────────────────────
                   1. DESKTOP & TABLET VIEW (lg:block / >= 1024px)
                   Horizontal timeline grid matrix with multi-hour spanning
@@ -675,6 +757,7 @@ export default function TechDashboard() {
                                 key={chip.jobId}
                                 jobId={chip.jobId}
                                 srId={chip.srId}
+                                jobNumber={chip.jobNumber}
                                 client={chip.client}
                                 service={chip.service}
                                 serviceType={chip.serviceType}
@@ -685,7 +768,7 @@ export default function TechDashboard() {
                                 durationHours={chip.durationHours}
                                 laneIndex={chip.laneIndex}
                                 isStacked={isStacked}
-                                onClick={() => handleChipClick(chip.jobId, chip.srId)}
+                                onClick={() => handleChipClick(chip.jobId, chip.srId, chip.techId)}
                               />
                             ))}
                           </Box>
@@ -761,19 +844,23 @@ export default function TechDashboard() {
                                 borderLeft: `4px solid ${isMobileCancelled ? '#64748b' : job.techColor || '#2196f3'}`,
                                 opacity: isMobileCancelled ? 0.72 : 1,
                               }}
-                              onClick={() => handleChipClick(job.jobId, job.srId)}
+                              onClick={() => handleChipClick(job.jobId, job.srId, job.techId)}
                               role="button"
                               tabIndex={0}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
-                                  handleChipClick(job.jobId, job.srId);
+                                  handleChipClick(job.jobId, job.srId, job.techId);
                                 }
                               }}
                             >
                               <Box className={styles.mobileTaskHeader}>
                                 <Box className={styles.mobileTaskMainInfo}>
                                   <Typography className={styles.mobileTaskJobId}>
-                                    {formatJobNumber(job.srId)}
+                                    {formatJobNumber({
+                                      id: job.jobId,
+                                      serviceRequestId: job.srId,
+                                      jobNumber: job.jobNumber,
+                                    })}
                                   </Typography>
                                   <Chip
                                     label={mobileStatusLabel}
@@ -852,7 +939,7 @@ export default function TechDashboard() {
                   <Typography className={styles.techDashboardGuideCopy}>
                     • Switch between <strong>Week View</strong> and <strong>Month View</strong> using the selector.
                   </Typography>
-                  {scheduledJobs.length === 0 && (
+                  {scopedScheduledJobs.length === 0 && (
                     <Typography className={styles.techDashboardGuideWarn}>
                       ⚠️ No jobs scheduled yet — assign requests from the Admin Dispatch Center onto the timeline.
                     </Typography>

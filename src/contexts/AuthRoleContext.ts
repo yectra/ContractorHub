@@ -5,6 +5,8 @@ export type UserRole = 'Admin' | 'Technician' | null;
 export interface AuthRoleContextType {
   role: UserRole;
   groups: string[];
+  userEmail: string | null;
+  userSub: string | null;
   isLoading: boolean;
   error: string | null;
   isAdmin: boolean;

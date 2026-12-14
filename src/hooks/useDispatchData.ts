@@ -648,6 +648,8 @@ export function useScheduledJobs() {
       status?: 'Scheduled' | 'InProgress' | 'Completed' | 'Cancelled';
       notes?: string;
       scheduledDate?: string;
+      jobNumber?: string;
+      technicianOwner?: string;
     },
     options?: {
       clientEmail?: string;

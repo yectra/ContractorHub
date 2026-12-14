@@ -11,7 +11,7 @@ import {
   isPastDateTime,
   findTechnicianConflict,
 } from '../../utils/jobHelpers';
-import { formatJobNumber } from '../../utils/formatters';
+import { formatJobNumber, generateUniqueJobNumber } from '../../utils/formatters';
 import {
   validateRequiredText,
   validateEmail,
@@ -447,8 +447,10 @@ export default function ClientCRMRecord(): React.JSX.Element {
         formData.status === 'Cancelled' || formData.status === 'Reopened'
           ? 'Assigned'
           : formData.status;
+      const generatedJobNumber = generateUniqueJobNumber();
 
       const created = await createServiceRequest({
+        jobNumber: generatedJobNumber,
         client: selectedClient.name,
         service: formData.service,
         location: clientAddress || 'No site address specified',
@@ -470,6 +472,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
         await createScheduledJob({
           techId: formData.assignedTechnicianId,
           serviceRequestId: created.id,
+          jobNumber: created.jobNumber || generatedJobNumber,
           startHour,
           duration,
           status: jobStatus,

@@ -9,6 +9,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
   const { authStatus, signOut } = useAuthenticator((context) => [context.authStatus, context.signOut]);
   const [role, setRoleState] = useState<UserRole>(null);
   const [groups, setGroupsState] = useState<string[]>([]);
+  const [userEmailState, setUserEmailState] = useState<string | null>(null);
+  const [userSubState, setUserSubState] = useState<string | null>(null);
   const [isLoading, setIsLoadingState] = useState<boolean>(true);
   const [error, setErrorState] = useState<string | null>(null);
 
@@ -42,6 +44,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
       if (authStatus !== 'authenticated') {
         setRole(null);
         setGroups([]);
+        setUserEmailState(null);
+        setUserSubState(null);
         setIsLoading(false);
         setError(null);
         return null;
@@ -150,8 +154,15 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
             }
           }
 
+          const resolvedSub =
+            (idToken?.payload?.sub as string | undefined) ||
+            (accessToken?.payload?.sub as string | undefined) ||
+            null;
+
           if (isMountedRef.current) {
             setRole(resolvedRole);
+            setUserEmailState(userEmail ? userEmail.trim().toLowerCase() : null);
+            setUserSubState(resolvedSub);
             setError(null);
           }
           return resolvedRole;
@@ -189,6 +200,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
         case 'signedOut':
           setRole(null);
           setGroups([]);
+          setUserEmailState(null);
+          setUserSubState(null);
           setIsLoading(false);
           setError(null);
           break;
@@ -205,6 +218,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
       timer = setTimeout(() => {
         setRole(null);
         setGroups([]);
+        setUserEmailState(null);
+        setUserSubState(null);
         setIsLoading(false);
         setError(null);
       }, 0);
@@ -225,6 +240,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
     () => ({
       role,
       groups,
+      userEmail: userEmailState,
+      userSub: userSubState,
       isLoading,
       error,
       isAdmin: role === 'Admin',
@@ -233,7 +250,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
       refreshRole: () => evaluateSession(true),
       logout,
     }),
-    [role, groups, isLoading, error, setRole, evaluateSession, logout]
+    [role, groups, userEmailState, userSubState, isLoading, error, setRole, evaluateSession, logout]
   );
 
   return <AuthRoleContext.Provider value={value}>{children}</AuthRoleContext.Provider>;

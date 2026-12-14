@@ -122,6 +122,8 @@ export default function TechnicianManagement() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
   const [techToDelete, setTechToDelete] = useState<TechnicianRecord | null>(null);
   const [deleting, setDeleting] = useState<boolean>(false);
+  const [assignedJobsCountForDelete, setAssignedJobsCountForDelete] = useState<number>(0);
+  const [checkingAssignedJobs, setCheckingAssignedJobs] = useState<boolean>(false);
 
   // Alert Snackbar State
   const [alert, setAlert] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
@@ -439,10 +441,35 @@ export default function TechnicianManagement() {
     }
   };
 
+  const fetchLiveAssignedJobCount = useCallback(
+    async (techId: string): Promise<number> => {
+      try {
+        const liveJobs = await scheduledJobAPI.listScheduledJobs();
+        if (Array.isArray(liveJobs)) {
+          setScheduledJobs(liveJobs);
+          return liveJobs.filter((j) => j.techId === techId).length;
+        }
+      } catch (err) {
+        console.warn('[TechnicianManagement] Failed to check live scheduled jobs:', err);
+      }
+      return scheduledJobs.filter((j) => j.techId === techId).length;
+    },
+    [scheduledJobs]
+  );
+
   // Open Delete Confirmation Dialog
-  const handleOpenDeleteDialog = (tech: TechnicianRecord) => {
+  const handleOpenDeleteDialog = async (tech: TechnicianRecord) => {
     setTechToDelete(tech);
+    const cachedCount = scheduledJobs.filter((j) => j.techId === tech.id).length;
+    setAssignedJobsCountForDelete(cachedCount);
     setDeleteDialogOpen(true);
+    setCheckingAssignedJobs(true);
+    try {
+      const liveCount = await fetchLiveAssignedJobCount(tech.id);
+      setAssignedJobsCountForDelete(liveCount);
+    } finally {
+      setCheckingAssignedJobs(false);
+    }
   };
 
   // Confirm Live Database Deletion
@@ -451,6 +478,18 @@ export default function TechnicianManagement() {
 
     setDeleting(true);
     try {
+      const liveAssignedCount = await fetchLiveAssignedJobCount(techToDelete.id);
+      setAssignedJobsCountForDelete(liveAssignedCount);
+      if (liveAssignedCount > 0) {
+        showSnackbar(
+          `Cannot delete ${techToDelete.name}: ${liveAssignedCount} scheduled ${
+            liveAssignedCount === 1 ? 'job is' : 'jobs are'
+          } still assigned. Reassign or unassign those jobs first.`,
+          'error'
+        );
+        return;
+      }
+
       await technicianAPI.deleteTechnician(techToDelete.id);
       const nextList = technicians.filter((t) => t.id !== techToDelete.id);
       setTechnicians(nextList);
@@ -458,6 +497,7 @@ export default function TechnicianManagement() {
       showSnackbar(`Technician ${techToDelete.name} has been permanently deleted`, 'info');
       setDeleteDialogOpen(false);
       setTechToDelete(null);
+      setAssignedJobsCountForDelete(0);
     } catch (err) {
       console.error('Failed to delete technician:', err);
       showSnackbar('Error deleting technician from database', 'error');
@@ -1150,9 +1190,21 @@ export default function TechnicianManagement() {
         </DialogTitle>
         <DialogContent sx={{ color: '#475569', fontSize: '0.84rem' }}>
           Are you sure you want to delete technician <strong>{techToDelete?.name}</strong>?
-          <Box component="p" sx={{ mt: 1, mb: 0, color: '#dc2626', fontSize: '0.78rem' }}>
-            This action will permanently remove this technician record from the live database.
+          <Box component="p" sx={{ mt: 1, mb: 0, color: '#334155', fontSize: '0.8rem', fontWeight: 600 }}>
+            {checkingAssignedJobs
+              ? 'Checking assigned scheduled jobs...'
+              : `Assigned Scheduled Jobs: ${assignedJobsCountForDelete}`}
           </Box>
+          {assignedJobsCountForDelete > 0 ? (
+            <Box component="p" sx={{ mt: 1, mb: 0, color: '#dc2626', fontSize: '0.78rem', fontWeight: 600 }}>
+              Deletion blocked: {techToDelete?.name} currently has {assignedJobsCountForDelete}{' '}
+              assigned scheduled {assignedJobsCountForDelete === 1 ? 'job' : 'jobs'}. Please reassign or unassign those jobs first.
+            </Box>
+          ) : (
+            <Box component="p" sx={{ mt: 1, mb: 0, color: '#dc2626', fontSize: '0.78rem' }}>
+              This action will permanently remove this technician record from the live database.
+            </Box>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
@@ -1168,7 +1220,7 @@ export default function TechnicianManagement() {
             variant="contained"
             color="error"
             onClick={handleConfirmDelete}
-            disabled={deleting}
+            disabled={deleting || checkingAssignedJobs || assignedJobsCountForDelete > 0}
             startIcon={deleting ? <CircularProgress size={16} color="inherit" /> : <DeleteIcon />}
             sx={{ textTransform: 'none', borderRadius: '8px', fontWeight: 600 }}
           >

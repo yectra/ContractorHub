@@ -6,7 +6,7 @@ import {
   isAmplifyDataConfigured,
   ensureAmplifyConfigured,
 } from '../amplify-config';
-import { formatJobNumber, getCanonicalJobId } from '../utils/formatters';
+import { formatJobNumber, generateUniqueJobNumber, getCanonicalJobId } from '../utils/formatters';
 import {
   validateRequiredText,
   validateEmail,
@@ -74,6 +74,14 @@ export const schemaCapabilities = {
   clientHasGpsCoordinates: Boolean(introspectionModels?.Client?.fields?.gpsCoordinates),
   serviceRequestHasClientId: Boolean(introspectionModels?.ServiceRequest?.fields?.clientId),
   scheduledJobHasClientId: Boolean(introspectionModels?.ScheduledJob?.fields?.clientId),
+  serviceRequestHasJobNumber: Boolean(introspectionModels?.ServiceRequest?.fields?.jobNumber),
+  scheduledJobHasJobNumber: Boolean(introspectionModels?.ScheduledJob?.fields?.jobNumber),
+  serviceRequestHasAssignedTechnicianOwner: Boolean(
+    introspectionModels?.ServiceRequest?.fields?.assignedTechnicianOwner
+  ),
+  scheduledJobHasTechnicianOwner: Boolean(
+    introspectionModels?.ScheduledJob?.fields?.technicianOwner
+  ),
   serviceHistoryHasJobLinks: Boolean(introspectionModels?.ServiceHistory?.fields?.scheduledJobId),
 };
 
@@ -508,7 +516,11 @@ export function populateJobRelations(job: any, serviceRequest?: any): any {
   });
 
   const canonicalId = getCanonicalJobId(base) || getCanonicalJobId(secondary) || base.id || '';
-  const jobNumber = formatJobNumber(canonicalId);
+  const persistedJobNumber =
+    (base as { jobNumber?: string | null })?.jobNumber ||
+    (secondary as { jobNumber?: string | null })?.jobNumber ||
+    undefined;
+  const jobNumber = persistedJobNumber || formatJobNumber(base) || formatJobNumber(canonicalId);
 
   return {
     ...base,
@@ -572,13 +584,27 @@ export const serviceRequestAPI = {
       throw new Error(validationError);
     }
 
+    const assignedJobNumber =
+      typeof data?.jobNumber === 'string' && data.jobNumber.trim()
+        ? data.jobNumber.trim()
+        : generateUniqueJobNumber();
+
     if (client) {
-      const createPayload = { ...data };
+      const createPayload = {
+        ...data,
+        jobNumber: assignedJobNumber,
+      };
       if (!schemaCapabilities.serviceRequestHasVersion) {
         delete createPayload.version;
       }
       if (!schemaCapabilities.serviceRequestHasClientId) {
         delete createPayload.clientId;
+      }
+      if (!schemaCapabilities.serviceRequestHasJobNumber) {
+        delete createPayload.jobNumber;
+      }
+      if (!schemaCapabilities.serviceRequestHasAssignedTechnicianOwner) {
+        delete createPayload.assignedTechnicianOwner;
       }
       const response = await client.models.ServiceRequest.create(createPayload);
       if (response.data?.id) {
@@ -589,6 +615,7 @@ export const serviceRequestAPI = {
     const list = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
     const newReq = {
       id: `SR-${Math.floor(1000 + Math.random() * 9000)}`,
+      jobNumber: assignedJobNumber,
       version: 1,
       ...data,
       createdAt: new Date().toISOString(),
@@ -1051,6 +1078,12 @@ export const scheduledJobAPI = {
       }
       if (!schemaCapabilities.scheduledJobHasClientId) {
         delete createPayload.clientId;
+      }
+      if (!schemaCapabilities.scheduledJobHasJobNumber) {
+        delete createPayload.jobNumber;
+      }
+      if (!schemaCapabilities.scheduledJobHasTechnicianOwner) {
+        delete createPayload.technicianOwner;
       }
       const response = await client.models.ScheduledJob.create(createPayload);
       if (response.data?.id) {
