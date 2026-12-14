@@ -863,26 +863,19 @@ export const technicianAPI = {
 
   async createTechnician(data: any) {
     if (client) {
-      try {
-        const createPayload = { ...data };
-        if (!schemaCapabilities.technicianHasDeviceFields) {
-          delete createPayload.devicePushToken;
-          delete createPayload.deviceType;
-          delete createPayload.deviceRegisteredAt;
-        }
-        const response = await client.models.Technician.create(createPayload);
-        if (response.errors && response.errors.length > 0) {
-          const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
-          err.errors = response.errors;
-          throw err;
-        }
-        return response.data;
-      } catch (err: any) {
-        if (!err.errors && (err as any).errors) {
-          err.errors = (err as any).errors;
-        }
+      const createPayload = { ...data };
+      if (!schemaCapabilities.technicianHasDeviceFields) {
+        delete createPayload.devicePushToken;
+        delete createPayload.deviceType;
+        delete createPayload.deviceRegisteredAt;
+      }
+      const response = await client.models.Technician.create(createPayload);
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
         throw err;
       }
+      return response.data;     
     }
     const list = getLocal('mock_technicians', MOCK_TECHNICIANS);
     const newTech = {
@@ -901,27 +894,20 @@ export const technicianAPI = {
   },
 
   async updateTechnician(id: string, data: any) {
-    if (client) {
-      try {
-        const updatePayload: any = { id, ...data };
-        if (!schemaCapabilities.technicianHasDeviceFields) {
-          delete updatePayload.devicePushToken;
-          delete updatePayload.deviceType;
-          delete updatePayload.deviceRegisteredAt;
-        }
-        const response = await client.models.Technician.update(updatePayload);
-        if (response.errors && response.errors.length > 0) {
-          const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
-          err.errors = response.errors;
-          throw err;
-        }
-        return response.data;
-      } catch (err: any) {
-        if (!err.errors && (err as any).errors) {
-          err.errors = (err as any).errors;
-        }
+    if (client) {     
+      const updatePayload: any = { id, ...data };
+      if (!schemaCapabilities.technicianHasDeviceFields) {
+        delete updatePayload.devicePushToken;
+        delete updatePayload.deviceType;
+        delete updatePayload.deviceRegisteredAt;
+      }
+      const response = await client.models.Technician.update(updatePayload);
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
         throw err;
       }
+      return response.data;      
     }
     const list = getLocal('mock_technicians', MOCK_TECHNICIANS);
     let updatedItem: any = null;
@@ -938,21 +924,14 @@ export const technicianAPI = {
   },
 
   async deleteTechnician(id: string) {
-    if (client) {
-      try {
-        const response = await client.models.Technician.delete({ id });
-        if (response.errors && response.errors.length > 0) {
-          const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
-          err.errors = response.errors;
-          throw err;
-        }
-        return response.data;
-      } catch (err: any) {
-        if (!err.errors && (err as any).errors) {
-          err.errors = (err as any).errors;
-        }
+    if (client) {     
+      const response = await client.models.Technician.delete({ id });
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
         throw err;
       }
+      return response.data;    
     }
     const list = getLocal('mock_technicians', MOCK_TECHNICIANS);
     const itemToDelete = list.find(t => t.id === id);
