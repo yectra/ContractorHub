@@ -15,10 +15,25 @@ import {
   deleteJobPhoto,
   addJobComment,
   updateChecklist,
-  extractChecklistFromNotes,
 } from '../../services/api';
 import type { TechnicianComment } from '../../services/api';
-import { CHECKLIST_STEP_MAX_LENGTH, stripInvisibleChars } from '../../utils/validation';
+import {
+  DEFAULT_CHECKLIST_STEPS,
+  resolveChecklistForJob,
+  type ChecklistItem,
+} from '../../utils/checklistHelpers';
+import {
+  buildOutputFileName,
+  clearQueuedUploads,
+  createQueueUploadId,
+  getQueuedUploads,
+  isQuotaExceededError,
+  putQueuedUpload,
+  removeQueuedUpload,
+  replaceQueuedUploads,
+  resolvePhotoOutputFormat,
+  type QueuedUpload,
+} from '../../utils/offlinePhotoQueue';
 import {
   getStatusDisplayLabel,
   isOptimisticLockConflictError,
@@ -92,18 +107,6 @@ const SaveIcon = () => (
   </svg>
 );
 
-interface ChecklistItem {
-  id: string;
-  text: string;
-  checked: boolean;
-}
-
-interface QueuedUpload {
-  id: string;
-  name: string;
-  dataUrl: string;
-}
-
 interface UploadedPhoto {
   id: string;
   url: string;
@@ -126,17 +129,6 @@ const isSupportedPhotoFormat = (file: File): boolean => {
   return Boolean(expectedType) && (!file.type || file.type.toLowerCase() === expectedType);
 };
 
-const DEFAULT_STEPS: ChecklistItem[] = [
-  { id: '1', text: 'Confirm site contact and review work scope', checked: false },
-  { id: '2', text: 'Perform safety inspection and locate shut-off valves', checked: false },
-  { id: '3', text: 'Identify source of issue / leak and isolate system', checked: false },
-  { id: '4', text: 'Prepare replacement parts, clean joint surfaces', checked: false },
-  { id: '5', text: 'Execute main repair / pipe replacement', checked: false },
-  { id: '6', text: 'Pressure test lines and inspect for new leaks', checked: false },
-  { id: '7', text: 'Restore utility service and verify operational status', checked: false },
-  { id: '8', text: 'Clean work area and dispose of debris', checked: false },
-];
-
 const readCachedArray = <T,>(key: string, fallback: T[]): T[] => {
   const cached = localStorage.getItem(key);
   if (!cached) return fallback;
@@ -147,74 +139,6 @@ const readCachedArray = <T,>(key: string, fallback: T[]): T[] => {
   } catch {
     return fallback;
   }
-};
-
-const getChecklistForJob = (
-  jobId: string,
-  notes?: string | null,
-  secondaryNotes?: string | null,
-  serviceRequestId?: string | null
-): ChecklistItem[] => {
-  // Step 1: Parse dispatcher's template from ScheduledJob notes or linked ServiceRequest notes
-  const primaryTemplate = extractChecklistFromNotes(notes);
-  const secondaryTemplate =
-    primaryTemplate.length > 0 ? [] : extractChecklistFromNotes(secondaryNotes);
-  const dispatcherTemplate =
-    primaryTemplate.length > 0
-      ? primaryTemplate
-      : secondaryTemplate.length > 0
-        ? secondaryTemplate
-        : null;
-
-  // Step 2: Load cached technician progress (checking both jobId and serviceRequestId keys)
-  let cachedItems: ChecklistItem[] | null = null;
-  const cacheKeys = Array.from(
-    new Set([jobId, serviceRequestId].filter(Boolean) as string[])
-  );
-  for (const keyId of cacheKeys) {
-    const cached = localStorage.getItem(`checklist_job_${keyId}`);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          cachedItems = parsed
-            .filter(
-              (item) =>
-                item != null &&
-                typeof item.text === 'string' &&
-                stripInvisibleChars(item.text).trim().length > 0
-            )
-            .map((item, idx) => ({
-              id: String(item.id ?? `step-${idx + 1}`),
-              text: stripInvisibleChars(String(item.text))
-                .trim()
-                .slice(0, CHECKLIST_STEP_MAX_LENGTH),
-              checked: Boolean(item.checked ?? item.completed ?? false),
-            }));
-          if (cachedItems.length > 0) break;
-        }
-      } catch {
-        // Corrupted cache — ignore
-      }
-    }
-  }
-
-  // Step 3 & 4: Merge dispatcher template (authoritative text & order) with technician's checked progress
-  if (dispatcherTemplate) {
-    if (!cachedItems) {
-      return dispatcherTemplate;
-    }
-
-    const checkedMap = new Map(cachedItems.map((i) => [i.id, i.checked]));
-    return dispatcherTemplate.map((item) => ({
-      ...item,
-      checked: checkedMap.has(item.id) ? checkedMap.get(item.id)! : item.checked,
-    }));
-  }
-
-  // Step 5: Fall back to cache or defaults
-  if (cachedItems && cachedItems.length > 0) return cachedItems;
-  return DEFAULT_STEPS;
 };
 
 const getCommentForJob = (jobId: string, notes?: string | null): string => {
@@ -323,7 +247,7 @@ export default function FieldExecution() {
   const [isUpdatingChecklist, setIsUpdatingChecklist] = useState<boolean>(false);
 
   // Checklist state
-  const [checklist, setChecklist] = useState<ChecklistItem[]>(DEFAULT_STEPS);
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(DEFAULT_CHECKLIST_STEPS);
 
   // Comment state (current input and activity feed)
   const [comment, setComment] = useState<string>('');
@@ -601,15 +525,14 @@ export default function FieldExecution() {
     let isSubscribed = true;
 
     // Fast-path: immediate cache/notes load to prevent flicker
-    const cachedChecklist = getChecklistForJob(
-      effectiveSelectedJobId,
-      selectedJob?.notes,
-      selectedJob?.serviceRequestNotes,
-      selectedJob?.serviceRequestId
-    );
+    const cachedChecklist = resolveChecklistForJob({
+      jobId: effectiveSelectedJobId,
+      notes: selectedJob?.notes,
+      secondaryNotes: selectedJob?.serviceRequestNotes,
+      serviceRequestId: selectedJob?.serviceRequestId,
+    });
     const cachedComment = getCommentForJob(effectiveSelectedJobId, selectedJob?.notes);
     const cachedPhotos = readCachedArray<UploadedPhoto>(`photos_job_${effectiveSelectedJobId}`, []);
-    const cachedQueue = readCachedArray<QueuedUpload>(`upload_queue_${effectiveSelectedJobId}`, []);
     const cachedFeed = readCachedArray<TechnicianComment>(`comments_job_${effectiveSelectedJobId}`, []);
 
     setChecklist(cachedChecklist);
@@ -617,7 +540,16 @@ export default function FieldExecution() {
       setComment(cachedComment);
     }
     setUploadedPhotos(cachedPhotos);
-    setUploadQueue(cachedQueue);
+    setUploadQueue([]);
+    getQueuedUploads(effectiveSelectedJobId)
+      .then((queued) => {
+        if (isSubscribed) {
+          setUploadQueue(queued);
+        }
+      })
+      .catch((err) => {
+        console.warn('Failed to load offline photo queue from IndexedDB:', err);
+      });
     setCommentsFeed(
       cachedFeed.length > 0
         ? cachedFeed
@@ -772,7 +704,12 @@ export default function FieldExecution() {
   }, [checklist]);
 
   // Image compression helper using HTML5 canvas
-  const compressImageFile = (file: File): Promise<Blob> => {
+  // Client-side image compression preserving PNG/WebP/JPEG format and matching actual output MIME
+  const compressImageFile = (
+    file: File
+  ): Promise<{ blob: Blob; fileName: string; mimeType: string }> => {
+    const { mimeType: targetMimeType } = resolvePhotoOutputFormat(file);
+
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (event) => {
@@ -806,16 +743,19 @@ export default function FieldExecution() {
           }
 
           ctx.drawImage(img, 0, 0, width, height);
+          const quality = targetMimeType === 'image/png' ? undefined : 0.7;
           canvas.toBlob(
             (blob) => {
               if (blob) {
-                resolve(blob);
+                const actualMimeType = (blob.type || targetMimeType).toLowerCase();
+                const fileName = buildOutputFileName(file.name, actualMimeType);
+                resolve({ blob, fileName, mimeType: actualMimeType });
               } else {
                 reject(new Error('Blob generation failed'));
               }
             },
-            'image/jpeg',
-            0.7
+            targetMimeType,
+            quality
           );
         };
         img.src = event.target?.result as string;
@@ -855,38 +795,52 @@ export default function FieldExecution() {
     setIsUploading(true);
 
     try {
-      const compressedBlob = await compressImageFile(file);
-      const fileName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
+      const { blob: compressedBlob, fileName, mimeType } = await compressImageFile(file);
 
       if (!isOnline) {
-        const base64Data = await new Promise<string>((resolve) => {
+        const base64Data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onloadend = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error ?? new Error('Failed to read compressed photo.'));
           reader.readAsDataURL(compressedBlob);
         });
 
         const newQueueItem: QueuedUpload = {
-          id: `queue-${Date.now()}`,
+          id: createQueueUploadId(),
+          jobId: effectiveSelectedJobId,
           name: fileName,
+          mimeType,
+          blob: compressedBlob,
           dataUrl: base64Data,
+          createdAt: new Date().toISOString(),
         };
 
-        const updatedQueue = [...uploadQueue, newQueueItem];
-        setUploadQueue(updatedQueue);
-        localStorage.setItem(`upload_queue_${effectiveSelectedJobId}`, JSON.stringify(updatedQueue));
+        await putQueuedUpload(newQueueItem);
+        setUploadQueue((prev) => [...prev, newQueueItem]);
         setErrorAlert('Offline: Photo upload queued. Will resume when online.');
         setTimeout(() => setErrorAlert(null), 4000);
       } else {
-        const newPhoto = await uploadJobPhoto(effectiveSelectedJobId, compressedBlob);
+        const uploadFile = new File([compressedBlob], fileName, { type: mimeType });
+        const newPhoto = await uploadJobPhoto(effectiveSelectedJobId, uploadFile);
         setUploadedPhotos((prev) => [...prev, newPhoto]);
         setSuccessAlert('Photo uploaded and persisted successfully!');
         setTimeout(() => setSuccessAlert(null), 3000);
       }
     } catch (err) {
       console.error(err);
-      setErrorAlert(err instanceof Error && err.message === PHOTO_FORMAT_WARNING
-        ? PHOTO_FORMAT_WARNING
-        : 'Failed to process image upload.');
+      if (isQuotaExceededError(err)) {
+        setErrorAlert(
+          'Offline photo queue storage quota exceeded. Please remove some queued photos or free device storage.'
+        );
+      } else if (err instanceof Error && err.message === PHOTO_FORMAT_WARNING) {
+        setErrorAlert(PHOTO_FORMAT_WARNING);
+      } else if (err instanceof Error && /IndexedDB|offline photo queue/i.test(err.message)) {
+        setErrorAlert(
+          'Unable to save photo to offline storage. Please check browser storage permissions and try again.'
+        );
+      } else {
+        setErrorAlert('Failed to process image upload.');
+      }
     } finally {
       setIsUploading(false);
       event.target.value = '';
@@ -906,10 +860,10 @@ export default function FieldExecution() {
 
       for (const item of uploadQueue) {
         try {
-          const uploaded = await uploadJobPhoto(effectiveSelectedJobId, {
-            name: item.name,
-            dataUrl: item.dataUrl,
-          });
+          const payload = item.blob
+            ? new File([item.blob], item.name, { type: item.mimeType || item.blob.type })
+            : { name: item.name, dataUrl: item.dataUrl };
+          const uploaded = await uploadJobPhoto(effectiveSelectedJobId, payload);
           successfulPhotos.push(uploaded);
         } catch (err) {
           console.error(`Failed to upload queued item ${item.name}:`, err);
@@ -922,13 +876,22 @@ export default function FieldExecution() {
       }
 
       setUploadQueue(failedUploads);
-      if (failedUploads.length > 0) {
-        localStorage.setItem(`upload_queue_${effectiveSelectedJobId}`, JSON.stringify(failedUploads));
-        setErrorAlert('Some queued photo uploads failed to sync.');
-      } else {
-        localStorage.removeItem(`upload_queue_${effectiveSelectedJobId}`);
-        setSuccessAlert('All offline photo uploads synced successfully!');
-        setTimeout(() => setSuccessAlert(null), 3000);
+      try {
+        if (failedUploads.length > 0) {
+          await replaceQueuedUploads(effectiveSelectedJobId, failedUploads);
+          setErrorAlert('Some queued photo uploads failed to sync.');
+        } else {
+          await clearQueuedUploads(effectiveSelectedJobId);
+          setSuccessAlert('All offline photo uploads synced successfully!');
+          setTimeout(() => setSuccessAlert(null), 3000);
+        }
+      } catch (storageErr) {
+        console.error('Failed to update offline photo queue in IndexedDB:', storageErr);
+        setErrorAlert(
+          isQuotaExceededError(storageErr)
+            ? 'Offline photo queue storage quota exceeded while updating queue.'
+            : 'Synced photos, but failed to update offline queue storage.'
+        );
       }
       setIsUploading(false);
     };
@@ -952,15 +915,18 @@ export default function FieldExecution() {
     }
   };
 
-  const handleDeleteQueuedPhoto = (item: QueuedUpload) => {
+  const handleDeleteQueuedPhoto = async (item: QueuedUpload) => {
     if (!effectiveSelectedJobId) return;
 
-    const updatedQueue = uploadQueue.filter((q) => q.id !== item.id);
-    setUploadQueue(updatedQueue);
-    localStorage.setItem(`upload_queue_${effectiveSelectedJobId}`, JSON.stringify(updatedQueue));
-
-    setSuccessAlert('Queued photo removed.');
-    setTimeout(() => setSuccessAlert(null), 3000);
+    setUploadQueue((prev) => prev.filter((q) => q.id !== item.id));
+    try {
+      await removeQueuedUpload(item.id);
+      setSuccessAlert('Queued photo removed.');
+      setTimeout(() => setSuccessAlert(null), 3000);
+    } catch (err) {
+      console.error('Failed to remove queued photo from IndexedDB:', err);
+      setErrorAlert('Failed to remove queued photo from offline storage.');
+    }
   };
 
   const handleSaveComment = async () => {
@@ -1060,7 +1026,9 @@ export default function FieldExecution() {
         if (selectedJob.serviceRequestId) {
           localStorage.removeItem(`checklist_job_${selectedJob.serviceRequestId}`);
         }
-        localStorage.removeItem(`upload_queue_${effectiveSelectedJobId}`);
+        clearQueuedUploads(effectiveSelectedJobId).catch((storageErr) => {
+          console.warn('Failed to clear offline photo queue on completion:', storageErr);
+        });
         localStorage.removeItem(`comment_job_${effectiveSelectedJobId}`);
         setSuccessAlert('JOB COMPLETED & INVOICE SENT! Status set to Completed.');
       } else {
