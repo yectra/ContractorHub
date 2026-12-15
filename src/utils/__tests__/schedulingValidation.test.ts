@@ -14,6 +14,12 @@ import {
   resolveRequestSchedule,
   resolveRequestTimeForGridHour,
 } from '../jobHelpers.ts';
+import {
+  getAllowedStatusActions,
+  normalizeJobStatus,
+  toServiceRequestStatus,
+  validateStatusTransition,
+} from '../jobStateMachine.ts';
 
 console.log('--- Running Scheduling Validation Unit Tests ---');
 
@@ -311,5 +317,40 @@ assert.strictEqual(
   'Moving to a different grid hour should update requestTime to formatted 12-hour slot'
 );
 console.log('✓ Schedule consistency resolution helpers passed');
+
+// 8. Assigned -> Unassigned and Re-assignment FSM transition checks
+const unconfirmedUnassign = validateStatusTransition('Assigned', 'Unassigned', {
+  role: 'Admin',
+  confirmed: false,
+});
+assert.strictEqual(unconfirmedUnassign.valid, false);
+assert.strictEqual(unconfirmedUnassign.code, 'CONFIRMATION_REQUIRED');
+
+const confirmedUnassign = validateStatusTransition('Assigned', 'Unassigned', {
+  role: 'Admin',
+  confirmed: true,
+});
+assert.strictEqual(confirmedUnassign.valid, true, 'Confirmed Admin unassign from Assigned must succeed');
+assert.strictEqual(confirmedUnassign.from, 'Scheduled');
+assert.strictEqual(confirmedUnassign.to, 'Unassigned');
+assert.strictEqual(toServiceRequestStatus(confirmedUnassign.to), 'Unassigned');
+
+const sameStatusReassign = validateStatusTransition('Assigned', 'Assigned', {
+  role: 'Admin',
+  confirmed: true,
+  allowSameStatus: true,
+});
+assert.strictEqual(sameStatusReassign.valid, true, 'Re-assignment within Assigned status must succeed');
+assert.strictEqual(normalizeJobStatus('Assigned'), 'Scheduled');
+
+const adminUnassignActions = getAllowedStatusActions('Scheduled', 'Admin', {
+  includeUnassign: true,
+});
+assert.strictEqual(
+  adminUnassignActions.some((a) => a.targetStatus === 'Unassigned'),
+  true,
+  'Admin status actions must include Unassign when includeUnassign is enabled'
+);
+console.log('✓ Assignment & unassignment FSM transition checks passed');
 
 console.log('--- ALL VALIDATION UNIT TESTS PASSED SUCCESSFULLY ---');
