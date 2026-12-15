@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/purity */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Box,
@@ -146,36 +145,6 @@ export default function TechnicianManagement() {
     }
     return trimmed.substring(0, 2).toUpperCase();
   };
-
-  // Sync with mock_users cache for global consistency across pages
-  const syncWithMockUsersCache = useCallback((updatedTechs: TechnicianRecord[]) => {
-    try {
-      const cachedUsersRaw = localStorage.getItem('mock_users');
-      if (cachedUsersRaw) {
-        const usersList: Array<{ id: string; role?: string; [key: string]: unknown }> = JSON.parse(cachedUsersRaw);
-        // Keep dispatchers intact, and sync technicians
-        const nonTechs = usersList.filter((u) => u.role !== 'Technician');
-        const mappedTechs = updatedTechs.map((t) => ({
-          id: t.id,
-          name: t.name,
-          email: t.email,
-          phone: t.phone,
-          role: 'Technician' as const,
-          status: t.isAvailable ? ('Active' as const) : ('Inactive' as const),
-          devicePushToken: null,
-          deviceType: null,
-          deviceRegisteredAt: null,
-          permissions: ['dispatch:view', 'crm:view', 'notifications:receive'],
-          specialty: t.specialty,
-          createdAt: t.createdAt || new Date().toISOString(),
-          updatedAt: t.updatedAt || new Date().toISOString(),
-        }));
-        localStorage.setItem('mock_users', JSON.stringify([...mappedTechs, ...nonTechs]));
-      }
-    } catch (err) {
-      console.error('Failed to sync mock_users cache:', err);
-    }
-  }, []);
 
   // Real-time Subscriptions for live AWS Amplify data binding
   useEffect(() => {
@@ -375,9 +344,22 @@ export default function TechnicianManagement() {
           avatar,
         });
 
-        const nextList = technicians.map((t) => (t.id === editingTech.id ? { ...t, ...updated } : t));
-        setTechnicians(nextList);
-        syncWithMockUsersCache(nextList);
+        const updatedRecord: TechnicianRecord = {
+          id: editingTech.id,
+          name: updated?.name || formData.name.trim(),
+          email: updated?.email || formData.email.trim(),
+          phone: updated?.phone || formData.phone.trim(),
+          specialty: (updated?.specialty as TechnicianSpecialty) || formData.specialty,
+          isAvailable: updated?.isAvailable ?? formData.isAvailable,
+          color: updated?.color || formData.color,
+          avatar: updated?.avatar || avatar,
+          createdAt: updated?.createdAt || editingTech.createdAt,
+          updatedAt: updated?.updatedAt || new Date().toISOString(),
+        };
+
+        setTechnicians((prev) =>
+          prev.map((t) => (t.id === editingTech.id ? { ...t, ...updatedRecord } : t))
+        );
         showSnackbar(`Technician ${formData.name} updated successfully`, 'success');
       } else {
         // Live Create
@@ -404,9 +386,7 @@ export default function TechnicianManagement() {
           updatedAt: created.updatedAt || new Date().toISOString(),
         };
 
-        const nextList = [...technicians, newRecord];
-        setTechnicians(nextList);
-        syncWithMockUsersCache(nextList);
+        setTechnicians((prev) => [...prev.filter((t) => t.id !== newRecord.id), newRecord]);
         showSnackbar(`New field technician ${formData.name} registered`, 'success');
       }
 
@@ -429,11 +409,11 @@ export default function TechnicianManagement() {
         isAvailable: newStatus,
       });
 
-      const nextList = technicians.map((t) =>
-        t.id === tech.id ? { ...t, isAvailable: newStatus, updatedAt: new Date().toISOString() } : t
+      setTechnicians((prev) =>
+        prev.map((t) =>
+          t.id === tech.id ? { ...t, isAvailable: newStatus, updatedAt: new Date().toISOString() } : t
+        )
       );
-      setTechnicians(nextList);
-      syncWithMockUsersCache(nextList);
       showSnackbar(`${tech.name} status changed to ${newStatusLabel}`, 'success');
     } catch (err) {
       console.error('Failed to toggle status:', err);
@@ -490,11 +470,11 @@ export default function TechnicianManagement() {
         return;
       }
 
-      await technicianAPI.deleteTechnician(techToDelete.id);
-      const nextList = technicians.filter((t) => t.id !== techToDelete.id);
-      setTechnicians(nextList);
-      syncWithMockUsersCache(nextList);
-      showSnackbar(`Technician ${techToDelete.name} has been permanently deleted`, 'info');
+      const deletedId = techToDelete.id;
+      const deletedName = techToDelete.name;
+      await technicianAPI.deleteTechnician(deletedId);
+      setTechnicians((prev) => prev.filter((t) => t.id !== deletedId));
+      showSnackbar(`Technician ${deletedName} has been permanently deleted`, 'info');
       setDeleteDialogOpen(false);
       setTechToDelete(null);
       setAssignedJobsCountForDelete(0);

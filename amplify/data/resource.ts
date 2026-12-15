@@ -3,6 +3,34 @@ import { sendNotification } from '../functions/send-notification/resource';
 import { jobLifecycle } from '../functions/job-lifecycle/resource';
 
 const schema = a.schema({
+  // User Profiles - Dispatchers, Admins, and Technicians metadata
+  UserProfile: a
+    .model({
+      id: a.id(),
+      email: a.email().required(),
+      name: a.string().required(),
+      phone: a.phone(),
+      role: a.enum(['Admin', 'Dispatcher', 'Technician']),
+      status: a.enum(['Active', 'Inactive']),
+      specialty: a.enum(['Plumbing', 'HVAC', 'Electrical', 'General']),
+      permissions: a.string().array(),
+      technicianId: a.string(),
+      devicePushToken: a.string(),
+      deviceType: a.enum(['iOS', 'Android', 'Web']),
+      deviceRegisteredAt: a.datetime(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [
+      index('email').name('userProfilesByEmail').queryField('listUserProfileByEmail'),
+      index('role').name('userProfilesByRole').queryField('listUserProfileByRole'),
+    ])
+    .authorization((allow) => [
+      allow.groups(['Admin', 'Dispatcher']),
+      allow.group('Technician').to(['read']),
+      allow.owner().to(['read', 'update']),
+    ]),
+
   // Service Requests - jobs that need to be dispatched
   ServiceRequest: a
     .model({

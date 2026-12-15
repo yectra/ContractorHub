@@ -2263,11 +2263,34 @@ export const clientAPI = {
  */
 export const userProfileAPI = {
   async listUserProfiles(): Promise<Schema['UserProfile']['type'][]> {
-    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+    if (isAmplifyConfigured && client) {
+      if (!schemaCapabilities.hasUserProfile) {
+        throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
+      }
       const response = await client.models.UserProfile.list();
       return response.data;
     }
     return getLocal<Schema['UserProfile']['type'][]>('mock_user_profiles', []);
+  },
+
+  observeUserProfiles(
+    next: (data: Schema['UserProfile']['type'][]) => void,
+    error?: (err: unknown) => void
+  ) {
+    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+      return client.models.UserProfile.observeQuery().subscribe({
+        next: ({ items }) => next(items),
+        error: error || ((err) => console.error('Error in UserProfile subscription:', err)),
+      });
+    }
+    if (isAmplifyConfigured && client && !schemaCapabilities.hasUserProfile) {
+      if (error) {
+        error(new Error('UserProfile model is not deployed in the Amplify Data schema.'));
+      }
+      return { unsubscribe: () => {} };
+    }
+    const current = getLocal<Schema['UserProfile']['type'][]>('mock_user_profiles', []);
+    return subscribeMock('UserProfile', next, current);
   },
 
   async createUserProfile(data: Partial<Schema['UserProfile']['type']> & { email: string; name: string }) {
@@ -2276,8 +2299,16 @@ export const userProfileAPI = {
     if (emailError || nameError) {
       throw new Error(emailError || nameError);
     }
-    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+    if (isAmplifyConfigured && client) {
+      if (!schemaCapabilities.hasUserProfile) {
+        throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
+      }
       const response = await client.models.UserProfile.create(data as any);
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
+        throw err;
+      }
       return response.data;
     }
     const list = getLocal<any[]>('mock_user_profiles', []);
@@ -2296,8 +2327,16 @@ export const userProfileAPI = {
   },
 
   async updateUserProfile(id: string, data: Partial<Schema['UserProfile']['type']>) {
-    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+    if (isAmplifyConfigured && client) {
+      if (!schemaCapabilities.hasUserProfile) {
+        throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
+      }
       const response = await client.models.UserProfile.update({ id, ...data } as any);
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
+        throw err;
+      }
       return response.data;
     }
     const list = getLocal<any[]>('mock_user_profiles', []);
@@ -2315,8 +2354,16 @@ export const userProfileAPI = {
   },
 
   async deleteUserProfile(id: string) {
-    if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
+    if (isAmplifyConfigured && client) {
+      if (!schemaCapabilities.hasUserProfile) {
+        throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
+      }
       const response = await client.models.UserProfile.delete({ id });
+      if (response.errors && response.errors.length > 0) {
+        const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
+        err.errors = response.errors;
+        throw err;
+      }
       return response.data;
     }
     const list = getLocal<any[]>('mock_user_profiles', []);

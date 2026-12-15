@@ -55,7 +55,7 @@ import SmartphoneIcon from '@mui/icons-material/Smartphone';
 
 import styles from '../../styles/UI/UserManagement.module.scss';
 
-import { technicianAPI, scheduledJobAPI } from '../../services/api';
+import { technicianAPI, scheduledJobAPI, userProfileAPI, isAmplifyConfigured, schemaCapabilities } from '../../services/api';
 import type { Schema } from '../../../amplify/data/resource';
 import {
   validateRequiredText,
@@ -227,9 +227,11 @@ export default function UserManagement() {
 
   // 1. DYNAMIC API FETCH & REAL-TIME READING:
   // Subscribes to live AWS Amplify Sandbox API updates directly via observeQuery
+  const canPersistDispatchers = !isAmplifyConfigured || schemaCapabilities.hasUserProfile;
+
   useEffect(() => {
     // Live subscription to active AWS Amplify Sandbox Technician collection
-    const subscription = technicianAPI.observeTechnicians(
+    const techSubscription = technicianAPI.observeTechnicians(
       (techRecords) => {
         const liveTechUsers: UserAccount[] = (techRecords || []).map((t) => {
           const record = t as TechnicianRecordWithOptionalDevice;
@@ -284,10 +286,63 @@ export default function UserManagement() {
       }
     );
 
+    const profileSubscription = canPersistDispatchers
+      ? userProfileAPI.observeUserProfiles(
+          (profileRecords) => {
+            const liveDispatchers: UserAccount[] = (profileRecords || [])
+              .filter((p) => p.role === 'Dispatcher' && Boolean(p.id))
+              .map((p) => {
+                const realPushToken =
+                  typeof p.devicePushToken === 'string' && p.devicePushToken.trim()
+                    ? p.devicePushToken.trim()
+                    : null;
+                const realDeviceType =
+                  realPushToken &&
+                  (p.deviceType === 'iOS' || p.deviceType === 'Android' || p.deviceType === 'Web')
+                    ? p.deviceType
+                    : null;
+                const realRegisteredAt =
+                  realPushToken &&
+                  typeof p.deviceRegisteredAt === 'string' &&
+                  p.deviceRegisteredAt.trim()
+                    ? p.deviceRegisteredAt
+                    : null;
+                const perms = Array.isArray(p.permissions)
+                  ? p.permissions.filter((perm): perm is string => typeof perm === 'string')
+                  : [...ROLE_PRESETS.Dispatcher];
+
+                return {
+                  id: p.id!,
+                  name: p.name || 'Unnamed Dispatcher',
+                  email: p.email || '',
+                  phone: p.phone || '',
+                  role: 'Dispatcher',
+                  status: p.status === 'Inactive' ? 'Inactive' : 'Active',
+                  devicePushToken: realPushToken,
+                  deviceType: realDeviceType,
+                  deviceRegisteredAt: realRegisteredAt,
+                  permissions: perms.length > 0 ? perms : [...ROLE_PRESETS.Dispatcher],
+                  createdAt: p.createdAt || new Date().toISOString(),
+                  updatedAt: p.updatedAt || new Date().toISOString(),
+                };
+              });
+
+            setUsers((prevUsers) => {
+              const techs = prevUsers.filter((u) => u.role !== 'Dispatcher');
+              return [...techs, ...liveDispatchers];
+            });
+          },
+          (err) => {
+            console.error('Failed to observe live UserProfile records:', err);
+          }
+        )
+      : { unsubscribe: () => {} };
+
     return () => {
-      subscription.unsubscribe();
+      techSubscription.unsubscribe();
+      profileSubscription.unsubscribe();
     };
-  }, [showSnackbar]);
+  }, [canPersistDispatchers, showSnackbar]);
 
   // 2. DYNAMIC COUNTER METRICS CARDS:
   // Dynamically bound directly to fetched sandbox data
@@ -365,6 +420,11 @@ export default function UserManagement() {
 
   // 4. CRUD: Status Toggle via background sandbox patch update
   const handleToggleStatus = async (user: UserAccount) => {
+    if (user.role === 'Dispatcher' && !canPersistDispatchers) {
+      showSnackbar('Dispatcher persistence is unavailable until the UserProfile backend schema is deployed.', 'error');
+      return;
+    }
+
     const newStatus: 'Active' | 'Inactive' = user.status === 'Active' ? 'Inactive' : 'Active';
 
     // Optimistic UI state update
@@ -377,6 +437,10 @@ export default function UserManagement() {
         // Issue AWS Amplify sandbox patch mutation
         await technicianAPI.updateTechnician(user.id, {
           isAvailable: newStatus === 'Active',
+        });
+      } else {
+        await userProfileAPI.updateUserProfile(user.id, {
+          status: newStatus,
         });
       }
       showSnackbar(`${user.name} is now marked ${newStatus.toLowerCase()}`, 'success');
@@ -419,6 +483,11 @@ export default function UserManagement() {
       return;
     }
 
+    if (formRole === 'Dispatcher' && !canPersistDispatchers) {
+      showSnackbar('Dispatcher persistence is unavailable until the UserProfile backend schema is deployed.', 'error');
+      return;
+    }
+
     setSavingForm(true);
     try {
       const avatar = getInitials(cleanName);
@@ -435,14 +504,43 @@ export default function UserManagement() {
         color,
       };
 
+      const dispatcherPayload = {
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        role: 'Dispatcher' as const,
+        status: formStatus,
+        permissions: formPermissions,
+      };
+
       if (selectedUser) {
         // EDIT / UPDATE MUTATION
-        if (formRole === 'Technician') {
-          await technicianAPI.updateTechnician(selectedUser.id, technicianPayload);
+        let persistedId = selectedUser.id;
+        if (selectedUser.role === formRole) {
+          if (formRole === 'Technician') {
+            await technicianAPI.updateTechnician(selectedUser.id, technicianPayload);
+          } else {
+            await userProfileAPI.updateUserProfile(selectedUser.id, dispatcherPayload);
+          }
+        } else if (formRole === 'Technician') {
+          const createdTech = await technicianAPI.createTechnician(technicianPayload);
+          if (!createdTech?.id) {
+            throw new Error('Failed to create technician record in backend.');
+          }
+          persistedId = createdTech.id;
+          await userProfileAPI.deleteUserProfile(selectedUser.id);
+        } else {
+          const createdProfile = await userProfileAPI.createUserProfile(dispatcherPayload);
+          if (!createdProfile?.id) {
+            throw new Error('Failed to create dispatcher profile in backend.');
+          }
+          persistedId = createdProfile.id;
+          await technicianAPI.deleteTechnician(selectedUser.id);
         }
 
         const updatedUser: UserAccount = {
           ...selectedUser,
+          id: persistedId,
           name: cleanName,
           email: cleanEmail,
           phone: cleanPhone,
@@ -453,16 +551,26 @@ export default function UserManagement() {
           updatedAt: new Date().toISOString(),
         };
 
-        setUsers((prev) => prev.map((u) => (u.id === selectedUser.id ? updatedUser : u)));
+        setUsers((prev) => [
+          ...prev.filter((u) => u.id !== selectedUser.id && u.id !== persistedId),
+          updatedUser,
+        ]);
         showSnackbar(`User account for ${cleanName} updated successfully`, 'success');
       } else {
         // CREATE MUTATION
         let createdId = '';
         if (formRole === 'Technician') {
           const createdTech = await technicianAPI.createTechnician(technicianPayload);
-          createdId = createdTech?.id || `tech-${Math.floor(100 + Math.random() * 900)}`;
+          if (!createdTech?.id) {
+            throw new Error('Failed to create technician record in backend.');
+          }
+          createdId = createdTech.id;
         } else {
-          createdId = `disp-${Math.floor(100 + Math.random() * 900)}`;
+          const createdProfile = await userProfileAPI.createUserProfile(dispatcherPayload);
+          if (!createdProfile?.id) {
+            throw new Error('Failed to create dispatcher profile in backend.');
+          }
+          createdId = createdProfile.id;
         }
 
         const newUser: UserAccount = {
@@ -560,9 +668,16 @@ export default function UserManagement() {
         return;
       }
 
+      if (userToDelete.role === 'Dispatcher' && !canPersistDispatchers) {
+        showSnackbar('Dispatcher deletion is unavailable until the UserProfile backend schema is deployed.', 'error');
+        return;
+      }
+
       if (userToDelete.role === 'Technician') {
         // Execute live delete mutation on AWS Amplify sandbox API
         await technicianAPI.deleteTechnician(userToDelete.id);
+      } else {
+        await userProfileAPI.deleteUserProfile(userToDelete.id);
       }
 
       setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
@@ -1078,74 +1193,106 @@ export default function UserManagement() {
                         <TableCell align="right" sx={{ py: 1 }}>
                           <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.5 }}>
                             {/* Edit Button */}
-                            <Tooltip title="Edit Profile Details" arrow>
-                              <IconButton
-                                size="small"
-                                onClick={() => handleOpenEditModal(user)}
-                                sx={{
-                                  width: 26,
-                                  height: 26,
-                                  p: 0,
-                                  border: '1px solid #cbd5e1',
-                                  borderRadius: '6px',
-                                  color: '#475569',
-                                  '&:hover': { backgroundColor: '#f1f5f9' },
-                                }}
-                              >
-                                <EditIcon fontSize="inherit" />
-                              </IconButton>
+                            <Tooltip
+                              title={
+                                user.role === 'Dispatcher' && !canPersistDispatchers
+                                  ? 'Dispatcher persistence unavailable: UserProfile schema not deployed'
+                                  : 'Edit Profile Details'
+                              }
+                              arrow
+                            >
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  disabled={user.role === 'Dispatcher' && !canPersistDispatchers}
+                                  onClick={() => handleOpenEditModal(user)}
+                                  sx={{
+                                    width: 26,
+                                    height: 26,
+                                    p: 0,
+                                    border: '1px solid #cbd5e1',
+                                    borderRadius: '6px',
+                                    color: '#475569',
+                                    '&:hover': { backgroundColor: '#f1f5f9' },
+                                  }}
+                                >
+                                  <EditIcon fontSize="inherit" />
+                                </IconButton>
+                              </span>
                             </Tooltip>
 
                             {/* Status Toggle Switch */}
-                            <Tooltip title={user.status === 'Active' ? 'Deactivate Account' : 'Activate Account'} arrow>
-                              <IconButton
-                                size="small"
-                                color={user.status === 'Active' ? 'error' : 'success'}
-                                onClick={() => handleToggleStatus(user)}
-                                sx={{
-                                  width: 34,
-                                  height: 26,
-                                  p: 0,
-                                  border: '1px solid',
-                                  borderColor: user.status === 'Active' ? '#fecaca' : '#a7f3d0',
-                                  borderRadius: '6px',
-                                  backgroundColor: user.status === 'Active' ? '#fef2f2' : '#f0fdf4',
-                                  '&:hover': {
-                                    backgroundColor: user.status === 'Active' ? '#fee2e2' : '#dcfce7',
-                                  },
-                                }}
-                              >
-                                <Switch
-                                  checked={user.status === 'Active'}
+                            <Tooltip
+                              title={
+                                user.role === 'Dispatcher' && !canPersistDispatchers
+                                  ? 'Dispatcher persistence unavailable: UserProfile schema not deployed'
+                                  : user.status === 'Active'
+                                  ? 'Deactivate Account'
+                                  : 'Activate Account'
+                              }
+                              arrow
+                            >
+                              <span>
+                                <IconButton
                                   size="small"
-                                  color={user.status === 'Active' ? 'success' : 'default'}
-                                  sx={{ pointerEvents: 'none', transform: 'scale(0.74)' }}
-                                />
-                              </IconButton>
+                                  disabled={user.role === 'Dispatcher' && !canPersistDispatchers}
+                                  color={user.status === 'Active' ? 'error' : 'success'}
+                                  onClick={() => handleToggleStatus(user)}
+                                  sx={{
+                                    width: 34,
+                                    height: 26,
+                                    p: 0,
+                                    border: '1px solid',
+                                    borderColor: user.status === 'Active' ? '#fecaca' : '#a7f3d0',
+                                    borderRadius: '6px',
+                                    backgroundColor: user.status === 'Active' ? '#fef2f2' : '#f0fdf4',
+                                    '&:hover': {
+                                      backgroundColor: user.status === 'Active' ? '#fee2e2' : '#dcfce7',
+                                    },
+                                  }}
+                                >
+                                  <Switch
+                                    checked={user.status === 'Active'}
+                                    size="small"
+                                    color={user.status === 'Active' ? 'success' : 'default'}
+                                    sx={{ pointerEvents: 'none', transform: 'scale(0.74)' }}
+                                  />
+                                </IconButton>
+                              </span>
                             </Tooltip>
 
                             {/* Delete Option Button */}
-                            <Tooltip title="Delete Account" arrow>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                onClick={() => handleDeleteClick(user)}
-                                sx={{
-                                  width: 26,
-                                  height: 26,
-                                  p: 0,
-                                  border: '1px solid #fecaca',
-                                  borderRadius: '6px',
-                                  color: '#ef4444',
-                                  backgroundColor: '#fef2f2',
-                                  '&:hover': {
-                                    backgroundColor: '#fee2e2',
-                                    borderColor: '#fca5a5',
-                                  },
-                                }}
-                              >
-                                <DeleteIcon sx={{ fontSize: '15px' }} />
-                              </IconButton>
+                            <Tooltip
+                              title={
+                                user.role === 'Dispatcher' && !canPersistDispatchers
+                                  ? 'Dispatcher persistence unavailable: UserProfile schema not deployed'
+                                  : 'Delete Account'
+                              }
+                              arrow
+                            >
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  disabled={user.role === 'Dispatcher' && !canPersistDispatchers}
+                                  color="error"
+                                  onClick={() => handleDeleteClick(user)}
+                                  sx={{
+                                    width: 26,
+                                    height: 26,
+                                    p: 0,
+                                    border: '1px solid #fecaca',
+                                    borderRadius: '6px',
+                                    color: '#ef4444',
+                                    backgroundColor: '#fef2f2',
+                                    '&:hover': {
+                                      backgroundColor: '#fee2e2',
+                                      borderColor: '#fca5a5',
+                                    },
+                                  }}
+                                >
+                                  <DeleteIcon sx={{ fontSize: '15px' }} />
+                                </IconButton>
+                              </span>
                             </Tooltip>
                           </Box>
                         </TableCell>
@@ -1337,9 +1484,19 @@ export default function UserManagement() {
                   sx={{ borderRadius: '8px' }}
                 >
                   <MenuItem value="Technician">Technician (Field Execution)</MenuItem>
-                  <MenuItem value="Dispatcher">Dispatcher (Administrative / Board)</MenuItem>
+                  <MenuItem value="Dispatcher" disabled={!canPersistDispatchers}>
+                    Dispatcher (Administrative / Board)
+                    {!canPersistDispatchers ? ' — Unavailable (Schema Not Deployed)' : ''}
+                  </MenuItem>
                 </Select>
               </FormControl>
+              {!canPersistDispatchers && (
+                <Box sx={{ gridColumn: { xs: 'span 1', sm: 'span 2' } }}>
+                  <Alert severity="warning">
+                    Dispatcher persistence is disabled because the UserProfile model is not deployed in the current Amplify backend schema.
+                  </Alert>
+                </Box>
+              )}
 
               {formRole === 'Technician' && (
                 <FormControl fullWidth>
