@@ -32,8 +32,62 @@ import {
 /** Time columns: 7 AM → 7 PM (13 one-hour slots, matching Admin Dashboard) */
 const HOUR_COLUMNS = Array.from({ length: 13 }, (_, i) => i + 7);
 const GRID_START_HOUR = HOUR_COLUMNS[0];
+const GRID_END_HOUR = GRID_START_HOUR + HOUR_COLUMNS.length;
 const DEFAULT_DURATION_HOURS = 1;
 const LANE_HEIGHT_PX = 48;
+
+type ClampedGridInterval = {
+  clampedStart: number;
+  clampedEnd: number;
+  isPartiallyOutOfGrid: boolean;
+  isFullyOutOfGrid: boolean;
+  isOutOfGridBounds: boolean;
+};
+
+/**
+ * Compute the canonical [clampedStart, clampedEnd] interval within the visible
+ * 7 AM - 7 PM grid (columns 7..19, spanning [7, 20]) so card geometry and
+ * lane collision packing always use identical bounds.
+ */
+function getClampedGridInterval(startHour: number, durationHours: number): ClampedGridInterval {
+  const safeDuration = Math.max(1, Math.round(durationHours));
+  const rawEnd = startHour + safeDuration;
+  const isFullyOutOfGrid = rawEnd <= GRID_START_HOUR || startHour >= GRID_END_HOUR;
+  const isPartiallyOutOfGrid =
+    !isFullyOutOfGrid && (startHour < GRID_START_HOUR || rawEnd > GRID_END_HOUR);
+  const isOutOfGridBounds = isFullyOutOfGrid || isPartiallyOutOfGrid;
+
+  if (rawEnd <= GRID_START_HOUR) {
+    return {
+      clampedStart: GRID_START_HOUR,
+      clampedEnd: GRID_START_HOUR + 1,
+      isPartiallyOutOfGrid: false,
+      isFullyOutOfGrid: true,
+      isOutOfGridBounds: true,
+    };
+  }
+
+  if (startHour >= GRID_END_HOUR) {
+    return {
+      clampedStart: GRID_END_HOUR - 1,
+      clampedEnd: GRID_END_HOUR,
+      isPartiallyOutOfGrid: false,
+      isFullyOutOfGrid: true,
+      isOutOfGridBounds: true,
+    };
+  }
+
+  const clampedStart = Math.max(GRID_START_HOUR, startHour);
+  const clampedEnd = Math.max(clampedStart + 1, Math.min(GRID_END_HOUR, rawEnd));
+
+  return {
+    clampedStart,
+    clampedEnd,
+    isPartiallyOutOfGrid,
+    isFullyOutOfGrid,
+    isOutOfGridBounds,
+  };
+}
 
 // ─── Date & Duration Utility Helpers ──────────────────────────────────────────
 
@@ -64,7 +118,7 @@ function resolveJobDurationHours(
 ): number {
   const numericDuration = job.duration ?? job.durationHours;
   if (typeof numericDuration === 'number' && Number.isFinite(numericDuration) && numericDuration > 0) {
-    return Math.max(1, Math.min(10, Math.round(numericDuration)));
+    return Math.max(1, Math.round(numericDuration));
   }
 
   const rawEstimated = (estimatedDurationStr ?? job.estimatedDuration ?? '').trim();
@@ -227,18 +281,15 @@ function ScheduledJobCard({
   const statusDisplayLabel = getStatusDisplayLabel(normalizedStatus);
   const isCancelled = normalizedStatus === 'Cancelled';
 
-  // Mirror DispatchCenter horizontal grid placement:
-  // left = ((startHour - 7) / hours.length) * 100%
-  // width = (duration / hours.length) * 100%
-  const clampedStartHour = Math.max(
-    GRID_START_HOUR,
-    Math.min(GRID_START_HOUR + HOUR_COLUMNS.length - 1, startHour)
+  // Mirror DispatchCenter horizontal grid placement using canonical clamped interval:
+  // left = ((clampedStart - 7) / hours.length) * 100%
+  // width = ((clampedEnd - clampedStart) / hours.length) * 100%
+  const { clampedStart, clampedEnd, isOutOfGridBounds } = getClampedGridInterval(
+    startHour,
+    durationHours
   );
-  const startOffset = clampedStartHour - GRID_START_HOUR;
-  const spanColumns = Math.max(
-    1,
-    Math.min(durationHours, HOUR_COLUMNS.length - startOffset)
-  );
+  const startOffset = clampedStart - GRID_START_HOUR;
+  const spanColumns = Math.max(1, clampedEnd - clampedStart);
   const leftPercent = (startOffset / HOUR_COLUMNS.length) * 100;
   const widthPercent = (spanColumns / HOUR_COLUMNS.length) * 100;
   const timeRangeLabel = formatTimeRange(startHour, durationHours);
@@ -258,13 +309,14 @@ function ScheduledJobCard({
         e.stopPropagation();
         onClick();
       }}
-      title={`${formattedJobNumber} [${statusDisplayLabel}] — ${timeRangeLabel} | ${
-        displayService ? `${displayService} | ` : ''
-      }${clientName}`}
+      title={`${formattedJobNumber} [${statusDisplayLabel}] — ${timeRangeLabel}${
+        isOutOfGridBounds ? ' (Outside 7 AM–7 PM grid)' : ''
+      } | ${displayService ? `${displayService} | ` : ''}${clientName}`}
     >
       <Typography variant="caption" className={styles.techJobId}>
         {formattedJobNumber}
         {normalizedStatus !== 'Scheduled' ? ` · ${statusDisplayLabel}` : ''}
+        {isOutOfGridBounds ? ' · Out of hours' : ''}
       </Typography>
       {displayService && (
         <Typography variant="caption" className={styles.techJobService}>
@@ -393,18 +445,41 @@ export default function TechDashboard() {
   // ── Chronologically Grouped Jobs by Date (for mobile feed & matrix layout) ─
   const jobsByDate = useMemo(() => {
     const map: Record<string, JobItemData[]> = {};
+    const dateSet = new Set<string>(calendarDates);
     calendarDates.forEach((date) => {
       map[date] = [];
+    });
+
+    const serviceRequestById = new Map<string, (typeof serviceRequests)[number]>();
+    const serviceRequestByJobNumber = new Map<string, (typeof serviceRequests)[number]>();
+    serviceRequests.forEach((sr) => {
+      if (sr.id) {
+        serviceRequestById.set(sr.id, sr);
+      }
+      const srJobNum = (sr as { jobNumber?: string | null }).jobNumber;
+      if (srJobNum) {
+        serviceRequestByJobNumber.set(srJobNum, sr);
+      }
+    });
+
+    const technicianById = new Map<string, (typeof scopedTechnicians)[number]>();
+    scopedTechnicians.forEach((t) => {
+      if (t.id) {
+        technicianById.set(t.id, t);
+      }
     });
 
     scopedScheduledJobs.forEach((job) => {
       const date = job.scheduledDate;
       const hour = job.startHour;
       if (!date || hour == null) return;
-      if (!calendarDates.includes(date)) return;
+      if (!dateSet.has(date)) return;
 
-      const sr = serviceRequests.find((r) => r.id === job.serviceRequestId);
-      const tech = scopedTechnicians.find((t) => t.id === job.techId);
+      const jobNum = (job as { jobNumber?: string | null }).jobNumber;
+      const sr =
+        (job.serviceRequestId ? serviceRequestById.get(job.serviceRequestId) : undefined) ??
+        (jobNum ? serviceRequestByJobNumber.get(jobNum) : undefined);
+      const tech = job.techId ? technicianById.get(job.techId) : undefined;
       const cardColor = tech?.color || '#2196f3';
 
       if (!map[date]) {
@@ -466,13 +541,16 @@ export default function TechDashboard() {
     Object.entries(jobsByDate).forEach(([date, jobs]) => {
       const laneEndHours: number[] = [];
       const positionedJobs: PositionedJobItem[] = jobs.map((job) => {
-        const effectiveEnd = job.startHour + job.durationHours;
-        let assignedLane = laneEndHours.findIndex((endHour) => endHour <= job.startHour);
+        const { clampedStart, clampedEnd } = getClampedGridInterval(
+          job.startHour,
+          job.durationHours
+        );
+        let assignedLane = laneEndHours.findIndex((endHour) => endHour <= clampedStart);
         if (assignedLane === -1) {
           assignedLane = laneEndHours.length;
-          laneEndHours.push(effectiveEnd);
+          laneEndHours.push(clampedEnd);
         } else {
-          laneEndHours[assignedLane] = effectiveEnd;
+          laneEndHours[assignedLane] = clampedEnd;
         }
         return { ...job, laneIndex: assignedLane };
       });
@@ -888,6 +966,9 @@ export default function TechDashboard() {
                                 </Box>
                                 <Box className={styles.mobileTimePill}>
                                   ⏱️ {formatTimeRange(job.startHour, job.durationHours)}
+                                  {getClampedGridInterval(job.startHour, job.durationHours).isOutOfGridBounds
+                                    ? ' · Out of hours'
+                                    : ''}
                                 </Box>
                               </Box>
                               {(job.serviceType || job.service) && (
