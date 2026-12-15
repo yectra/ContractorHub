@@ -11,6 +11,8 @@ import {
   findTechnicianConflict,
   parseStartHour,
   parseDurationHours,
+  resolveRequestSchedule,
+  resolveRequestTimeForGridHour,
 } from '../jobHelpers.ts';
 
 console.log('--- Running Scheduling Validation Unit Tests ---');
@@ -235,5 +237,79 @@ assert.strictEqual(isDateWithinCalendarRange('2026-12-02', 3, refDec2), true, 'T
 assert.strictEqual(isDateWithinCalendarRange('2027-06-15', 3, refDec2), true, 'Future date should be allowed');
 assert.strictEqual(isDateWithinCalendarRange('2026-09-01', 3, refDec2), false, 'Date older than 3 months should be rejected');
 console.log('✓ 3-month past + future calendar range helpers passed');
+
+// 7. Unassigned request -> dispatcher assignment schedule consistency checks
+assert.strictEqual(parseStartHour('10:30 AM'), 10);
+assert.strictEqual(parseDurationHours('3 hours'), 3);
+
+const matchingDrop = resolveRequestSchedule(
+  {
+    scheduledDate: '2026-12-20',
+    requestTime: '10:30 AM',
+    estimatedDuration: '3 hours',
+  },
+  null,
+  '2026-12-20',
+  10
+);
+assert.strictEqual(matchingDrop.originalDate, '2026-12-20');
+assert.strictEqual(matchingDrop.effectiveOriginalDate, '2026-12-20');
+assert.strictEqual(matchingDrop.originalStartHour, 10);
+assert.strictEqual(matchingDrop.originalRequestTime, '10:30 AM');
+assert.strictEqual(matchingDrop.duration, 3);
+assert.strictEqual(matchingDrop.hasScheduleMismatch, false, 'Matching date and grid hour should not flag mismatch');
+
+const mismatchedDateDrop = resolveRequestSchedule(
+  {
+    scheduledDate: '2026-12-20',
+    requestTime: '01:00 PM',
+    estimatedDuration: '4 hours',
+  },
+  null,
+  '2026-12-15',
+  13
+);
+assert.strictEqual(mismatchedDateDrop.hasScheduleMismatch, true, 'Different drop date should flag mismatch');
+assert.strictEqual(mismatchedDateDrop.originalDate, '2026-12-20');
+assert.strictEqual(mismatchedDateDrop.originalStartHour, 13);
+assert.strictEqual(mismatchedDateDrop.duration, 4);
+
+const mismatchedTimeDrop = resolveRequestSchedule(
+  {
+    scheduledDate: '2026-12-20',
+    requestTime: '01:00 PM',
+    estimatedDuration: '2 hours',
+  },
+  null,
+  '2026-12-20',
+  9
+);
+assert.strictEqual(mismatchedTimeDrop.hasScheduleMismatch, true, 'Different drop hour should flag mismatch');
+assert.strictEqual(mismatchedTimeDrop.originalStartHour, 13);
+
+const legacyNoDateDrop = resolveRequestSchedule(
+  {
+    requestTime: '08:00 AM',
+    estimatedDuration: '2 hours',
+  },
+  null,
+  '2026-12-18',
+  8
+);
+assert.strictEqual(legacyNoDateDrop.originalDate, null);
+assert.strictEqual(legacyNoDateDrop.effectiveOriginalDate, '2026-12-18');
+assert.strictEqual(legacyNoDateDrop.hasScheduleMismatch, false);
+
+assert.strictEqual(
+  resolveRequestTimeForGridHour('10:30 AM', 10),
+  '10:30 AM',
+  'Same grid hour should preserve minute precision'
+);
+assert.strictEqual(
+  resolveRequestTimeForGridHour('10:30 AM', 14),
+  '02:00 PM',
+  'Moving to a different grid hour should update requestTime to formatted 12-hour slot'
+);
+console.log('✓ Schedule consistency resolution helpers passed');
 
 console.log('--- ALL VALIDATION UNIT TESTS PASSED SUCCESSFULLY ---');

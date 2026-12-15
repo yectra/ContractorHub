@@ -367,6 +367,98 @@ export interface NormalizedChecklistItem {
   checked: boolean;
 }
 
+export interface RequestScheduleResolution {
+  originalDate: string | null;
+  effectiveOriginalDate: string;
+  originalRequestTime: string;
+  originalStartHour: number;
+  duration: number;
+  estimatedDuration: string;
+  hasScheduleMismatch: boolean;
+}
+
+/**
+ * Resolves a ServiceRequest's canonical schedule fields (date, time, startHour, duration)
+ * and detects whether a target drop slot differs from the originally requested schedule.
+ */
+export function resolveRequestSchedule(
+  request: {
+    scheduledDate?: string | null;
+    requestTime?: string | null;
+    estimatedDuration?: string | null;
+  },
+  existingJob?: {
+    scheduledDate?: string | null;
+    startHour?: number | null;
+    duration?: number | null;
+  } | null,
+  dropDate?: string,
+  dropStartHour?: number
+): RequestScheduleResolution {
+  const rawOriginalDate =
+    (typeof request.scheduledDate === 'string' && request.scheduledDate.trim()) ||
+    (typeof existingJob?.scheduledDate === 'string' && existingJob.scheduledDate.trim()) ||
+    null;
+
+  const trimmedRequestTime =
+    typeof request.requestTime === 'string' ? request.requestTime.trim() : '';
+
+  const originalStartHour =
+    trimmedRequestTime
+      ? parseStartHour(trimmedRequestTime)
+      : existingJob?.startHour ?? 8;
+
+  const originalRequestTime =
+    trimmedRequestTime || formatHourToString(originalStartHour);
+
+  const duration =
+    existingJob?.duration && existingJob.duration > 0
+      ? existingJob.duration
+      : parseDurationHours(request.estimatedDuration ?? undefined);
+
+  const estimatedDuration =
+    (typeof request.estimatedDuration === 'string' && request.estimatedDuration.trim()) ||
+    `${duration} ${duration === 1 ? 'hour' : 'hours'}`;
+
+  const effectiveOriginalDate = rawOriginalDate || dropDate || getTodayString();
+
+  const dateDiffers = Boolean(
+    rawOriginalDate && dropDate && rawOriginalDate !== dropDate
+  );
+  const hourDiffers = Boolean(
+    dropStartHour !== undefined &&
+      (trimmedRequestTime || existingJob?.startHour != null) &&
+      originalStartHour !== dropStartHour
+  );
+
+  return {
+    originalDate: rawOriginalDate,
+    effectiveOriginalDate,
+    originalRequestTime,
+    originalStartHour,
+    duration,
+    estimatedDuration,
+    hasScheduleMismatch: dateDiffers || hourDiffers,
+  };
+}
+
+/**
+ * Resolves the `requestTime` string for a given grid `startHour`.
+ * Preserves minute precision (e.g. "10:30 AM") when `existingRequestTime`
+ * already belongs to the same grid hour; otherwise formats `targetStartHour`
+ * cleanly in 12-hour format (e.g. "02:00 PM").
+ */
+export function resolveRequestTimeForGridHour(
+  existingRequestTime: string | null | undefined,
+  targetStartHour: number
+): string {
+  const trimmed = typeof existingRequestTime === 'string' ? existingRequestTime.trim() : '';
+  if (trimmed && parseStartHour(trimmed) === targetStartHour) {
+    return trimmed;
+  }
+  return formatHourToString(targetStartHour);
+}
+
 /**
  * Parses raw job/request notes (`CHECKLIST:[...]` or JSON object/array)
  * into a structured notes object without losing checklist, comments, or photos.

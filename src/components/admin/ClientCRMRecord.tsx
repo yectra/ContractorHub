@@ -10,6 +10,7 @@ import {
   formatDisplayDate,
   isPastDateTime,
   findTechnicianConflict,
+  resolveRequestTimeForGridHour,
 } from '../../utils/jobHelpers';
 import { formatJobNumber, generateUniqueJobNumber } from '../../utils/formatters';
 import {
@@ -458,6 +459,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
         priority: formData.priority,
         status: createStatus,
         assignedTechnicianId: formData.assignedTechnicianId || undefined,
+        scheduledDate,
         requestTime: formData.requestTime || '08:00 AM',
         estimatedDuration: formData.estimatedDuration || '2 hours',
         notes: formData.notes,
@@ -498,7 +500,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
               type: formData.type,
               priority: formData.priority,
               status: formData.status,
-              scheduledDate: isAssigned ? scheduledDate : undefined,
+              scheduledDate,
               requestTime: formData.requestTime || '08:00 AM',
               estimatedDuration: formData.estimatedDuration || '2 hours',
               assignedTechnicianName: assignedTech?.name,
@@ -555,7 +557,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
       setSuccessAlert({
         message: `New job${idStr} created in ${destMsg} successfully!`,
         jobId: created?.id,
-        date: isAssigned ? scheduledDate : undefined,
+        date: scheduledDate,
       });
       setShowNewJobModal(false);
       setTimeout(() => setSuccessAlert(null), 6000);
@@ -587,7 +589,11 @@ export default function ClientCRMRecord(): React.JSX.Element {
     try {
       const existingSchedJob = scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id);
       const isAssigned = !!formData.assignedTechnicianId && formData.status !== 'Unassigned';
-      const scheduledDate = formData.scheduledDate || existingSchedJob?.scheduledDate || getTodayString();
+      const scheduledDate =
+        formData.scheduledDate ||
+        existingSchedJob?.scheduledDate ||
+        (selectedJob as { scheduledDate?: string | null }).scheduledDate ||
+        getTodayString();
 
       // Enforce past date/time validation
       if (isPastDateTime(scheduledDate, formData.requestTime)) {
@@ -625,7 +631,8 @@ export default function ClientCRMRecord(): React.JSX.Element {
           type: formData.type,
           priority: formData.priority,
           status: formData.status,
-          assignedTechnicianId: formData.assignedTechnicianId || null,
+          assignedTechnicianId: isAssigned ? formData.assignedTechnicianId : null,
+          scheduledDate,
           requestTime: formData.requestTime,
           estimatedDuration: formData.estimatedDuration,
           notes: formData.notes,
@@ -634,7 +641,10 @@ export default function ClientCRMRecord(): React.JSX.Element {
           expectedVersion: (selectedJob as unknown as { version?: number }).version ?? undefined,
           expectedUpdatedAt: selectedJob.updatedAt ?? undefined,
           reason: formData.statusReason,
-          confirmed: formData.confirmStatusTransition ?? true,
+          confirmed:
+            formData.status === 'Unassigned'
+              ? true
+              : (formData.confirmStatusTransition ?? true),
           role: 'Admin',
         }
       );
@@ -679,9 +689,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
             notes: formData.notes,
           });
         }
-      } else if (existingSchedJob?.id && formData.status === 'Unassigned') {
-        // If changed to Unassigned, remove the ScheduledJob so it moves cleanly to the Service Queue
-        await deleteScheduledJob(existingSchedJob.id);
+      } else if (formData.status === 'Unassigned') {
+        // If changed to Unassigned, remove all linked ScheduledJob records so it moves cleanly to the Service Queue
+        const linkedSchedJobs = scheduledJobs.filter(
+          (j) => j.serviceRequestId === selectedJob.id && j.id
+        );
+        for (const schedJob of linkedSchedJobs) {
+          await deleteScheduledJob(schedJob.id!);
+        }
       }
 
       // Non-blocking automated client email notification via AWS SES
@@ -701,7 +716,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
               type: formData.type,
               priority: formData.priority,
               status: formData.status,
-              scheduledDate: isAssigned ? scheduledDate : undefined,
+              scheduledDate,
               requestTime: formData.requestTime,
               estimatedDuration: formData.estimatedDuration,
               assignedTechnicianName: assignedTech?.name,
@@ -782,7 +797,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
       setSuccessAlert({
         message: `Job #${formatJobNumber(selectedJob)} updated successfully!`,
         jobId: selectedJob.id,
-        date: isAssigned ? scheduledDate : undefined,
+        date: scheduledDate,
       });
       setShowEditJobModal(false);
       setTimeout(() => setSuccessAlert(null), 6000);
@@ -1069,7 +1084,14 @@ export default function ClientCRMRecord(): React.JSX.Element {
                         const isInProgress = job.status === 'InProgress';
                         const isAssigned = job.status === 'Assigned';
                         const sched = scheduledJobs.find((j) => j.serviceRequestId === job.id);
-                        const rawScheduledDate = (job as { scheduledDate?: string; scheduledAt?: string }).scheduledDate || (job as { scheduledDate?: string; scheduledAt?: string }).scheduledAt || sched?.scheduledDate;
+                        const rawScheduledDate =
+                          sched?.scheduledDate ||
+                          (job as { scheduledDate?: string; scheduledAt?: string }).scheduledDate ||
+                          (job as { scheduledDate?: string; scheduledAt?: string }).scheduledAt;
+                        const displayRequestTime =
+                          sched && sched.startHour !== undefined && sched.startHour !== null
+                            ? resolveRequestTimeForGridHour(job.requestTime, sched.startHour)
+                            : job.requestTime;
                         const createdDateFormatted = formatDisplayDate(job.createdAt, 'Recent');
                         const scheduledDateFormatted = formatDisplayDate(rawScheduledDate, 'Not Scheduled');
                         const hasScheduledDate = Boolean(rawScheduledDate);
@@ -1087,7 +1109,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
                                 type="button"
                                 className={styles.jobNumberBtn}
                                 onClick={() => {
-                                  handleNavigateToDashboard(job.id || '', sched?.scheduledDate);
+                                  handleNavigateToDashboard(job.id || '', rawScheduledDate);
                                 }}
                                 title="Open in Dispatch Dashboard"
                               >
@@ -1105,7 +1127,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
                               {hasScheduledDate ? (
                                 <div className={styles.dateTimeCell}>
                                   <span className={styles.datePrimary}>{scheduledDateFormatted}</span>
-                                  {job.requestTime && <span className={styles.dateTimeSub}>{job.requestTime}</span>}
+                                  {displayRequestTime && <span className={styles.dateTimeSub}>{displayRequestTime}</span>}
                                 </div>
                               ) : (
                                 <span className={styles.pillNotScheduled}>Not Scheduled</span>
@@ -1161,8 +1183,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
                                     size="small"
                                     onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
                                       e.stopPropagation();
-                                      const sched = scheduledJobs.find((j) => j.serviceRequestId === job.id);
-                                      handleNavigateToDashboard(job.id || '', sched?.scheduledDate);
+                                      handleNavigateToDashboard(job.id || '', rawScheduledDate);
                                     }}
                                     className={styles.actionBtnDispatch}
                                   >
@@ -1393,7 +1414,9 @@ export default function ClientCRMRecord(): React.JSX.Element {
         job={selectedJob}
         initialScheduledDate={
           selectedJob
-            ? scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id)?.scheduledDate || getTodayString()
+            ? scheduledJobs.find((j) => j.serviceRequestId === selectedJob.id)?.scheduledDate ||
+              (selectedJob as { scheduledDate?: string | null }).scheduledDate ||
+              getTodayString()
             : getTodayString()
         }
         technicians={technicians}

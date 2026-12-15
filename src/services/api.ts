@@ -19,6 +19,7 @@ import {
 import {
   parseNotesObject,
   extractChecklistFromNotes,
+  resolveRequestTimeForGridHour,
 } from '../utils/jobHelpers';
 import {
   InvalidTransitionError,
@@ -76,6 +77,7 @@ export const schemaCapabilities = {
   scheduledJobHasClientId: Boolean(introspectionModels?.ScheduledJob?.fields?.clientId),
   serviceRequestHasJobNumber: Boolean(introspectionModels?.ServiceRequest?.fields?.jobNumber),
   scheduledJobHasJobNumber: Boolean(introspectionModels?.ScheduledJob?.fields?.jobNumber),
+  serviceRequestHasScheduledDate: Boolean(introspectionModels?.ServiceRequest?.fields?.scheduledDate),
   serviceRequestHasAssignedTechnicianOwner: Boolean(
     introspectionModels?.ServiceRequest?.fields?.assignedTechnicianOwner
   ),
@@ -111,6 +113,68 @@ function broadcastJobSync(detail?: Record<string, unknown>) {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent('job-lifecycle-sync', { detail }));
   }
+}
+
+const SR_SCHEDULED_DATE_MAP_KEY = 'sr_scheduled_date_map';
+
+function readStoredSrScheduledDateMap(): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SR_SCHEDULED_DATE_MAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function getStoredSrScheduledDate(id?: string | null): string | undefined {
+  if (!id) return undefined;
+  const val = readStoredSrScheduledDateMap()[id];
+  return typeof val === 'string' && val.trim() ? val.trim() : undefined;
+}
+
+function setStoredSrScheduledDate(id: string, scheduledDate?: string | null) {
+  if (!id || typeof localStorage === 'undefined') return;
+  try {
+    const map = readStoredSrScheduledDateMap();
+    const clean = typeof scheduledDate === 'string' ? scheduledDate.trim() : '';
+    if (clean) {
+      map[id] = clean;
+    } else {
+      delete map[id];
+    }
+    localStorage.setItem(SR_SCHEDULED_DATE_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function deleteStoredSrScheduledDate(id: string) {
+  if (!id || typeof localStorage === 'undefined') return;
+  try {
+    const map = readStoredSrScheduledDateMap();
+    if (id in map) {
+      delete map[id];
+      localStorage.setItem(SR_SCHEDULED_DATE_MAP_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function hydrateServiceRequestSchedule<T extends { id?: string | null; scheduledDate?: string | null }>(
+  record: T
+): T {
+  if (!record || !record.id) return record;
+  if (typeof record.scheduledDate === 'string' && record.scheduledDate.trim()) {
+    return record;
+  }
+  const storedDate = getStoredSrScheduledDate(record.id);
+  return storedDate ? { ...record, scheduledDate: storedDate } : record;
 }
 
 export { ensureAmplifyConfigured };
@@ -541,9 +605,11 @@ export const serviceRequestAPI = {
   async listServiceRequests() {
     if (client) {
       const response = await client.models.ServiceRequest.list();
-      return response.data;
+      return (response.data || []).map(hydrateServiceRequestSchedule);
     }
-    return getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
+    return getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS).map(
+      hydrateServiceRequestSchedule
+    );
   },
 
   observeServiceRequests(
@@ -552,12 +618,16 @@ export const serviceRequestAPI = {
   ) {
     if (client) {
       return client.models.ServiceRequest.observeQuery().subscribe({
-        next: ({ items }) => next(items),
+        next: ({ items }) => next((items || []).map(hydrateServiceRequestSchedule)),
         error: error || ((err) => console.error('Error in ServiceRequest subscription:', err)),
       });
     }
-    const current = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
-    return subscribeMock('ServiceRequest', next, current);
+    const current = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS).map(
+      hydrateServiceRequestSchedule
+    );
+    return subscribeMock('ServiceRequest', (items: Schema['ServiceRequest']['type'][]) => {
+      next((items || []).map(hydrateServiceRequestSchedule));
+    }, current);
   },
 
   async getServiceRequest(id: string) {
@@ -569,7 +639,7 @@ export const serviceRequestAPI = {
       const list = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
       req = list.find((r: any) => r.id === id) || null;
     }
-    return req ? populateJobRelations(req) : null;
+    return req ? populateJobRelations(hydrateServiceRequestSchedule(req)) : null;
   },
 
   async createServiceRequest(data: any) {
@@ -588,10 +658,19 @@ export const serviceRequestAPI = {
       typeof data?.jobNumber === 'string' && data.jobNumber.trim()
         ? data.jobNumber.trim()
         : generateUniqueJobNumber();
+    const scheduledDate =
+      typeof data?.scheduledDate === 'string' && data.scheduledDate.trim()
+        ? data.scheduledDate.trim()
+        : undefined;
+    const normalizedTechId =
+      typeof data?.assignedTechnicianId === 'string' && data.assignedTechnicianId.trim()
+        ? data.assignedTechnicianId.trim()
+        : undefined;
 
     if (client) {
       const createPayload = {
         ...data,
+        assignedTechnicianId: normalizedTechId,
         jobNumber: assignedJobNumber,
       };
       if (!schemaCapabilities.serviceRequestHasVersion) {
@@ -606,11 +685,22 @@ export const serviceRequestAPI = {
       if (!schemaCapabilities.serviceRequestHasAssignedTechnicianOwner) {
         delete createPayload.assignedTechnicianOwner;
       }
+      if (!schemaCapabilities.serviceRequestHasScheduledDate) {
+        delete createPayload.scheduledDate;
+      }
       const response = await client.models.ServiceRequest.create(createPayload);
       if (response.data?.id) {
         recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
+        if (scheduledDate) {
+          setStoredSrScheduledDate(response.data.id, scheduledDate);
+        }
       }
-      return response.data;
+      return response.data
+        ? hydrateServiceRequestSchedule({
+            ...response.data,
+            ...(scheduledDate ? { scheduledDate } : {}),
+          })
+        : response.data;
     }
     const list = getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS);
     const newReq = {
@@ -618,9 +708,13 @@ export const serviceRequestAPI = {
       jobNumber: assignedJobNumber,
       version: 1,
       ...data,
+      ...(scheduledDate ? { scheduledDate } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+    if (scheduledDate) {
+      setStoredSrScheduledDate(newReq.id, scheduledDate);
+    }
     const updated = [...list, newReq];
     setLocal('mock_service_requests', updated);
     notify('ServiceRequest', updated);
@@ -719,7 +813,23 @@ export const serviceRequestAPI = {
       }
 
       const nextVersion = currentServer ? resolveEffectiveVersion(currentServer) + 1 : 1;
-      const updatePayload: any = { id, ...data };
+      const incomingScheduledDate =
+        data?.scheduledDate !== undefined
+          ? typeof data.scheduledDate === 'string' && data.scheduledDate.trim()
+            ? data.scheduledDate.trim()
+            : null
+          : undefined;
+      const incomingTechId =
+        data?.assignedTechnicianId !== undefined
+          ? typeof data.assignedTechnicianId === 'string' && data.assignedTechnicianId.trim()
+            ? data.assignedTechnicianId.trim()
+            : null
+          : undefined;
+      const updatePayload: any = {
+        id,
+        ...data,
+        ...(incomingTechId !== undefined ? { assignedTechnicianId: incomingTechId } : {}),
+      };
       if (schemaCapabilities.serviceRequestHasVersion) {
         updatePayload.version = nextVersion;
       } else {
@@ -728,6 +838,15 @@ export const serviceRequestAPI = {
       }
       if (!schemaCapabilities.serviceRequestHasClientId) {
         delete updatePayload.clientId;
+      }
+      if (!schemaCapabilities.serviceRequestHasScheduledDate) {
+        delete updatePayload.scheduledDate;
+      }
+      if (incomingTechId === null && schemaCapabilities.serviceRequestHasAssignedTechnicianOwner && updatePayload.assignedTechnicianOwner === undefined) {
+        updatePayload.assignedTechnicianOwner = null;
+      }
+      if (!schemaCapabilities.serviceRequestHasAssignedTechnicianOwner) {
+        delete updatePayload.assignedTechnicianOwner;
       }
       if (updatePayload.status === 'Cancelled' && !schemaCapabilities.serviceRequestSupportsCancelled) {
         delete updatePayload.status;
@@ -746,9 +865,19 @@ export const serviceRequestAPI = {
       }
       if (response.data) {
         recordVersionBump(id, nextVersion, response.data.updatedAt ?? null);
+        if (incomingScheduledDate !== undefined) {
+          setStoredSrScheduledDate(id, incomingScheduledDate);
+        }
       }
       return response.data
-        ? { ...response.data, version: (response.data as any).version ?? nextVersion }
+        ? hydrateServiceRequestSchedule({
+            ...response.data,
+            ...(incomingTechId !== undefined ? { assignedTechnicianId: incomingTechId } : {}),
+            ...(incomingScheduledDate !== undefined
+              ? { scheduledDate: incomingScheduledDate }
+              : {}),
+            version: (response.data as any).version ?? nextVersion,
+          })
         : response.data;
     }
 
@@ -794,12 +923,22 @@ export const serviceRequestAPI = {
       }
     }
 
+    const normalizedMockData =
+      data?.assignedTechnicianId !== undefined
+        ? {
+            ...data,
+            assignedTechnicianId:
+              typeof data.assignedTechnicianId === 'string' && data.assignedTechnicianId.trim()
+                ? data.assignedTechnicianId.trim()
+                : null,
+          }
+        : data;
     let updatedItem: any = null;
     const updated = list.map((item) => {
       if (item.id === id) {
         updatedItem = {
           ...item,
-          ...data,
+          ...normalizedMockData,
           version: (item.version ?? 1) + 1,
           updatedAt: new Date().toISOString(),
         };
@@ -807,12 +946,16 @@ export const serviceRequestAPI = {
       }
       return item;
     });
+    if (data?.scheduledDate !== undefined) {
+      setStoredSrScheduledDate(id, data.scheduledDate);
+    }
     setLocal('mock_service_requests', updated);
     notify('ServiceRequest', updated);
-    return updatedItem;
+    return updatedItem ? hydrateServiceRequestSchedule(updatedItem) : updatedItem;
   },
 
   async deleteServiceRequest(id: string) {
+    deleteStoredSrScheduledDate(id);
     if (client) {
       const response = await client.models.ServiceRequest.delete({ id });
       return response.data;
@@ -1248,12 +1391,22 @@ export const scheduledJobAPI = {
       }
     }
 
+    const normalizedMockData =
+      data?.assignedTechnicianId !== undefined
+        ? {
+            ...data,
+            assignedTechnicianId:
+              typeof data.assignedTechnicianId === 'string' && data.assignedTechnicianId.trim()
+                ? data.assignedTechnicianId.trim()
+                : null,
+          }
+        : data;
     let updatedItem: any = null;
     const updated = list.map((item) => {
       if (item.id === id) {
         updatedItem = {
           ...item,
-          ...data,
+          ...normalizedMockData,
           version: (item.version ?? 1) + 1,
           updatedAt: new Date().toISOString(),
         };
@@ -1591,11 +1744,22 @@ export async function transitionJobStatusApi(
     }
 
     const merged: JobSnapshot = {
-      ...(updatedSr || {}),
+      ...(updatedSr ? hydrateServiceRequestSchedule(updatedSr) : {}),
       ...(updatedJob || {}),
       id: (updatedJob || updatedSr).id,
       serviceRequestId: updatedJob?.serviceRequestId || updatedSr?.id || null,
-      status: updatedJob?.status || updatedSr?.status,
+      techId:
+        validation.to === 'Unassigned'
+          ? null
+          : updatedJob?.techId ?? updatedSr?.assignedTechnicianId ?? null,
+      assignedTechnicianId:
+        validation.to === 'Unassigned'
+          ? null
+          : updatedSr?.assignedTechnicianId ?? updatedJob?.techId ?? null,
+      status:
+        validation.to === 'Unassigned'
+          ? 'Unassigned'
+          : updatedJob?.status || updatedSr?.status,
       version: nextVersion,
       updatedAt: updatedJob?.updatedAt || updatedSr?.updatedAt || new Date().toISOString(),
     };
@@ -1699,6 +1863,21 @@ export async function updateJobDetailsWithLockApi(
       if (patch.type !== undefined) srPatch.type = patch.type;
       if (patch.notes !== undefined) srPatch.notes = patch.notes;
       if (patch.assignedTechnicianId !== undefined) srPatch.assignedTechnicianId = patch.assignedTechnicianId;
+      if (patch.scheduledDate !== undefined) srPatch.scheduledDate = patch.scheduledDate;
+      if (patch.requestTime !== undefined) {
+        srPatch.requestTime = patch.requestTime;
+      } else if (patch.startHour !== undefined) {
+        srPatch.requestTime = resolveRequestTimeForGridHour(
+          existingSr.requestTime,
+          Number(patch.startHour)
+        );
+      }
+      if (patch.estimatedDuration !== undefined) {
+        srPatch.estimatedDuration = patch.estimatedDuration;
+      } else if (patch.duration !== undefined) {
+        const hrs = Number(patch.duration);
+        srPatch.estimatedDuration = `${hrs} ${hrs === 1 ? 'hour' : 'hours'}`;
+      }
       if (Object.keys(srPatch).length > 0) {
         updatedSr = await serviceRequestAPI.updateServiceRequest(existingSr.id, srPatch, {
           expectedVersion: existingJob ? undefined : params?.expectedVersion,

@@ -43,6 +43,7 @@ const schema = a.schema({
       location: a.string().required(),
       requestTime: a.string().required(),
       estimatedDuration: a.string().required(),
+      scheduledDate: a.string(),
       status: a.enum(['Unassigned', 'Assigned', 'InProgress', 'Completed', 'Cancelled', 'Reopened']),
       assignedTechnicianId: a.string(),
       assignedTechnicianOwner: a.string(),
