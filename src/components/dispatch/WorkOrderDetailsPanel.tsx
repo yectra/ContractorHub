@@ -30,6 +30,7 @@ import { validateRequiredText } from '../../utils/validation';
 import {
   getAllowedStatusActions,
   getStatusDisplayLabel,
+  isTerminalJobStatus,
   normalizeJobStatus,
   validateStatusTransition,
   type ActorRole,
@@ -51,6 +52,7 @@ import styles from '../../styles/UI/Dashboard.module.scss';
 
 type ServiceRequestRecord = Schema['ServiceRequest']['type'];
 type ScheduledJobRecord = Schema['ScheduledJob']['type'];
+type TechnicianRecord = Schema['Technician']['type'];
 type ClientRecord = Schema['Client']['type'];
 
 const compactSelectLabelSx = {
@@ -77,6 +79,7 @@ export interface WorkOrderDetailsPanelProps {
   rightPanelJob: ScheduledJobRecord | null | undefined;
   selectedClient: ClientRecord | null | undefined;
   scheduledJobs: ScheduledJobRecord[];
+  technicians: TechnicianRecord[];
   role: ActorRole | null | undefined;
   isSaving: boolean;
   isUpdatingStatus: boolean;
@@ -93,6 +96,8 @@ export interface WorkOrderDetailsPanelProps {
   setEditPriority: Dispatch<SetStateAction<'high' | 'medium' | 'low'>>;
   editType: 'Emergency' | 'WebRequest' | 'Scheduled';
   setEditType: Dispatch<SetStateAction<'Emergency' | 'WebRequest' | 'Scheduled'>>;
+  editTechnicianId: string;
+  setEditTechnicianId: Dispatch<SetStateAction<string>>;
   editStatus: string;
   setEditStatus: Dispatch<SetStateAction<string>>;
   editNotes: string;
@@ -126,6 +131,7 @@ export const WorkOrderDetailsPanel: React.FC<WorkOrderDetailsPanelProps> = ({
   rightPanelJob,
   selectedClient,
   scheduledJobs,
+  technicians,
   role,
   isSaving,
   isUpdatingStatus,
@@ -142,6 +148,8 @@ export const WorkOrderDetailsPanel: React.FC<WorkOrderDetailsPanelProps> = ({
   setEditPriority,
   editType,
   setEditType,
+  editTechnicianId,
+  setEditTechnicianId,
   editStatus,
   setEditStatus,
   editNotes,
@@ -376,6 +384,47 @@ export const WorkOrderDetailsPanel: React.FC<WorkOrderDetailsPanelProps> = ({
                       includeUnassign={Boolean(rightPanelJob)}
                       compact
                     />
+
+                    <FormControl fullWidth size="small">
+                      <InputLabel
+                        shrink
+                        className={styles.dashboardCompactLabel}
+                        sx={compactSelectLabelSx}
+                      >
+                        Assigned Technician
+                      </InputLabel>
+                      <Select
+                        displayEmpty
+                        value={editTechnicianId}
+                        label="Assigned Technician"
+                        input={<OutlinedInput label="Assigned Technician" notched />}
+                        onChange={(e) => {
+                          const nextTech = e.target.value as string;
+                          setEditTechnicianId(nextTech);
+                          if (!nextTech && normalizeJobStatus(editStatus) === 'Scheduled') {
+                            setEditStatus('Unassigned');
+                          } else if (nextTech && editStatus === 'Unassigned') {
+                            setEditStatus('Assigned');
+                          }
+                        }}
+                        disabled={
+                          isSaving ||
+                          isUpdatingStatus ||
+                          isTerminalJobStatus(
+                            rightPanelJob?.status || selectedServiceReq.status || 'Unassigned'
+                          )
+                        }
+                        className={styles.dashboardCompactSelect}
+                        sx={compactSelectSx}
+                      >
+                        <MenuItem value="">Unassigned (Queue)</MenuItem>
+                        {technicians.map((tech) => (
+                          <MenuItem key={tech.id || ''} value={tech.id || ''}>
+                            {tech.name} ({tech.specialty || 'General'})
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
 
                     <FormControl fullWidth size="small">
                       <InputLabel

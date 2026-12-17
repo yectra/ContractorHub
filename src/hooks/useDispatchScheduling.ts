@@ -14,10 +14,15 @@ import {
   type JobSnapshot,
 } from '../utils/jobStateMachine';
 import {
+  formatDisplayDate,
+  formatHourToString,
   formatTimeSlot,
   parseDurationHours,
+  parseStartHour,
   findTechnicianConflict,
   isPastDateTime,
+  resolveRequestSchedule,
+  resolveRequestTimeForGridHour,
 } from '../utils/jobHelpers';
 import { formatJobNumber } from '../utils/formatters';
 import { validateRequiredText } from '../utils/validation';
@@ -63,6 +68,33 @@ export interface ConflictModalState {
   message: string;
 }
 
+export interface PendingScheduleDropState {
+  request: ServiceRequestRecord;
+  existingJob?: ScheduledJobRecord;
+  techId: string;
+  originalDate: string;
+  originalStartHour: number;
+  originalRequestTime: string;
+  dropDate: string;
+  dropStartHour: number;
+  dropRequestTime: string;
+  duration: number;
+  origIsPast: boolean;
+  dropIsPast: boolean;
+}
+
+export interface ExecuteRequestAssignmentParams {
+  request: ServiceRequestRecord;
+  existingJob?: ScheduledJobRecord;
+  techId: string;
+  targetDate: string;
+  targetStartHour: number;
+  targetRequestTime: string;
+  jobDuration: number;
+  switchCalendarToDate?: boolean;
+  pastCheckByTimeString?: boolean;
+}
+
 export interface UseDispatchSchedulingParams {
   role: ActorRole | null | undefined;
   adminDisplayName: string;
@@ -80,6 +112,7 @@ export interface UseDispatchSchedulingParams {
   editLocation: string;
   editNotes: string;
   editType: 'Emergency' | 'WebRequest' | 'Scheduled';
+  editTechnicianId: string;
   editStatus: string;
   isUpdatingStatus: boolean;
   jobIdToDelete: string | null;
@@ -136,12 +169,14 @@ export interface UseDispatchSchedulingParams {
     SetStateAction<{ targetStatus: CanonicalJobStatus; reason?: string } | null>
   >;
   setSelectedRequest: Dispatch<SetStateAction<string | null>>;
+  setSelectedDate: (val: string | ((prev: string) => string)) => void;
   setRightPanelOpen: Dispatch<SetStateAction<boolean>>;
   setIsDeleteModalOpen: Dispatch<SetStateAction<boolean>>;
   setJobIdToDelete: Dispatch<SetStateAction<string | null>>;
   setSelectedJobRelations: Dispatch<SetStateAction<SelectedJobRelationsState | null>>;
   setChecklistDraftItems: Dispatch<SetStateAction<DispatchChecklistItem[]>>;
   setChecklistModalOpen: Dispatch<SetStateAction<boolean>>;
+  setPendingScheduleDrop: Dispatch<SetStateAction<PendingScheduleDropState | null>>;
 }
 
 export function useDispatchScheduling({
@@ -161,6 +196,7 @@ export function useDispatchScheduling({
   editLocation,
   editNotes,
   editType,
+  editTechnicianId,
   editStatus,
   isUpdatingStatus,
   jobIdToDelete,
@@ -192,12 +228,14 @@ export function useDispatchScheduling({
   setStatusError,
   setLastFailedStatusAction,
   setSelectedRequest,
+  setSelectedDate,
   setRightPanelOpen,
   setIsDeleteModalOpen,
   setJobIdToDelete,
   setSelectedJobRelations,
   setChecklistDraftItems,
   setChecklistModalOpen,
+  setPendingScheduleDrop,
 }: UseDispatchSchedulingParams) {
   const handleSave = useCallback(async () => {
     if (!selectedServiceReq) return;
@@ -229,7 +267,7 @@ export function useDispatchScheduling({
         editStatus,
         {
           role: role ?? 'Admin',
-          confirmed: false,
+          confirmed: editStatus === 'Unassigned',
           authorizedToReopen: true,
         }
       );
@@ -261,19 +299,74 @@ export function useDispatchScheduling({
           job.id === selectedRequest ||
           job.serviceRequestId === selectedRequest
       );
+      const effectiveTechIdToSave =
+        editStatus === 'Unassigned' ? '' : editTechnicianId.trim();
 
       if (
-        !associated &&
+        !effectiveTechIdToSave &&
         (editStatus === 'Assigned' ||
           editStatus === 'InProgress' ||
           editStatus === 'Completed')
       ) {
-        setEditStatus(confirmedSelectStatus);
         showNotification_(
-          'Cannot set status to Assigned, In Progress, or Completed without scheduling the job on the timeline first.',
+          'Please select an assigned technician or set status to Unassigned.',
           'error'
         );
         return;
+      }
+
+      if (!associated && effectiveTechIdToSave) {
+        const resolved = resolveRequestSchedule(selectedServiceReq, null, selectedDate);
+        if (isPastDateTime(resolved.effectiveOriginalDate, resolved.originalRequestTime)) {
+          showNotification_(
+            'Invalid time slot: Cannot schedule a job on a past date or time.',
+            'warning'
+          );
+          return;
+        }
+        const conflict = findTechnicianConflict({
+          techId: effectiveTechIdToSave,
+          scheduledDate: resolved.effectiveOriginalDate,
+          startHour: resolved.originalStartHour,
+          duration: resolved.duration,
+          excludeServiceRequestId: selectedServiceReq.id,
+          scheduledJobs,
+        });
+        if (conflict.hasConflict && conflict.conflictingJob) {
+          const techName = getTechnicianName(effectiveTechIdToSave);
+          showNotification_(
+            `Scheduling conflict: ${techName} is already booked (${conflict.formattedSlot || ''}) on ${resolved.effectiveOriginalDate}.`,
+            'warning'
+          );
+          return;
+        }
+      } else if (
+        associated &&
+        effectiveTechIdToSave &&
+        effectiveTechIdToSave !== associated.techId
+      ) {
+        const targetDate = associated.scheduledDate || selectedDate;
+        const targetHour =
+          associated.startHour ?? parseStartHour(selectedServiceReq.requestTime);
+        const targetDur =
+          associated.duration ?? parseDurationHours(selectedServiceReq.estimatedDuration);
+        const conflict = findTechnicianConflict({
+          techId: effectiveTechIdToSave,
+          scheduledDate: targetDate,
+          startHour: targetHour,
+          duration: targetDur,
+          excludeJobId: associated.id,
+          excludeServiceRequestId: selectedServiceReq.id,
+          scheduledJobs,
+        });
+        if (conflict.hasConflict && conflict.conflictingJob) {
+          const techName = getTechnicianName(effectiveTechIdToSave);
+          showNotification_(
+            `Scheduling conflict: ${techName} is already booked (${conflict.formattedSlot || ''}) on ${targetDate}.`,
+            'warning'
+          );
+          return;
+        }
       }
 
       const prevServiceReqSnapshot: Partial<ServiceRequestRecord> = {
@@ -291,7 +384,7 @@ export function useDispatchScheduling({
       const statusChanged =
         normalizeJobStatus(editStatus) !== normalizeJobStatus(confirmedServerStatus);
 
-      if (statusChanged && editStatus !== 'Unassigned') {
+      if (statusChanged && editStatus !== 'Unassigned' && (associated || !effectiveTechIdToSave)) {
         const transitionRes = await transitionJobStatus(
           associated?.id || selectedServiceReq.id!,
           {
@@ -323,10 +416,13 @@ export function useDispatchScheduling({
               : !statusChanged
               ? {
                   status: confirmedSelectStatus as ServiceRequestRecord['status'],
-                  assignedTechnicianId: selectedServiceReq.assignedTechnicianId,
+                  assignedTechnicianId:
+                    effectiveTechIdToSave || selectedServiceReq.assignedTechnicianId || null,
                 }
               : {
-                  assignedTechnicianId: selectedServiceReq.assignedTechnicianId,
+                  status: editStatus as ServiceRequestRecord['status'],
+                  assignedTechnicianId:
+                    effectiveTechIdToSave || selectedServiceReq.assignedTechnicianId || null,
                 }),
           },
           {
@@ -343,7 +439,16 @@ export function useDispatchScheduling({
       if (associated) {
         if (editStatus === 'Unassigned') {
           try {
-            await deleteScheduledJob(associated.id!);
+            const linkedSchedJobs = scheduledJobs.filter(
+              (j) =>
+                j.id === associated.id ||
+                (selectedServiceReq.id && j.serviceRequestId === selectedServiceReq.id)
+            );
+            for (const lj of linkedSchedJobs) {
+              if (lj.id) {
+                await deleteScheduledJob(lj.id);
+              }
+            }
           } catch (deleteJobError) {
             let rolledBack = false;
             if (didUpdateServiceRequest) {
@@ -401,7 +506,10 @@ export function useDispatchScheduling({
           try {
             await updateScheduledJob(
               associated.id!,
-              { notes: finalScheduledNotes },
+              {
+                ...(effectiveTechIdToSave ? { techId: effectiveTechIdToSave } : {}),
+                notes: finalScheduledNotes,
+              },
               {
                 expectedVersion: statusChanged ? undefined : expectedVersion,
                 expectedUpdatedAt: statusChanged ? undefined : expectedUpdatedAt,
@@ -451,12 +559,30 @@ export function useDispatchScheduling({
             return;
           }
         }
+      } else if (effectiveTechIdToSave && editStatus !== 'Unassigned' && editStatus !== 'Cancelled') {
+        const resolved = resolveRequestSchedule(selectedServiceReq, null, selectedDate);
+        const targetTech = technicians.find((t) => t.id === effectiveTechIdToSave);
+        const targetTechSub =
+          (targetTech as { cognitoSub?: string | null } | undefined)?.cognitoSub || undefined;
+        const reqJobNumber =
+          (selectedServiceReq as { jobNumber?: string | null }).jobNumber || undefined;
+        await createScheduledJob({
+          techId: effectiveTechIdToSave,
+          serviceRequestId: selectedServiceReq.id!,
+          startHour: resolved.originalStartHour,
+          duration: resolved.duration,
+          status: 'Scheduled',
+          scheduledDate: resolved.effectiveOriginalDate,
+          ...(reqJobNumber ? { jobNumber: reqJobNumber } : {}),
+          ...(targetTechSub ? { technicianOwner: targetTechSub } : {}),
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        });
       }
 
       const effectiveTechId =
         editStatus === 'Unassigned'
           ? null
-          : selectedServiceReq.assignedTechnicianId || associated?.techId;
+          : effectiveTechIdToSave || selectedServiceReq.assignedTechnicianId || associated?.techId;
       const techName = effectiveTechId ? getTechnicianName(effectiveTechId) : undefined;
       await sendDispatchNotification({
         action: 'status_update',
@@ -506,18 +632,21 @@ export function useDispatchScheduling({
   }, [
     adminDisplayName,
     clients,
+    createScheduledJob,
     deleteScheduledJob,
     editLocation,
     editNotes,
     editPriority,
     editService,
     editStatus,
+    editTechnicianId,
     editType,
     getTechnicianName,
     resyncDispatchData,
     rightPanelJob,
     role,
     scheduledJobs,
+    selectedDate,
     selectedRequest,
     selectedServiceReq,
     serviceRequests,
@@ -960,6 +1089,251 @@ export function useDispatchScheduling({
     ]
   );
 
+  const executeRequestAssignment = useCallback(
+    async ({
+      request,
+      existingJob,
+      techId,
+      targetDate,
+      targetStartHour,
+      targetRequestTime,
+      jobDuration,
+      switchCalendarToDate = false,
+      pastCheckByTimeString = false,
+    }: ExecuteRequestAssignmentParams) => {
+      const requestId = request.id!;
+      const isPastSlot = pastCheckByTimeString
+        ? isPastDateTime(targetDate, targetRequestTime)
+        : isPastDateTime(targetDate, targetStartHour);
+
+      if (isPastSlot) {
+        showNotification_(
+          'Invalid time slot: Cannot schedule or move a job to a past date or time.',
+          'warning'
+        );
+        return;
+      }
+
+      const conflictResult = findTechnicianConflict({
+        techId,
+        scheduledDate: targetDate,
+        startHour: targetStartHour,
+        duration: jobDuration,
+        excludeJobId: existingJob?.id,
+        excludeServiceRequestId: requestId,
+        scheduledJobs,
+      });
+
+      if (conflictResult.hasConflict && conflictResult.conflictingJob) {
+        const conflictingJob = conflictResult.conflictingJob;
+        const techName = getTechnicianName(techId);
+        const conflictingReq = serviceRequests.find(
+          (r) => r.id === conflictingJob.serviceRequestId || r.id === conflictingJob.id
+        );
+        const conflictJobLabel = conflictingReq?.service
+          ? `"${conflictingReq.service}"`
+          : formatJobNumber(conflictingJob, scheduledJobs);
+
+        const conflictSlot =
+          conflictResult.formattedSlot ||
+          formatTimeSlot(
+            conflictingJob.startHour ?? 8,
+            (conflictingJob.startHour ?? 8) + (conflictingJob.duration ?? 2)
+          );
+
+        showNotification_(
+          `Scheduling conflict: ${techName} is already booked for ${conflictJobLabel} (${conflictSlot}) on ${targetDate}.`,
+          'warning'
+        );
+        return;
+      }
+
+      const prevExistingJobSnapshot = existingJob?.id
+        ? {
+            id: existingJob.id,
+            techId: existingJob.techId,
+            startHour: existingJob.startHour,
+            duration: existingJob.duration,
+            scheduledDate: existingJob.scheduledDate ?? undefined,
+            notes: existingJob.notes ?? undefined,
+          }
+        : null;
+
+      let createdJobId: string | null = null;
+      if (existingJob) {
+        try {
+          await updateScheduledJob(existingJob.id!, {
+            techId,
+            startHour: targetStartHour,
+            duration: jobDuration,
+            scheduledDate: targetDate,
+            ...(!existingJob.jobNumber && request.jobNumber
+              ? { jobNumber: request.jobNumber }
+              : {}),
+            ...(!existingJob.notes && request.notes ? { notes: request.notes } : {}),
+          });
+        } catch (jobUpdateError) {
+          await resyncDispatchData();
+          const errMsg =
+            jobUpdateError instanceof Error
+              ? jobUpdateError.message
+              : 'Failed to update scheduled job';
+          showNotification_(
+            `Assign failed at updateScheduledJob (${errMsg}). Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
+      } else {
+        try {
+          const targetTech = technicians.find((t) => t.id === techId);
+          const targetTechSub =
+            (targetTech as { cognitoSub?: string | null } | undefined)?.cognitoSub || undefined;
+          const reqJobNumber = (request as { jobNumber?: string | null }).jobNumber || undefined;
+          const createdJob = await createScheduledJob({
+            techId,
+            serviceRequestId: requestId,
+            startHour: targetStartHour,
+            duration: jobDuration,
+            status: 'Scheduled',
+            scheduledDate: targetDate,
+            ...(reqJobNumber ? { jobNumber: reqJobNumber } : {}),
+            ...(targetTechSub ? { technicianOwner: targetTechSub } : {}),
+            ...(request.notes ? { notes: request.notes } : {}),
+          });
+          createdJobId = createdJob?.id ?? null;
+        } catch (jobCreateError) {
+          await resyncDispatchData();
+          const errMsg =
+            jobCreateError instanceof Error
+              ? jobCreateError.message
+              : 'Failed to create scheduled job';
+          showNotification_(
+            `Assign failed at createScheduledJob (${errMsg}). Authoritative state was resynced.`,
+            'error'
+          );
+          return;
+        }
+      }
+
+      try {
+        await updateServiceRequest(requestId, {
+          status: 'Assigned',
+          assignedTechnicianId: techId,
+          scheduledDate: targetDate,
+          requestTime: targetRequestTime,
+        });
+      } catch (reqUpdateError) {
+        let rolledBack = false;
+        if (createdJobId) {
+          try {
+            await deleteScheduledJob(createdJobId);
+            rolledBack = true;
+          } catch (rollbackError) {
+            console.error(
+              '[DispatchCenter] Failed to delete created ScheduledJob during assign rollback:',
+              rollbackError
+            );
+          }
+        } else if (prevExistingJobSnapshot) {
+          try {
+            await updateScheduledJob(
+              prevExistingJobSnapshot.id,
+              {
+                techId: prevExistingJobSnapshot.techId,
+                startHour: prevExistingJobSnapshot.startHour,
+                duration: prevExistingJobSnapshot.duration,
+                scheduledDate: prevExistingJobSnapshot.scheduledDate,
+                notes: prevExistingJobSnapshot.notes,
+              },
+              {
+                role: role ?? 'Admin',
+                confirmed: true,
+                skipFsmValidation: true,
+              }
+            );
+            rolledBack = true;
+          } catch (rollbackError) {
+            console.error(
+              '[DispatchCenter] Failed to restore existing ScheduledJob during assign rollback:',
+              rollbackError
+            );
+          }
+        }
+
+        await resyncDispatchData();
+        const errMsg =
+          reqUpdateError instanceof Error
+            ? reqUpdateError.message
+            : 'Failed to update service request';
+        showNotification_(
+          rolledBack
+            ? `Assign failed at updateServiceRequest (${errMsg}). ScheduledJob change was rolled back.`
+            : `Assign failed at updateServiceRequest (${errMsg}) and rollback failed. Authoritative state was resynced.`,
+          'error'
+        );
+        return;
+      }
+
+      if (switchCalendarToDate && targetDate !== selectedDate) {
+        setSelectedDate(targetDate);
+      }
+
+      handleJobSelect(requestId);
+
+      await sendDispatchNotification({
+        action: 'assign',
+        clientLookupKey: request.client,
+        technicianId: techId,
+        clients,
+        technicians,
+        senderName: adminDisplayName,
+        changesSummary: `Assigned to ${getTechnicianName(
+          techId
+        )} for ${targetDate} at ${targetRequestTime}`,
+        job: {
+          id: requestId,
+          service: request.service,
+          client: request.client,
+          location: request.location,
+          type: request.type,
+          priority: request.priority,
+          status: 'Assigned',
+          scheduledDate: targetDate,
+          requestTime: targetRequestTime,
+          estimatedDuration: request.estimatedDuration || `${jobDuration} hours`,
+          assignedTechnicianName: getTechnicianName(techId),
+          notes: request.notes,
+        },
+      });
+
+      showNotification_(
+        `Job ${requestId} assigned to ${getTechnicianName(techId)} (${formatDisplayDate(
+          targetDate
+        )} · ${targetRequestTime})`,
+        'success'
+      );
+    },
+    [
+      adminDisplayName,
+      clients,
+      createScheduledJob,
+      deleteScheduledJob,
+      getTechnicianName,
+      handleJobSelect,
+      resyncDispatchData,
+      role,
+      scheduledJobs,
+      selectedDate,
+      serviceRequests,
+      setSelectedDate,
+      showNotification_,
+      technicians,
+      updateScheduledJob,
+      updateServiceRequest,
+    ]
+  );
+
   const handleDrop = useCallback(
     async (
       event: React.DragEvent<HTMLDivElement>,
@@ -988,248 +1362,122 @@ export function useDispatchScheduling({
         return;
       }
 
-      if (isPastDateTime(selectedDate, startHour)) {
-        showNotification_(
-          'Invalid time slot: Cannot schedule or move a job to a past date or time.',
-          'warning'
-        );
-        return;
-      }
-
-      let jobDuration = 2;
-      let requestItem: ServiceRequestRecord | undefined;
-      let existingJobItem: ScheduledJobRecord | undefined;
-      let jobItem: ScheduledJobRecord | undefined;
-
-      if (data.type === 'request') {
-        requestItem = serviceRequests.find((r) => r.id === data.id);
-        if (!requestItem) {
-          showNotification_('Request not found', 'error');
-          return;
-        }
-        existingJobItem = scheduledJobs.find((j) => j.serviceRequestId === data.id);
-        jobDuration =
-          existingJobItem?.duration || parseDurationHours(requestItem.estimatedDuration);
-      } else if (data.type === 'job') {
-        jobItem = scheduledJobs.find(
-          (j) => j.id === data.id || j.serviceRequestId === data.id
-        );
-        if (!jobItem) {
-          showNotification_('Job not found', 'error');
-          return;
-        }
-        if (isTerminalJobStatus(jobItem.status)) {
-          showNotification_(
-            `Cannot reschedule a ${getStatusDisplayLabel(jobItem.status)} job unless reopened first.`,
-            'warning'
-          );
-          return;
-        }
-        jobDuration = jobItem.duration || 2;
-      }
-
-      const excludeJobId = data.type === 'job' ? jobItem?.id || data.id : existingJobItem?.id;
-      const excludeServiceRequestId =
-        data.type === 'request' ? data.id : jobItem?.serviceRequestId || data.id;
-
-      const conflictResult = findTechnicianConflict({
-        techId,
-        scheduledDate: selectedDate,
-        startHour,
-        duration: jobDuration,
-        excludeJobId,
-        excludeServiceRequestId,
-        scheduledJobs,
-      });
-
-      if (conflictResult.hasConflict && conflictResult.conflictingJob) {
-        const conflictingJob = conflictResult.conflictingJob;
-        const techName = getTechnicianName(techId);
-        const conflictingReq = serviceRequests.find(
-          (r) =>
-            r.id === conflictingJob.serviceRequestId || r.id === conflictingJob.id
-        );
-        const conflictJobLabel = conflictingReq?.service
-          ? `"${conflictingReq.service}"`
-          : formatJobNumber(conflictingJob, scheduledJobs);
-
-        const conflictSlot =
-          conflictResult.formattedSlot ||
-          formatTimeSlot(
-            conflictingJob.startHour ?? 8,
-            (conflictingJob.startHour ?? 8) + (conflictingJob.duration ?? 2)
-          );
-
-        showNotification_(
-          `Scheduling conflict: ${techName} is already booked for ${conflictJobLabel} (${conflictSlot}) on ${selectedDate}.`,
-          'warning'
-        );
-        return;
-      }
-
       try {
         if (data.type === 'request') {
-          const request = requestItem!;
-          const existingJob = existingJobItem;
-          const prevExistingJobSnapshot = existingJob?.id
-            ? {
-                id: existingJob.id,
-                techId: existingJob.techId,
-                startHour: existingJob.startHour,
-                scheduledDate: existingJob.scheduledDate ?? undefined,
-                notes: existingJob.notes ?? undefined,
-              }
-            : null;
+          const requestItem = serviceRequests.find((r) => r.id === data.id);
+          if (!requestItem) {
+            showNotification_('Request not found', 'error');
+            return;
+          }
+          const existingJobItem = scheduledJobs.find((j) => j.serviceRequestId === data.id);
+          const resolved = resolveRequestSchedule(
+            requestItem,
+            existingJobItem,
+            selectedDate,
+            startHour
+          );
 
-          let createdJobId: string | null = null;
-          if (existingJob) {
-            try {
-              await updateScheduledJob(existingJob.id!, {
-                techId,
-                startHour,
-                scheduledDate: selectedDate,
-                ...(!existingJob.jobNumber && request.jobNumber
-                  ? { jobNumber: request.jobNumber }
-                  : {}),
-                ...(!existingJob.notes && request.notes ? { notes: request.notes } : {}),
-              });
-            } catch (jobUpdateError) {
-              await resyncDispatchData();
-              const errMsg =
-                jobUpdateError instanceof Error
-                  ? jobUpdateError.message
-                  : 'Failed to update scheduled job';
+          if (resolved.hasScheduleMismatch) {
+            const origIsPast = isPastDateTime(
+              resolved.effectiveOriginalDate,
+              resolved.originalRequestTime
+            );
+            const dropIsPast = isPastDateTime(selectedDate, startHour);
+            if (origIsPast && dropIsPast) {
               showNotification_(
-                `Assign failed at updateScheduledJob (${errMsg}). Authoritative state was resynced.`,
-                'error'
+                'Invalid time slot: Cannot schedule or move a job to a past date or time.',
+                'warning'
               );
               return;
             }
-          } else {
-            try {
-              const targetTech = technicians.find((t) => t.id === techId);
-              const targetTechSub =
-                (targetTech as { cognitoSub?: string | null } | undefined)?.cognitoSub ||
-                undefined;
-              const reqJobNumber =
-                (request as { jobNumber?: string | null }).jobNumber || undefined;
-              const createdJob = await createScheduledJob({
-                techId,
-                serviceRequestId: data.id,
-                startHour,
-                duration: jobDuration,
-                status: 'Scheduled',
-                scheduledDate: selectedDate,
-                ...(reqJobNumber ? { jobNumber: reqJobNumber } : {}),
-                ...(targetTechSub ? { technicianOwner: targetTechSub } : {}),
-                ...(request.notes ? { notes: request.notes } : {}),
-              });
-              createdJobId = createdJob?.id ?? null;
-            } catch (jobCreateError) {
-              await resyncDispatchData();
-              const errMsg =
-                jobCreateError instanceof Error
-                  ? jobCreateError.message
-                  : 'Failed to create scheduled job';
-              showNotification_(
-                `Assign failed at createScheduledJob (${errMsg}). Authoritative state was resynced.`,
-                'error'
-              );
-              return;
-            }
+
+            setPendingScheduleDrop({
+              request: requestItem,
+              existingJob: existingJobItem,
+              techId,
+              originalDate: resolved.effectiveOriginalDate,
+              originalStartHour: resolved.originalStartHour,
+              originalRequestTime: resolved.originalRequestTime,
+              dropDate: selectedDate,
+              dropStartHour: startHour,
+              dropRequestTime: formatHourToString(startHour),
+              duration: resolved.duration,
+              origIsPast,
+              dropIsPast,
+            });
+            return;
           }
 
-          try {
-            await updateServiceRequest(data.id, {
-              status: 'Assigned',
-              assignedTechnicianId: techId,
-            });
-          } catch (reqUpdateError) {
-            let rolledBack = false;
-            if (createdJobId) {
-              try {
-                await deleteScheduledJob(createdJobId);
-                rolledBack = true;
-              } catch (rollbackError) {
-                console.error(
-                  '[DispatchCenter] Failed to delete created ScheduledJob during assign rollback:',
-                  rollbackError
-                );
-              }
-            } else if (prevExistingJobSnapshot) {
-              try {
-                await updateScheduledJob(
-                  prevExistingJobSnapshot.id,
-                  {
-                    techId: prevExistingJobSnapshot.techId,
-                    startHour: prevExistingJobSnapshot.startHour,
-                    scheduledDate: prevExistingJobSnapshot.scheduledDate,
-                    notes: prevExistingJobSnapshot.notes,
-                  },
-                  {
-                    role: role ?? 'Admin',
-                    confirmed: true,
-                    skipFsmValidation: true,
-                  }
-                );
-                rolledBack = true;
-              } catch (rollbackError) {
-                console.error(
-                  '[DispatchCenter] Failed to restore existing ScheduledJob during assign rollback:',
-                  rollbackError
-                );
-              }
-            }
+          await executeRequestAssignment({
+            request: requestItem,
+            existingJob: existingJobItem,
+            techId,
+            targetDate: resolved.effectiveOriginalDate,
+            targetStartHour: resolved.originalStartHour,
+            targetRequestTime: resolved.originalRequestTime,
+            jobDuration: resolved.duration,
+            switchCalendarToDate: Boolean(resolved.originalDate),
+            pastCheckByTimeString: Boolean(resolved.originalDate),
+          });
+          return;
+        }
 
-            await resyncDispatchData();
-            const errMsg =
-              reqUpdateError instanceof Error
-                ? reqUpdateError.message
-                : 'Failed to update service request';
+        if (data.type === 'job') {
+          if (isPastDateTime(selectedDate, startHour)) {
             showNotification_(
-              rolledBack
-                ? `Assign failed at updateServiceRequest (${errMsg}). ScheduledJob change was rolled back.`
-                : `Assign failed at updateServiceRequest (${errMsg}) and rollback failed. Authoritative state was resynced.`,
-              'error'
+              'Invalid time slot: Cannot schedule or move a job to a past date or time.',
+              'warning'
             );
             return;
           }
 
-          handleJobSelect(data.id);
-
-          await sendDispatchNotification({
-            action: 'assign',
-            clientLookupKey: request.client,
-            technicianId: techId,
-            clients,
-            technicians,
-            senderName: adminDisplayName,
-            changesSummary: `Assigned to ${getTechnicianName(
-              techId
-            )} for ${selectedDate} at ${startHour}:00`,
-            job: {
-              id: request.id || data.id,
-              service: request.service,
-              client: request.client,
-              location: request.location,
-              type: request.type,
-              priority: request.priority,
-              status: 'Assigned',
-              scheduledDate: selectedDate,
-              requestTime: `${startHour}:00`,
-              estimatedDuration: request.estimatedDuration || '2 hours',
-              assignedTechnicianName: getTechnicianName(techId),
-              notes: request.notes,
-            },
-          });
-
-          showNotification_(`Job ${data.id} assigned to ${getTechnicianName(techId)}`, 'success');
-        }
-
-        if (data.type === 'job') {
-          const job = jobItem || scheduledJobs.find((j) => j.id === data.id);
+          const job = scheduledJobs.find(
+            (j) => j.id === data.id || j.serviceRequestId === data.id
+          );
           if (!job) {
             showNotification_('Job not found', 'error');
+            return;
+          }
+          if (isTerminalJobStatus(job.status)) {
+            showNotification_(
+              `Cannot reschedule a ${getStatusDisplayLabel(job.status)} job unless reopened first.`,
+              'warning'
+            );
+            return;
+          }
+
+          const jobDuration = job.duration || 2;
+          const conflictResult = findTechnicianConflict({
+            techId,
+            scheduledDate: selectedDate,
+            startHour,
+            duration: jobDuration,
+            excludeJobId: job.id || data.id,
+            excludeServiceRequestId: job.serviceRequestId || data.id,
+            scheduledJobs,
+          });
+
+          if (conflictResult.hasConflict && conflictResult.conflictingJob) {
+            const conflictingJob = conflictResult.conflictingJob;
+            const techName = getTechnicianName(techId);
+            const conflictingReq = serviceRequests.find(
+              (r) => r.id === conflictingJob.serviceRequestId || r.id === conflictingJob.id
+            );
+            const conflictJobLabel = conflictingReq?.service
+              ? `"${conflictingReq.service}"`
+              : formatJobNumber(conflictingJob, scheduledJobs);
+
+            const conflictSlot =
+              conflictResult.formattedSlot ||
+              formatTimeSlot(
+                conflictingJob.startHour ?? 8,
+                (conflictingJob.startHour ?? 8) + (conflictingJob.duration ?? 2)
+              );
+
+            showNotification_(
+              `Scheduling conflict: ${techName} is already booked for ${conflictJobLabel} (${conflictSlot}) on ${selectedDate}.`,
+              'warning'
+            );
             return;
           }
 
@@ -1260,11 +1508,19 @@ export function useDispatchScheduling({
             return;
           }
 
+          const relatedReq = serviceRequests.find((r) => r.id === job.serviceRequestId);
+          const syncedRequestTime = resolveRequestTimeForGridHour(
+            relatedReq?.requestTime,
+            startHour
+          );
+
           if (job.serviceRequestId) {
             try {
               await updateServiceRequest(job.serviceRequestId, {
                 status: 'Assigned',
                 assignedTechnicianId: techId,
+                scheduledDate: selectedDate,
+                requestTime: syncedRequestTime,
               });
             } catch (reqUpdateError) {
               let rolledBack = false;
@@ -1307,7 +1563,6 @@ export function useDispatchScheduling({
 
           handleJobSelect(job.serviceRequestId || job.id!);
 
-          const relatedReq = serviceRequests.find((r) => r.id === job.serviceRequestId);
           const clientName = relatedReq?.client || '';
           const isReassigned = job.techId !== techId;
 
@@ -1319,8 +1574,8 @@ export function useDispatchScheduling({
             technicians,
             senderName: adminDisplayName,
             changesSummary: isReassigned
-              ? `Reassigned to ${getTechnicianName(techId)} for ${selectedDate} at ${startHour}:00`
-              : `Rescheduled to ${selectedDate} at ${startHour}:00`,
+              ? `Reassigned to ${getTechnicianName(techId)} for ${selectedDate} at ${syncedRequestTime}`
+              : `Rescheduled to ${selectedDate} at ${syncedRequestTime}`,
             job: {
               id: job.serviceRequestId || job.id || '',
               service: relatedReq?.service || 'Scheduled Job',
@@ -1328,7 +1583,7 @@ export function useDispatchScheduling({
               location: relatedReq?.location,
               status: 'Assigned',
               scheduledDate: selectedDate,
-              requestTime: `${startHour}:00`,
+              requestTime: syncedRequestTime,
               estimatedDuration: relatedReq?.estimatedDuration || `${job.duration || 2} hours`,
               assignedTechnicianName: getTechnicianName(techId),
               notes: job.notes || relatedReq?.notes,
@@ -1349,8 +1604,7 @@ export function useDispatchScheduling({
     [
       adminDisplayName,
       clients,
-      createScheduledJob,
-      deleteScheduledJob,
+      executeRequestAssignment,
       getTechnicianName,
       handleJobSelect,
       resyncDispatchData,
@@ -1359,6 +1613,7 @@ export function useDispatchScheduling({
       selectedDate,
       serviceRequests,
       setIsDragging,
+      setPendingScheduleDrop,
       showNotification_,
       technicians,
       updateScheduledJob,
@@ -1372,6 +1627,7 @@ export function useDispatchScheduling({
     handleSelectDispatcherStatusAction,
     handleConfirmDelete,
     handleChecklistSave,
+    executeRequestAssignment,
     handleDrop,
   };
 }
