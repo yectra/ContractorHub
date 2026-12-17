@@ -3,10 +3,38 @@ import { sendNotification } from '../functions/send-notification/resource';
 import { jobLifecycle } from '../functions/job-lifecycle/resource';
 
 const schema = a.schema({
+  // Organizations - tenant boundaries for multi-business data isolation (Phase 1 additive)
+  Organization: a
+    .model({
+      id: a.id(),
+      name: a.string().required(),
+      slug: a.string(),
+      ownerSub: a.string().required(),
+      orgAdminGroup: a.string().required(),
+      orgTechGroup: a.string().required(),
+      status: a.enum(['Active', 'Suspended']),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .secondaryIndexes((index) => [
+      index('slug').name('organizationsBySlug').queryField('listOrganizationsBySlug'),
+      index('ownerSub').name('organizationsByOwnerSub').queryField('listOrganizationsByOwnerSub'),
+    ])
+    .authorization((allow) => [
+      // Phase 1: keep group/owner rules active until Pre-Token Generation claims are enabled
+      allow.owner(),
+      allow.groups(['Admin', 'Dispatcher']),
+      allow.group('Technician').to(['read']),
+    ]),
+
   // User Profiles - Dispatchers, Admins, and Technicians metadata
   UserProfile: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       email: a.email().required(),
       name: a.string().required(),
       phone: a.phone(),
@@ -24,6 +52,9 @@ const schema = a.schema({
     .secondaryIndexes((index) => [
       index('email').name('userProfilesByEmail').queryField('listUserProfileByEmail'),
       index('role').name('userProfilesByRole').queryField('listUserProfileByRole'),
+      index('organizationId')
+        .name('userProfilesByOrganizationId')
+        .queryField('listUserProfilesByOrganizationId'),
     ])
     .authorization((allow) => [
       allow.groups(['Admin', 'Dispatcher']),
@@ -35,6 +66,10 @@ const schema = a.schema({
   ServiceRequest: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       jobNumber: a.string(),
       type: a.enum(['Emergency', 'WebRequest', 'Scheduled']),
       priority: a.enum(['high', 'medium', 'low']),
@@ -53,6 +88,11 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index('organizationId')
+        .name('serviceRequestsByOrganizationId')
+        .queryField('listServiceRequestsByOrganizationId'),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.groups(['Admin', 'Dispatcher']),
@@ -63,6 +103,10 @@ const schema = a.schema({
   Technician: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       cognitoSub: a.string(),
       name: a.string().required(),
       specialty: a.enum(['Plumbing', 'HVAC', 'Electrical', 'General']),
@@ -74,6 +118,11 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index('organizationId')
+        .name('techniciansByOrganizationId')
+        .queryField('listTechniciansByOrganizationId'),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.groups(['Admin', 'Dispatcher']),
@@ -85,6 +134,10 @@ const schema = a.schema({
   ScheduledJob: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       jobNumber: a.string(),
       techId: a.string().required(),
       technicianOwner: a.string(),
@@ -99,6 +152,11 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index('organizationId')
+        .name('scheduledJobsByOrganizationId')
+        .queryField('listScheduledJobsByOrganizationId'),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.groups(['Admin', 'Dispatcher']),
@@ -109,6 +167,10 @@ const schema = a.schema({
   Client: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       name: a.string().required(),
       email: a.email(),
       phone: a.phone(),
@@ -122,6 +184,11 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index('organizationId')
+        .name('clientsByOrganizationId')
+        .queryField('listClientsByOrganizationId'),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.groups(['Admin', 'Dispatcher']),
@@ -132,6 +199,10 @@ const schema = a.schema({
   ServiceHistory: a
     .model({
       id: a.id(),
+      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      organizationId: a.id(),
+      orgAdminGroup: a.string(),
+      orgTechGroup: a.string(),
       clientId: a.string().required(),
       technicianId: a.string().required(),
       technicianOwner: a.string(),
@@ -142,6 +213,11 @@ const schema = a.schema({
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index('organizationId')
+        .name('serviceHistoriesByOrganizationId')
+        .queryField('listServiceHistoriesByOrganizationId'),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.groups(['Admin', 'Dispatcher']),

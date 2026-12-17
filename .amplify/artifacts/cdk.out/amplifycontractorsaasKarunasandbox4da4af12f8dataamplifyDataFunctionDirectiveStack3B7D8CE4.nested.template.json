@@ -1074,7 +1074,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationSendEmailNotificationAuthFN",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/ca16257e42e98ee4fec157c5273d35e0cff443c0f14386b388a2d62ad9f998bc.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/d485feb4926057597553f61b486dd373ec4f9429592947d8009a1a2c3edcf0e3.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1096,7 +1096,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationSendNotificationAuthFN",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/ca16257e42e98ee4fec157c5273d35e0cff443c0f14386b388a2d62ad9f998bc.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/d485feb4926057597553f61b486dd373ec4f9429592947d8009a1a2c3edcf0e3.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1118,7 +1118,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationTransitionJobStatusAuthFN",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/ca16257e42e98ee4fec157c5273d35e0cff443c0f14386b388a2d62ad9f998bc.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/8e18f3cebc70282364886a18ce867a8409c5568357ceaed6f86c71740cb443eb.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1140,7 +1140,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationUpdateJobWithLockAuthFN",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/ca16257e42e98ee4fec157c5273d35e0cff443c0f14386b388a2d62ad9f998bc.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/8e18f3cebc70282364886a18ce867a8409c5568357ceaed6f86c71740cb443eb.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },

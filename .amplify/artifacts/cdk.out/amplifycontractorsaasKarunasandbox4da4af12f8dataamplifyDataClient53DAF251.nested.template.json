@@ -373,7 +373,7 @@
       "attributeType": "S"
      },
      {
-      "attributeName": "email",
+      "attributeName": "organizationId",
       "attributeType": "S"
      }
     ],
@@ -385,10 +385,10 @@
     ],
     "globalSecondaryIndexes": [
      {
-      "indexName": "clientsByEmail",
+      "indexName": "clientsByOrganizationId",
       "keySchema": [
        {
-        "attributeName": "email",
+        "attributeName": "organizationId",
         "keyType": "HASH"
        }
       ],
@@ -1107,7 +1107,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationcreateClientauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/690874c445ffba1a768688ffa3d36efc2142fe80f4964893a0fa3812f8f6fa1f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/8e1c35e2946fe68e3d6e28c9ca33e0286fa789ab17d15d3290758e6054a2131e.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1154,7 +1154,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationCreateClientDataResolverFn",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/6c7611e23cd7cf3e865d7d93a1091a79ce3999d7d2efbc13a04db647e7aeb329.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3a5d12fc870f17e160eb55e495d9eb927bc99ceb2a6cb84b96a24161cddb3525.vtl"
     },
     "ResponseMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f4a52b72209a9dfa197b5e7367a5c378c5bb86de6e29ddd9e48b49a3fe54b249.vtl"
@@ -1349,7 +1349,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/e464d40b6ea5162c58b21fdf86259addead7be8ccb88ba9d1a88110d89c3318c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/b10535cca90dea7da47c303550a88e77ebd2ee4ffb4eccdfb48d79a1b3d914dc.vtl"
     }
    },
    "DependsOn": [
@@ -1571,7 +1571,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/32d0bc768fc5bf1fb6a04842e6818044269b1f8bb858cdb039477926b17cafe8.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/bd43eb2e7085f99bcb5e2f3c80b7f292caaaceac8e6da5bc8bed649618bc08fa.vtl"
     }
    },
    "DependsOn": [
@@ -2188,7 +2188,7 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/subscriptionOnDeleteClientResolver"
    }
   },
-  "QuerylistClientByEmailauth0FunctionQuerylistClientByEmailauth0FunctionAppSyncFunction05C59C80": {
+  "QuerylistClientsByOrganizationIdauth0FunctionQuerylistClientsByOrganizationIdauth0FunctionAppSyncFunction77CD3463": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2198,7 +2198,7 @@
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QuerylistClientByEmailauth0Function",
+    "Name": "QuerylistClientsByOrganizationIdauth0Function",
     "RequestMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
     },
@@ -2207,10 +2207,10 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QuerylistClientByEmailauth0Function/QuerylistClientByEmailauth0Function.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QuerylistClientsByOrganizationIdauth0Function/QuerylistClientsByOrganizationIdauth0Function.AppSyncFunction"
    }
   },
-  "QuerylistClientByEmailpostAuth0FunctionQuerylistClientByEmailpostAuth0FunctionAppSyncFunction9A81598D": {
+  "QuerylistClientsByOrganizationIdpostAuth0FunctionQuerylistClientsByOrganizationIdpostAuth0FunctionAppSyncFunction90024CD7": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2220,7 +2220,7 @@
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QuerylistClientByEmailpostAuth0Function",
+    "Name": "QuerylistClientsByOrganizationIdpostAuth0Function",
     "RequestMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/c1721bcd774e27c514d3454b5be4f9bdd094c0161b57ddf053d618e3b0086a77.vtl"
     },
@@ -2229,10 +2229,10 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QuerylistClientByEmailpostAuth0Function/QuerylistClientByEmailpostAuth0Function.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QuerylistClientsByOrganizationIdpostAuth0Function/QuerylistClientsByOrganizationIdpostAuth0Function.AppSyncFunction"
    }
   },
-  "QueryListClientByEmailDataResolverFnQueryListClientByEmailDataResolverFnAppSyncFunctionD5C057DD": {
+  "QueryListClientsByOrganizationIdDataResolverFnQueryListClientsByOrganizationIdDataResolverFnAppSyncFunction035F0477": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2245,9 +2245,9 @@
      ]
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QueryListClientByEmailDataResolverFn",
+    "Name": "QueryListClientsByOrganizationIdDataResolverFn",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1b80e1acfbf83ec9a93cdab4c65c04398455a41f1108fa7e599d55979aa5d125.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3d044f7664559082e62b892a97b0a7f413332d69502785cd5a75f3d03a26310a.vtl"
     },
     "ResponseMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/098c998f215c333f57348ca8912f66057ae6b574fe34013033dc54362ee2372c.vtl"
@@ -2259,34 +2259,34 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QueryListClientByEmailDataResolverFn/QueryListClientByEmailDataResolverFn.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/QueryListClientsByOrganizationIdDataResolverFn/QueryListClientsByOrganizationIdDataResolverFn.AppSyncFunction"
    }
   },
-  "QuerylistClientByEmailResolver": {
+  "QuerylistClientsByOrganizationIdResolver": {
    "Type": "AWS::AppSync::Resolver",
    "Properties": {
     "ApiId": {
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
     },
-    "FieldName": "listClientByEmail",
+    "FieldName": "listClientsByOrganizationId",
     "Kind": "PIPELINE",
     "PipelineConfig": {
      "Functions": [
       {
        "Fn::GetAtt": [
-        "QuerylistClientByEmailauth0FunctionQuerylistClientByEmailauth0FunctionAppSyncFunction05C59C80",
+        "QuerylistClientsByOrganizationIdauth0FunctionQuerylistClientsByOrganizationIdauth0FunctionAppSyncFunction77CD3463",
         "FunctionId"
        ]
       },
       {
        "Fn::GetAtt": [
-        "QuerylistClientByEmailpostAuth0FunctionQuerylistClientByEmailpostAuth0FunctionAppSyncFunction9A81598D",
+        "QuerylistClientsByOrganizationIdpostAuth0FunctionQuerylistClientsByOrganizationIdpostAuth0FunctionAppSyncFunction90024CD7",
         "FunctionId"
        ]
       },
       {
        "Fn::GetAtt": [
-        "QueryListClientByEmailDataResolverFnQueryListClientByEmailDataResolverFnAppSyncFunctionD5C057DD",
+        "QueryListClientsByOrganizationIdDataResolverFnQueryListClientsByOrganizationIdDataResolverFnAppSyncFunction035F0477",
         "FunctionId"
        ]
       }
@@ -2296,7 +2296,7 @@
      "Fn::Join": [
       "",
       [
-       "$util.qr($ctx.stash.put(\"typeName\", \"Query\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"listClientByEmail\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"AMAZON_DYNAMODB\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
+       "$util.qr($ctx.stash.put(\"typeName\", \"Query\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"listClientsByOrganizationId\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"AMAZON_DYNAMODB\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
        {
         "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
        },
@@ -2365,7 +2365,7 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/queryListClientByEmailResolver"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/queryListClientsByOrganizationIdResolver"
    }
   },
   "ClientOwnerDataResolverFnClientOwnerDataResolverFnAppSyncFunctionAF65EA0A": {

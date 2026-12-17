@@ -373,7 +373,7 @@
       "attributeType": "S"
      },
      {
-      "attributeName": "serviceRequestId",
+      "attributeName": "organizationId",
       "attributeType": "S"
      }
     ],
@@ -385,10 +385,10 @@
     ],
     "globalSecondaryIndexes": [
      {
-      "indexName": "scheduledJobsByServiceRequestId",
+      "indexName": "scheduledJobsByOrganizationId",
       "keySchema": [
        {
-        "attributeName": "serviceRequestId",
+        "attributeName": "organizationId",
         "keyType": "HASH"
        }
       ],
@@ -669,7 +669,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerygetScheduledJobauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -877,7 +877,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistScheduledJobsauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1129,7 +1129,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationcreateScheduledJobauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/a8314611966dbf2ac745cff4b5182b694f16990bc0ca3c58820c2ff68b7de28b.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/46178d50b86b34592de28ad61aa5e85b5b2d372767909b651c106f04cfda34d1.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1176,7 +1176,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationCreateScheduledJobDataResolverFn",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f95639013d751a6889ccf612118272359ca78924c23e4f743c623e6984fcf72d.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f196c37470959895eefa20a56f3f9e2a0ebf84fd0b006d83c450b3f131ad1cc5.vtl"
     },
     "ResponseMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f4a52b72209a9dfa197b5e7367a5c378c5bb86de6e29ddd9e48b49a3fe54b249.vtl"
@@ -1377,7 +1377,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/e81279dbb89a98425ac8aca45f9633d84b0eb8074ffdf5cb8972746bb1eb9f81.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/727e236dc4e107cc196ef4445d372169ca104758d0a020dfef2cbe0129e7d950.vtl"
     }
    },
    "DependsOn": [
@@ -1599,7 +1599,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/32d0bc768fc5bf1fb6a04842e6818044269b1f8bb858cdb039477926b17cafe8.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/bd43eb2e7085f99bcb5e2f3c80b7f292caaaceac8e6da5bc8bed649618bc08fa.vtl"
     }
    },
    "DependsOn": [
@@ -1787,7 +1787,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononCreateScheduledJobauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1934,7 +1934,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononUpdateScheduledJobauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2081,7 +2081,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononDeleteScheduledJobauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2216,7 +2216,7 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/subscriptionOnDeleteScheduledJobResolver"
    }
   },
-  "QuerylistScheduledJobByServiceRequestIdauth0FunctionQuerylistScheduledJobByServiceRequestIdauth0FunctionAppSyncFunction3690879F": {
+  "QuerylistScheduledJobsByOrganizationIdauth0FunctionQuerylistScheduledJobsByOrganizationIdauth0FunctionAppSyncFunctionE122A81D": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2226,19 +2226,19 @@
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QuerylistScheduledJobByServiceRequestIdauth0Function",
+    "Name": "QuerylistScheduledJobsByOrganizationIdauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QuerylistScheduledJobByServiceRequestIdauth0Function/QuerylistScheduledJobByServiceRequestIdauth0Function.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QuerylistScheduledJobsByOrganizationIdauth0Function/QuerylistScheduledJobsByOrganizationIdauth0Function.AppSyncFunction"
    }
   },
-  "QuerylistScheduledJobByServiceRequestIdpostAuth0FunctionQuerylistScheduledJobByServiceRequestIdpostAuth0FunctionAppSyncFunction6EFE2992": {
+  "QuerylistScheduledJobsByOrganizationIdpostAuth0FunctionQuerylistScheduledJobsByOrganizationIdpostAuth0FunctionAppSyncFunctionBA144E90": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2248,7 +2248,7 @@
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QuerylistScheduledJobByServiceRequestIdpostAuth0Function",
+    "Name": "QuerylistScheduledJobsByOrganizationIdpostAuth0Function",
     "RequestMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/c1721bcd774e27c514d3454b5be4f9bdd094c0161b57ddf053d618e3b0086a77.vtl"
     },
@@ -2257,10 +2257,10 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QuerylistScheduledJobByServiceRequestIdpostAuth0Function/QuerylistScheduledJobByServiceRequestIdpostAuth0Function.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QuerylistScheduledJobsByOrganizationIdpostAuth0Function/QuerylistScheduledJobsByOrganizationIdpostAuth0Function.AppSyncFunction"
    }
   },
-  "QueryListScheduledJobByServiceRequestIdDataResolverFnQueryListScheduledJobByServiceRequestIdDataResolverFnAppSyncFunction38116C2F": {
+  "QueryListScheduledJobsByOrganizationIdDataResolverFnQueryListScheduledJobsByOrganizationIdDataResolverFnAppSyncFunction17698DE1": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -2273,9 +2273,9 @@
      ]
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "QueryListScheduledJobByServiceRequestIdDataResolverFn",
+    "Name": "QueryListScheduledJobsByOrganizationIdDataResolverFn",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/394bac10f40971f8d6f6f1b8aacf59850e689a023ef984d1b7850eab527c5598.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/185df92e8fe291bce4a24b4527bd53d2886efb56a0588016de5501b88e84767b.vtl"
     },
     "ResponseMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/098c998f215c333f57348ca8912f66057ae6b574fe34013033dc54362ee2372c.vtl"
@@ -2287,34 +2287,34 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QueryListScheduledJobByServiceRequestIdDataResolverFn/QueryListScheduledJobByServiceRequestIdDataResolverFn.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/QueryListScheduledJobsByOrganizationIdDataResolverFn/QueryListScheduledJobsByOrganizationIdDataResolverFn.AppSyncFunction"
    }
   },
-  "QuerylistScheduledJobByServiceRequestIdResolver": {
+  "QuerylistScheduledJobsByOrganizationIdResolver": {
    "Type": "AWS::AppSync::Resolver",
    "Properties": {
     "ApiId": {
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
     },
-    "FieldName": "listScheduledJobByServiceRequestId",
+    "FieldName": "listScheduledJobsByOrganizationId",
     "Kind": "PIPELINE",
     "PipelineConfig": {
      "Functions": [
       {
        "Fn::GetAtt": [
-        "QuerylistScheduledJobByServiceRequestIdauth0FunctionQuerylistScheduledJobByServiceRequestIdauth0FunctionAppSyncFunction3690879F",
+        "QuerylistScheduledJobsByOrganizationIdauth0FunctionQuerylistScheduledJobsByOrganizationIdauth0FunctionAppSyncFunctionE122A81D",
         "FunctionId"
        ]
       },
       {
        "Fn::GetAtt": [
-        "QuerylistScheduledJobByServiceRequestIdpostAuth0FunctionQuerylistScheduledJobByServiceRequestIdpostAuth0FunctionAppSyncFunction6EFE2992",
+        "QuerylistScheduledJobsByOrganizationIdpostAuth0FunctionQuerylistScheduledJobsByOrganizationIdpostAuth0FunctionAppSyncFunctionBA144E90",
         "FunctionId"
        ]
       },
       {
        "Fn::GetAtt": [
-        "QueryListScheduledJobByServiceRequestIdDataResolverFnQueryListScheduledJobByServiceRequestIdDataResolverFnAppSyncFunction38116C2F",
+        "QueryListScheduledJobsByOrganizationIdDataResolverFnQueryListScheduledJobsByOrganizationIdDataResolverFnAppSyncFunction17698DE1",
         "FunctionId"
        ]
       }
@@ -2324,7 +2324,7 @@
      "Fn::Join": [
       "",
       [
-       "$util.qr($ctx.stash.put(\"typeName\", \"Query\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"listScheduledJobByServiceRequestId\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"AMAZON_DYNAMODB\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
+       "$util.qr($ctx.stash.put(\"typeName\", \"Query\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"listScheduledJobsByOrganizationId\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"AMAZON_DYNAMODB\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
        {
         "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
        },
@@ -2393,7 +2393,7 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/queryListScheduledJobByServiceRequestIdResolver"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/queryListScheduledJobsByOrganizationIdResolver"
    }
   },
   "ScheduledJobOwnerDataResolverFnScheduledJobOwnerDataResolverFnAppSyncFunction4E1F3C27": {
@@ -2485,6 +2485,97 @@
    "DeletionPolicy": "Delete",
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/scheduledJobOwnerResolver"
+   }
+  },
+  "ScheduledJobTechnicianOwnerDataResolverFnScheduledJobTechnicianOwnerDataResolverFnAppSyncFunction8F3076BA": {
+   "Type": "AWS::AppSync::FunctionConfiguration",
+   "Properties": {
+    "ApiId": {
+     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
+    },
+    "DataSourceName": {
+     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
+    },
+    "FunctionVersion": "2018-05-29",
+    "Name": "ScheduledJobTechnicianOwnerDataResolverFn",
+    "RequestMappingTemplateS3Location": {
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/041534e5fd916595f752318f161512d7c7f83b9f2cf32d0f0be381c12253ff68.vtl"
+    },
+    "ResponseMappingTemplateS3Location": {
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/7c9efead5273d48adbe7946ca064c705d270163694cab437f3f9f3c2391a5ea9.vtl"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/ScheduledJobTechnicianOwnerDataResolverFn/ScheduledJobTechnicianOwnerDataResolverFn.AppSyncFunction"
+   }
+  },
+  "ScheduledJobtechnicianOwnerResolver": {
+   "Type": "AWS::AppSync::Resolver",
+   "Properties": {
+    "ApiId": {
+     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
+    },
+    "FieldName": "technicianOwner",
+    "Kind": "PIPELINE",
+    "PipelineConfig": {
+     "Functions": [
+      {
+       "Fn::GetAtt": [
+        "ScheduledJobTechnicianOwnerDataResolverFnScheduledJobTechnicianOwnerDataResolverFnAppSyncFunction8F3076BA",
+        "FunctionId"
+       ]
+      }
+     ]
+    },
+    "RequestMappingTemplate": {
+     "Fn::Join": [
+      "",
+      [
+       "$util.qr($ctx.stash.put(\"typeName\", \"ScheduledJob\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"technicianOwner\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"NONE\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
+       {
+        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
+       },
+       "\"))\n$util.qr($ctx.stash.put(\"connectionAttributes\", {}))\n\n$util.qr($ctx.stash.put(\"authRole\", \"arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":sts::",
+       {
+        "Ref": "AWS::AccountId"
+       },
+       ":assumed-role/",
+       {
+        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+       },
+       "/CognitoIdentityCredentials\"))\n$util.qr($ctx.stash.put(\"unauthRole\", \"arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":sts::",
+       {
+        "Ref": "AWS::AccountId"
+       },
+       ":assumed-role/",
+       {
+        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+       },
+       "/CognitoIdentityCredentials\"))\n$util.qr($ctx.stash.put(\"identityPoolId\", \"",
+       {
+        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+       },
+       "\"))\n$util.qr($ctx.stash.put(\"adminRoles\", []))\n$util.toJson({})"
+      ]
+     ]
+    },
+    "ResponseMappingTemplate": "$util.toJson($ctx.prev.result)",
+    "TypeName": "ScheduledJob"
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ScheduledJob/scheduledJobTechnicianOwnerResolver"
    }
   },
   "CDKMetadata": {
