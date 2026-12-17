@@ -7,6 +7,76 @@ export interface ChecklistItem {
   checked: boolean;
 }
 
+export type RawChecklistCandidate = {
+  id?: unknown;
+  text?: unknown;
+  checked?: unknown;
+  completed?: unknown;
+};
+
+export const isValidChecklistItem = (item: unknown): item is RawChecklistCandidate =>
+  item != null &&
+  typeof item === 'object' &&
+  typeof (item as RawChecklistCandidate).text === 'string' &&
+  stripInvisibleChars(String((item as RawChecklistCandidate).text)).trim().length > 0;
+
+export const mapChecklistItem = (item: RawChecklistCandidate, idx: number): ChecklistItem => ({
+  id: String(item.id || `step-${idx + 1}`),
+  text: stripInvisibleChars(String(item.text))
+    .trim()
+    .slice(0, CHECKLIST_STEP_MAX_LENGTH),
+  checked: Boolean(item.checked || item.completed || false),
+});
+
+export const parseChecklistFromNotes = (
+  notes: string | null | undefined,
+  jobId?: string | null
+): ChecklistItem[] => {
+  if (notes) {
+    if (notes.startsWith('CHECKLIST:')) {
+      try {
+        const parsed: unknown = JSON.parse(notes.replace('CHECKLIST:', ''));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
+        }
+      } catch {
+        // Fall through
+      }
+    } else {
+      try {
+        const parsed: unknown = JSON.parse(notes);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const obj = parsed as { checklist?: unknown };
+          if (Array.isArray(obj.checklist) && obj.checklist.length > 0) {
+            return obj.checklist.filter(isValidChecklistItem).map(mapChecklistItem);
+          }
+        }
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
+        }
+      } catch {
+        // Fall through
+      }
+    }
+  }
+
+  if (jobId) {
+    try {
+      const cached = localStorage.getItem(`checklist_job_${jobId}`);
+      if (cached) {
+        const parsed: unknown = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.filter(isValidChecklistItem).map(mapChecklistItem);
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  return [];
+};
+
 export const DEFAULT_CHECKLIST_STEPS: ChecklistItem[] = [
   { id: '1', text: 'Confirm site contact and review work scope', checked: false },
   { id: '2', text: 'Perform safety inspection and locate shut-off valves', checked: false },
