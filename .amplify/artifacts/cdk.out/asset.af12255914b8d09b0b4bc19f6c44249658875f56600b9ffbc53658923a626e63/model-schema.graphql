@@ -1,0 +1,258 @@
+type Organization @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: groups, operations: [read], groups: ["Technician"]}])
+{
+  id: ID! @primaryKey
+  name: String!
+  slug: String @index(name: "organizationsBySlug", queryField: "listOrganizationsBySlug")
+  ownerSub: String! @index(name: "organizationsByOwnerSub", queryField: "listOrganizationsByOwnerSub")
+  orgAdminGroup: String!
+  orgTechGroup: String!
+  status: OrganizationStatus
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type UserProfile @model @auth(rules: [{allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: groups, operations: [read], groups: ["Technician"]},
+  {allow: owner, operations: [read, update], ownerField: "owner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "userProfilesByOrganizationId", queryField: "listUserProfilesByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  cognitoSub: String @index(name: "userProfilesByCognitoSub", queryField: "listUserProfilesByCognitoSub")
+  email: AWSEmail! @index(name: "userProfilesByEmail", queryField: "listUserProfileByEmail")
+  name: String!
+  phone: AWSPhone
+  role: UserProfileRole @index(name: "userProfilesByRole", queryField: "listUserProfileByRole")
+  status: UserProfileStatus
+  specialty: UserProfileSpecialty
+  permissions: [String]
+  technicianId: String
+  devicePushToken: String
+  deviceType: UserProfileDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ServiceRequest @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: owner, operations: [read, update], ownerField: "assignedTechnicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "serviceRequestsByOrganizationId", queryField: "listServiceRequestsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  jobNumber: String
+  type: ServiceRequestType
+  priority: ServiceRequestPriority
+  client: String!
+  service: String!
+  location: String!
+  requestTime: String!
+  estimatedDuration: String!
+  scheduledDate: String
+  status: ServiceRequestStatus
+  assignedTechnicianId: String
+  assignedTechnicianOwner: String
+  notes: String
+  statusReason: String
+  version: Int @default(value: "1")
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type Technician @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: owner, operations: [read], ownerField: "cognitoSub"},
+  {allow: groups, operations: [read], groups: ["Technician"]}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "techniciansByOrganizationId", queryField: "listTechniciansByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  cognitoSub: String
+  name: String!
+  specialty: TechnicianSpecialty
+  email: AWSEmail
+  phone: AWSPhone
+  avatar: String
+  color: String
+  isAvailable: Boolean @default(value: "true")
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ScheduledJob @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: owner, operations: [read, update], ownerField: "technicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "scheduledJobsByOrganizationId", queryField: "listScheduledJobsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  jobNumber: String
+  techId: String!
+  technicianOwner: String
+  serviceRequestId: String!
+  startHour: Int!
+  duration: Int!
+  status: ScheduledJobStatus
+  notes: String
+  statusReason: String
+  scheduledDate: String
+  version: Int @default(value: "1")
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type Client @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: groups, operations: [read], groups: ["Technician"]}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "clientsByOrganizationId", queryField: "listClientsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  name: String!
+  email: AWSEmail
+  phone: AWSPhone
+  address: String
+  city: String
+  state: String
+  zipCode: String
+  outstandingBalance: String
+  notes: String
+  preferenceNotes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ServiceHistory @model @auth(rules: [{allow: owner, ownerField: "owner"},
+  {allow: groups, groups: ["Admin", "Dispatcher"]},
+  {allow: owner, operations: [read], ownerField: "technicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "serviceHistoriesByOrganizationId", queryField: "listServiceHistoriesByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  clientId: String!
+  technicianId: String!
+  technicianOwner: String
+  service: String!
+  cost: String
+  date: AWSDate
+  notes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+enum OrganizationStatus {
+  Active
+  Suspended
+}
+
+enum UserProfileRole {
+  Admin
+  Dispatcher
+  Technician
+}
+
+enum UserProfileStatus {
+  Active
+  Inactive
+}
+
+enum UserProfileSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum UserProfileDeviceType {
+  iOS
+  Android
+  Web
+}
+
+enum ServiceRequestType {
+  Emergency
+  WebRequest
+  Scheduled
+}
+
+enum ServiceRequestPriority {
+  high
+  medium
+  low
+}
+
+enum ServiceRequestStatus {
+  Unassigned
+  Assigned
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+enum TechnicianSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum ScheduledJobStatus {
+  Scheduled
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+type SendEmailNotificationReturnType @aws_cognito_user_pools @aws_iam
+{
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type SendNotificationReturnType @aws_cognito_user_pools @aws_iam
+{
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type TransitionJobStatusReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type UpdateJobWithLockReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type Mutation {
+  sendEmailNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendEmailNotificationReturnType @function(name: "FnSendEmailNotification") @auth(rules: [{allow: private},
+  {allow: public, provider: identityPool}])
+  sendNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendNotificationReturnType @function(name: "FnSendNotification") @auth(rules: [{allow: private},
+  {allow: public, provider: identityPool}])
+  transitionJobStatus(jobId: String!, targetStatus: String!, expectedVersion: Int, expectedUpdatedAt: String, reason: String, userRole: String, confirmed: Boolean): TransitionJobStatusReturnType @function(name: "FnTransitionJobStatus") @auth(rules: [{allow: private}])
+  updateJobWithLock(jobId: String!, patchJson: String!, expectedVersion: Int, expectedUpdatedAt: String, userRole: String): UpdateJobWithLockReturnType @function(name: "FnUpdateJobWithLock") @auth(rules: [{allow: private}])
+}

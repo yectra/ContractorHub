@@ -2329,6 +2329,23 @@
       "data": "Query.listUserProfilesByOrganizationId"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/queryListUserProfilesByCognitoSubResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistUserProfilesByCognitoSubResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Query.listUserProfilesByCognitoSub"
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/queryListUserProfileByEmailResolver": [
     {
       "type": "aws:cdk:logicalId",
@@ -6564,6 +6581,57 @@
     {
       "type": "graphqltransformer:resourceName",
       "data": "QueryListUserProfilesByOrganizationIdDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/QuerylistUserProfilesByCognitoSubauth0Function/QuerylistUserProfilesByCognitoSubauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistUserProfilesByCognitoSubauth0FunctionQuerylistUserProfilesByCognitoSubauth0FunctionAppSyncFunction78DA3005"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerylistUserProfilesByCognitoSubauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/QuerylistUserProfilesByCognitoSubpostAuth0Function/QuerylistUserProfilesByCognitoSubpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistUserProfilesByCognitoSubpostAuth0FunctionQuerylistUserProfilesByCognitoSubpostAuth0FunctionAppSyncFunctionB87122B6"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerylistUserProfilesByCognitoSubpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/QueryListUserProfilesByCognitoSubDataResolverFn/QueryListUserProfilesByCognitoSubDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QueryListUserProfilesByCognitoSubDataResolverFnQueryListUserProfilesByCognitoSubDataResolverFnAppSyncFunction2AF286B1"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QueryListUserProfilesByCognitoSubDataResolverFn"
     }
   ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/QuerylistUserProfileByEmailauth0Function/QuerylistUserProfileByEmailauth0Function.AppSyncFunction": [

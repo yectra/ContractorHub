@@ -31,10 +31,11 @@ const schema = a.schema({
   UserProfile: a
     .model({
       id: a.id(),
-      // Phase 1 additive multi-tenant fields (optional until backfill & Pre-Token claims)
+      // Phase 1/2 additive multi-tenant & identity link fields (optional until backfill & Pre-Token claims)
       organizationId: a.id(),
       orgAdminGroup: a.string(),
       orgTechGroup: a.string(),
+      cognitoSub: a.string(),
       email: a.email().required(),
       name: a.string().required(),
       phone: a.phone(),
@@ -55,6 +56,9 @@ const schema = a.schema({
       index('organizationId')
         .name('userProfilesByOrganizationId')
         .queryField('listUserProfilesByOrganizationId'),
+      index('cognitoSub')
+        .name('userProfilesByCognitoSub')
+        .queryField('listUserProfilesByCognitoSub'),
     ])
     .authorization((allow) => [
       allow.groups(['Admin', 'Dispatcher']),
