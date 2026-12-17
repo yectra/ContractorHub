@@ -792,7 +792,7 @@ export default function TechnicianManagement() {
                                 variant="body2"
                                 sx={{ color: '#64748b', fontSize: '0.68rem', lineHeight: 1.2 }}
                               >
-                                {tech.email} â€¢ {tech.phone}
+                                {tech.email} | {tech.phone}
                               </Typography>
                             </Box>
                           </Box>

@@ -175,7 +175,10 @@ export default function JobModal({
       setConfirmConflictOverride(false);
       setConfirmStatusTransition(false);
 
-      const targetDate = initialScheduledDate || getTodayString();
+      const targetDate =
+        initialScheduledDate ||
+        (job as { scheduledDate?: string | null } | null)?.scheduledDate ||
+        getTodayString();
 
       if (job) {
         setFormData({
@@ -312,20 +315,27 @@ export default function JobModal({
       setConfirmStatusTransition(false);
     }
 
-    const nextTech =
+    let nextTech =
       field === 'assignedTechnicianId' ? value : formData.assignedTechnicianId;
     let nextStatus =
       field === 'status' ? (value as JobFormData['status']) : formData.status;
 
     if (field === 'assignedTechnicianId' && value && formData.status === 'Unassigned') {
       nextStatus = 'Assigned';
-    } else if (field === 'assignedTechnicianId' && !value && formData.status === 'Assigned') {
+    } else if (
+      field === 'assignedTechnicianId' &&
+      !value &&
+      normalizeJobStatus(formData.status) === 'Scheduled'
+    ) {
       nextStatus = 'Unassigned';
+    } else if (field === 'status' && value === 'Unassigned') {
+      nextTech = '';
     }
 
     setFormData((prev) => ({
       ...prev,
       [field]: value,
+      assignedTechnicianId: nextTech,
       status: nextStatus,
     }));
 
@@ -435,7 +445,7 @@ export default function JobModal({
         service: formData.service.trim(),
         notes: formData.notes.trim(),
         statusReason: formData.statusReason?.trim(),
-        confirmStatusTransition,
+        confirmStatusTransition: needsStatusConfirmation ? confirmStatusTransition : true,
         confirmConflictOverride,
       });
       // Reset state on successful submission
@@ -644,16 +654,23 @@ export default function JobModal({
               className={`${styles.formSelect} ${(pastDateTimeError && formData.scheduledDate === getTodayString()) || errors.requestTime ? styles.inputError : ''}`}
               disabled={submitting}
             >
-              {TIME_SLOTS.map((slot) => {
-                const isPast =
-                  formData.scheduledDate === getTodayString() &&
-                  isPastDateTime(formData.scheduledDate, slot.value);
-                return (
-                  <option key={slot.value} value={slot.value} disabled={isPast}>
-                    {slot.label} {isPast ? '(Past Time)' : ''}
-                  </option>
-                );
-              })}
+              {(() => {
+                const slotOptions = TIME_SLOTS.some((s) => s.value === formData.requestTime)
+                  ? TIME_SLOTS
+                  : formData.requestTime
+                  ? [{ value: formData.requestTime, label: formData.requestTime }, ...TIME_SLOTS]
+                  : TIME_SLOTS;
+                return slotOptions.map((slot) => {
+                  const isPast =
+                    formData.scheduledDate === getTodayString() &&
+                    isPastDateTime(formData.scheduledDate, slot.value);
+                  return (
+                    <option key={slot.value} value={slot.value} disabled={isPast}>
+                      {slot.label} {isPast ? '(Past Time)' : ''}
+                    </option>
+                  );
+                });
+              })()}
             </select>
             {errors.requestTime && (
               <span className={styles.errorMessage}>{errors.requestTime}</span>

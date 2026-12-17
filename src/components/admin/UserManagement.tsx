@@ -49,7 +49,7 @@ import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import SaveIcon from '@mui/icons-material/Save';
 import CancelIcon from '@mui/icons-material/Cancel';
-import KeyIcon from '@mui/icons-material/Key';
+// import KeyIcon from '@mui/icons-material/Key';
 import PeopleIcon from '@mui/icons-material/People';
 import SmartphoneIcon from '@mui/icons-material/Smartphone';
 
@@ -694,28 +694,28 @@ export default function UserManagement() {
   };
 
   // Dev-only: simulate registering a local device push token (not persisted to backend)
-  const handleSimulateRegisterToken = (user: UserAccount) => {
-    if (!import.meta.env.DEV) return;
-    const generatedToken = `dev-sim-push-token-${user.id}-${Math.floor(100000 + Math.random() * 900000)}`;
-    const randomOS: 'iOS' | 'Android' | 'Web' = user.role === 'Technician' ? (Math.random() > 0.5 ? 'iOS' : 'Android') : 'Web';
+  // const handleSimulateRegisterToken = (user: UserAccount) => {
+  //   if (!import.meta.env.DEV) return;
+  //   const generatedToken = `dev-sim-push-token-${user.id}-${Math.floor(100000 + Math.random() * 900000)}`;
+  //   const randomOS: 'iOS' | 'Android' | 'Web' = user.role === 'Technician' ? (Math.random() > 0.5 ? 'iOS' : 'Android') : 'Web';
 
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === user.id) {
-          return {
-            ...u,
-            devicePushToken: generatedToken,
-            deviceType: randomOS,
-            deviceRegisteredAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          };
-        }
-        return u;
-      })
-    );
+  //   setUsers((prev) =>
+  //     prev.map((u) => {
+  //       if (u.id === user.id) {
+  //         return {
+  //           ...u,
+  //           devicePushToken: generatedToken,
+  //           deviceType: randomOS,
+  //           deviceRegisteredAt: new Date().toISOString(),
+  //           updatedAt: new Date().toISOString(),
+  //         };
+  //       }
+  //       return u;
+  //     })
+  //   );
 
-    showSnackbar(`Dev-only simulated push token set locally for ${user.name} (not persisted)`, 'success');
-  };
+  //   showSnackbar(`Dev-only simulated push token set locally for ${user.name} (not persisted)`, 'success');
+  // };
 
   // Simulate Sending push notification
   const handleSendTestPush = () => {
@@ -995,13 +995,13 @@ export default function UserManagement() {
                     <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>ROLE</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>SPECIALTY</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>STATUS</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>DEVICE PUSH TOKEN</TableCell>
+                    {/* <TableCell sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>DEVICE PUSH TOKEN</TableCell> */}
                     <TableCell align="right" sx={{ fontWeight: 700, color: '#475569', fontSize: '0.66rem', py: 0.9 }}>ACTIONS</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {filteredUsers.map((user) => {
-                    const isRegistered = user.devicePushToken !== null && user.devicePushToken !== '';
+                    // const isRegistered = user.devicePushToken !== null && user.devicePushToken !== '';
                     return (
                       <TableRow key={user.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
                         {/* Column 1: User & Avatar */}
@@ -1044,7 +1044,7 @@ export default function UserManagement() {
                                 )}
                               </Box>
                               <Typography variant="body2" sx={{ color: '#64748b', fontSize: '0.68rem', lineHeight: 1.2 }}>
-                                {user.email} â€¢ {user.phone}
+                                {user.email} | {user.phone}
                               </Typography>
                             </Box>
                           </Box>
@@ -1120,7 +1120,7 @@ export default function UserManagement() {
                         </TableCell>
 
                         {/* Column 5: Push Token Badge */}
-                        <TableCell sx={{ py: 1 }}>
+                        {/* <TableCell sx={{ py: 1 }}>
                           {isRegistered ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                               <Chip
@@ -1187,7 +1187,7 @@ export default function UserManagement() {
                               </Tooltip>
                             </Box>
                            )}
-                        </TableCell>
+                        </TableCell> */}
 
                         {/* Column 6: Actions buttons (Edit, Status Toggle, Delete) */}
                         <TableCell align="right" sx={{ py: 1 }}>
