@@ -2,6 +2,7 @@ import { defineBackend } from '@aws-amplify/backend';
 import { Stack } from 'aws-cdk-lib';
 import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import type { Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
+import { CfnParameter as SsmCfnParameter } from 'aws-cdk-lib/aws-ssm';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
 import { sendNotification } from './functions/send-notification/resource';
@@ -45,14 +46,15 @@ if (scheduledJobTable && serviceRequestTable) {
   }
 }
 
-// Grant preTokenGeneration read-only access to UserProfile tables without creating
-// a cross-stack CloudFormation dependency between `auth` and `data`.
+// Grant preTokenGeneration read-only access to UserProfile/Organization tables and SSM
+// table pointers without creating a cross-stack CloudFormation dependency between `auth` and `data`.
 backend.preTokenGeneration.resources.lambda.addToRolePolicy(
   new PolicyStatement({
     effect: Effect.ALLOW,
     actions: [
       'dynamodb:ListTables',
       'dynamodb:ListTagsOfResource',
+      'dynamodb:DescribeTable',
       'dynamodb:Query',
       'dynamodb:Scan',
       'dynamodb:GetItem',
@@ -60,11 +62,19 @@ backend.preTokenGeneration.resources.lambda.addToRolePolicy(
     resources: ['*'],
   })
 );
+backend.preTokenGeneration.resources.lambda.addToRolePolicy(
+  new PolicyStatement({
+    effect: Effect.ALLOW,
+    actions: ['ssm:GetParameter'],
+    resources: ['arn:aws:ssm:*:*:parameter/amplify/contractor-saas/*'],
+  })
+);
 
 // Upgrade Cognito Pre-Token Generation to V2_0 so org:<id>:admin / org:<id>:tech claims
 // are injected into BOTH the ID Token and Access Token (required by AppSync).
 const cfnUserPool = backend.auth.resources.cfnResources.cfnUserPool;
 cfnUserPool.userPoolTier = 'ESSENTIALS';
+cfnUserPool.addPropertyDeletionOverride('LambdaConfig.PreTokenGeneration');
 cfnUserPool.addPropertyOverride('LambdaConfig.PreTokenGenerationConfig', {
   LambdaArn: backend.preTokenGeneration.resources.lambda.functionArn,
   LambdaVersion: 'V2_0',
@@ -92,6 +102,20 @@ if (organizationTable && userProfileTable && technicianTable) {
     onboardingFn.addEnvironment('TECHNICIAN_TABLE', technicianTable.tableName);
     onboardingFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId);
   }
+
+  // Publish table names in SSM inside the data stack (which already depends on auth)
+  // so preTokenGeneration resolves the exact sandbox tables via event.userPoolId.
+  const dataStack = Stack.of(onboardingFn);
+  new SsmCfnParameter(dataStack, 'PreTokenUserProfileTableParam', {
+    name: `/amplify/contractor-saas/${backend.auth.resources.userPool.userPoolId}/user-profile-table`,
+    type: 'String',
+    value: userProfileTable.tableName,
+  });
+  new SsmCfnParameter(dataStack, 'PreTokenOrganizationTableParam', {
+    name: `/amplify/contractor-saas/${backend.auth.resources.userPool.userPoolId}/organization-table`,
+    type: 'String',
+    value: organizationTable.tableName,
+  });
 }
 
 backend.tenantOnboarding.resources.lambda.addToRolePolicy(

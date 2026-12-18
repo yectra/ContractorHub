@@ -2794,18 +2794,27 @@ export const userProfileAPI = {
     if (!isAmplifyConfigured || !client || !schemaCapabilities.hasUserProfile || !cognitoSub) {
       return null;
     }
+    const pickBest = (items: Array<Schema['UserProfile']['type'] | null | undefined>) =>
+      items.find((p) => Boolean(p?.organizationId?.trim())) ?? items[0] ?? null;
+
     try {
       const model = client.models.UserProfile as any;
       if (typeof model.listUserProfilesByCognitoSub === 'function') {
         const res = await model.listUserProfilesByCognitoSub({ cognitoSub });
         if (Array.isArray(res?.data) && res.data.length > 0) {
-          return res.data[0];
+          return pickBest(res.data);
         }
+      }
+      const direct = await client.models.UserProfile.get({ id: cognitoSub });
+      if (direct?.data) {
+        return direct.data;
       }
       const fallback = await client.models.UserProfile.list({
         filter: { cognitoSub: { eq: cognitoSub } } as any,
       });
-      return fallback.data?.[0] ?? null;
+      return Array.isArray(fallback.data) && fallback.data.length > 0
+        ? pickBest(fallback.data)
+        : null;
     } catch {
       return null;
     }

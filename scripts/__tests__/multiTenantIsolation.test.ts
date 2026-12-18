@@ -181,25 +181,29 @@ async function runTests() {
       /deactivated/i
     );
 
-    // 1e. Cognito V2_0 injects org:<id>:admin into BOTH Access Token & ID Token (required by AppSync)
+    // 1e. Cognito V2_0 places groupOverrideDetails directly under claimsAndScopeOverrideDetails
+    // and preserves existing non-org Cognito groups while removing stale org:* groups
     const adminV2Res = await preToken.handler(
       {
         version: '2',
         triggerSource: 'TokenGeneration_RefreshTokens',
         userName: 'sub-admin-a',
-        request: { userAttributes: { sub: 'sub-admin-a', email: 'admin@orga.com' } },
+        request: {
+          userAttributes: { sub: 'sub-admin-a', email: 'admin@orga.com' },
+          groupConfiguration: {
+            groupsToOverride: ['Dispatcher', 'org:stale-org:admin'],
+          },
+        },
       },
       { invokedFunctionArn: 'arn:aws:lambda:us-east-1:123456789012:function:test' }
     );
     const v2Details = adminV2Res.response.claimsAndScopeOverrideDetails;
     assert.deepStrictEqual(
-      Array.from(v2Details.accessTokenGeneration.groupOverrideDetails.groupsToOverride),
-      ['Admin', 'org:org-a:admin']
+      Array.from(v2Details.groupOverrideDetails.groupsToOverride),
+      ['Dispatcher', 'Admin', 'org:org-a:admin']
     );
-    assert.deepStrictEqual(
-      Array.from(v2Details.idTokenGeneration.groupOverrideDetails.groupsToOverride),
-      ['Admin', 'org:org-a:admin']
-    );
+    assert.strictEqual((v2Details.accessTokenGeneration as any).groupOverrideDetails, undefined);
+    assert.strictEqual((v2Details.idTokenGeneration as any).groupOverrideDetails, undefined);
     assert.strictEqual(v2Details.accessTokenGeneration.claimsToAddOrOverride.organizationId, 'org-a');
     assert.strictEqual(v2Details.idTokenGeneration.claimsToAddOrOverride.organizationId, 'org-a');
 
@@ -248,12 +252,125 @@ async function runTests() {
     );
     assert.deepStrictEqual(
       Array.from(
-        multiV2.response.claimsAndScopeOverrideDetails.accessTokenGeneration.groupOverrideDetails.groupsToOverride
+        multiV2.response.claimsAndScopeOverrideDetails.groupOverrideDetails.groupsToOverride
       ),
       ['Admin', 'org:org-a:admin']
     );
 
-    console.log('✓ Pre-Token Generation V1/V2 claim injection, AUTH_STACK_NAME disambiguation, onboarding, and inactive block passed');
+    // 1g. SSM parameter resolves the exact UserProfile table even when DynamoDB tables lack stack tags
+    class NoTagMultiTableDdb extends DynamoDBClient {
+      async send(cmd: any) {
+        if (cmd instanceof ListTablesCommand) {
+          return { TableNames: ['UserProfile-stale111-NONE', 'UserProfile-active222-NONE'] };
+        }
+        if (cmd instanceof ListTagsOfResourceCommand) {
+          return { Tags: [] };
+        }
+        if (cmd instanceof GetItemCommand || cmd instanceof QueryCommand) {
+          assert.strictEqual(cmd.input.TableName, 'UserProfile-active222-NONE');
+        }
+        return super.send(cmd);
+      }
+    }
+    class GetParameterCommand extends FakeCommand {}
+    class SSMClient {
+      async send(cmd: any) {
+        if (cmd instanceof GetParameterCommand) {
+          if (cmd.input.Name === '/amplify/contractor-saas/us-east-1_ActivePool/user-profile-table') {
+            return { Parameter: { Value: 'UserProfile-active222-NONE' } };
+          }
+          if (cmd.input.Name === '/amplify/contractor-saas/us-east-1_ActivePool/organization-table') {
+            return { Parameter: { Value: 'Organization-active222-NONE' } };
+          }
+        }
+        throw new Error('ParameterNotFound');
+      }
+    }
+    const ssmPreToken = loadInlineLambda(
+      'amplify/functions/pre-token-generation/resource.ts',
+      {
+        '@aws-sdk/client-dynamodb': {
+          DynamoDBClient: NoTagMultiTableDdb,
+          GetItemCommand,
+          ListTablesCommand,
+          ListTagsOfResourceCommand,
+          QueryCommand,
+          ScanCommand,
+        },
+        '@aws-sdk/client-ssm': {
+          SSMClient,
+          GetParameterCommand,
+        },
+      }
+    );
+    const ssmRes = await ssmPreToken.handler({
+      version: '2',
+      userPoolId: 'us-east-1_ActivePool',
+      triggerSource: 'TokenGeneration_RefreshTokens',
+      userName: 'sub-admin-a',
+      request: { userAttributes: { sub: 'sub-admin-a', email: 'admin@orga.com' } },
+    });
+    assert.deepStrictEqual(
+      Array.from(ssmRes.response.claimsAndScopeOverrideDetails.groupOverrideDetails.groupsToOverride),
+      ['Admin', 'org:org-a:admin']
+    );
+
+    // 1h. Case-insensitive email scan fallback & preferring profile with organizationId over stale record
+    class DupProfileDdb extends DynamoDBClient {
+      async send(cmd: any) {
+        if (cmd instanceof GetItemCommand) {
+          return {
+            Item: {
+              id: { S: 'sub-dup-user' },
+              email: { S: 'cifexam509@keyoils.com' },
+              status: { S: 'Active' },
+            },
+          };
+        }
+        if (cmd instanceof QueryCommand) {
+          return { Items: [] };
+        }
+        if (cmd instanceof ScanCommand) {
+          return {
+            Items: [
+              {
+                id: { S: 'legacy-email-row' },
+                email: { S: 'CifExam509@KeyOils.com' },
+                organizationId: { S: 'org-keyoils' },
+                role: { S: 'Admin' },
+                status: { S: 'Active' },
+              },
+            ],
+          };
+        }
+        return super.send(cmd);
+      }
+    }
+    const dupPreToken = loadInlineLambda(
+      'amplify/functions/pre-token-generation/resource.ts',
+      {
+        '@aws-sdk/client-dynamodb': {
+          DynamoDBClient: DupProfileDdb,
+          GetItemCommand,
+          ListTablesCommand,
+          ListTagsOfResourceCommand,
+          QueryCommand,
+          ScanCommand,
+        },
+      },
+      { USER_PROFILE_TABLE: 'UserProfile-test' }
+    );
+    const dupRes = await dupPreToken.handler({
+      version: '2',
+      userName: 'sub-dup-user',
+      request: { userAttributes: { sub: 'sub-dup-user', email: 'cifexam509@keyoils.com' } },
+    });
+    assert.deepStrictEqual(
+      Array.from(dupRes.response.claimsAndScopeOverrideDetails.groupOverrideDetails.groupsToOverride),
+      ['Admin', 'org:org-keyoils:admin']
+    );
+
+    console.log('✓ Pre-Token Generation V1/V2 claim injection, SSM + AUTH_STACK_NAME disambiguation, onboarding, and inactive block passed');
   }
 
   // =========================================================================
@@ -403,6 +520,7 @@ async function runTests() {
     class GetItemCommand extends FakeCmd {}
     class PutItemCommand extends FakeCmd {}
     class UpdateItemCommand extends FakeCmd {}
+    class DeleteItemCommand extends FakeCmd {}
     class QueryCommand extends FakeCmd {}
     class ScanCommand extends FakeCmd {}
     class DynamoDBClient {
@@ -466,6 +584,7 @@ async function runTests() {
           GetItemCommand,
           PutItemCommand,
           UpdateItemCommand,
+          DeleteItemCommand,
           QueryCommand,
           ScanCommand,
         },
@@ -575,6 +694,7 @@ async function runTests() {
           GetItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
           PutItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
           UpdateItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
+          DeleteItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
           QueryCommand: class { input: any; constructor(i: any) { this.input = i; } },
           ScanCommand: class { input: any; constructor(i: any) { this.input = i; } },
         },

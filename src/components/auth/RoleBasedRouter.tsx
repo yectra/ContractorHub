@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CircularProgress } from '@mui/material';
 import SecurityIcon from '@mui/icons-material/Security';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
@@ -9,6 +9,7 @@ import styles from '../../styles/UI/RoleUI.module.scss';
 export default function RoleBasedRouter() {
   const { role, organizationId, needsOnboarding, isLoading, error, refreshRole, logout } =
     useUserRole();
+  const [refreshing, setRefreshing] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -75,9 +76,13 @@ export default function RoleBasedRouter() {
           <button
             type="button"
             className={styles.rolePrimaryBtn}
-            onClick={() => void refreshRole()}
+            disabled={refreshing}
+            onClick={() => {
+              setRefreshing(true);
+              void refreshRole().finally(() => setRefreshing(false));
+            }}
           >
-            Refresh Role Session
+            {refreshing ? 'Refreshing Session...' : 'Refresh Role Session'}
           </button>
           <button
             type="button"

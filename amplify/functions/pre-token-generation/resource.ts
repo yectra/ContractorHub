@@ -36,8 +36,20 @@ const {
   ScanCommand,
 } = require('@aws-sdk/client-dynamodb');
 
+let ssmClient = null;
+let GetParameterCommand = null;
+try {
+  const ssmPkg = require('@aws-sdk/client-ssm');
+  if (ssmPkg && ssmPkg.SSMClient && ssmPkg.GetParameterCommand) {
+    ssmClient = new ssmPkg.SSMClient({});
+    GetParameterCommand = ssmPkg.GetParameterCommand;
+  }
+} catch {
+  // @aws-sdk/client-ssm not present in minimal test sandboxes
+}
+
 const ddb = new DynamoDBClient({});
-let cachedUserProfileTable = process.env.USER_PROFILE_TABLE || null;
+const tableCache = new Map();
 
 function fromAttr(item) {
   if (!item) return null;
@@ -49,6 +61,10 @@ function fromAttr(item) {
     else if (v.NULL) out[k] = null;
   }
   return out;
+}
+
+function hasOrgId(profile) {
+  return Boolean(profile && typeof profile.organizationId === 'string' && profile.organizationId.trim());
 }
 
 function extractAmplifyStackPrefix() {
@@ -65,15 +81,41 @@ function extractAmplifyStackPrefix() {
   return match ? match[1] : null;
 }
 
-async function resolveUserProfileTableName(lambdaContext) {
-  if (cachedUserProfileTable) return cachedUserProfileTable;
+async function resolveTableName({ envVar, tablePrefix, ssmSuffix, userPoolId, lambdaContext }) {
+  if (process.env[envVar]) {
+    return { tableName: process.env[envVar], source: 'env' };
+  }
 
+  const cacheKey = \`\${tablePrefix}:\${userPoolId || 'default'}\`;
+  if (tableCache.has(cacheKey)) {
+    return { tableName: tableCache.get(cacheKey), source: 'cache' };
+  }
+
+  // 1. Prefer deterministic SSM parameter published by the data stack for this userPoolId
+  if (ssmClient && GetParameterCommand && userPoolId && ssmSuffix) {
+    try {
+      const paramRes = await ssmClient.send(new GetParameterCommand({
+        Name: \`/amplify/contractor-saas/\${userPoolId}/\${ssmSuffix}\`,
+      }));
+      const ssmTable = paramRes && paramRes.Parameter && paramRes.Parameter.Value;
+      if (typeof ssmTable === 'string' && ssmTable.trim()) {
+        const resolved = ssmTable.trim();
+        tableCache.set(cacheKey, resolved);
+        return { tableName: resolved, source: 'ssm' };
+      }
+    } catch (ssmErr) {
+      console.warn(\`[PreToken] SSM lookup fallback for \${tablePrefix}:\`, ssmErr && ssmErr.message ? ssmErr.message : ssmErr);
+    }
+  }
+
+  // 2. Fallback: ListTables + CloudFormation stack tag disambiguation
+  const tableRegex = new RegExp(\`^\${tablePrefix}-[A-Za-z0-9_-]+$\`);
   const candidates = [];
   let exclusiveStartTableName;
   do {
     const res = await ddb.send(new ListTablesCommand({ ExclusiveStartTableName: exclusiveStartTableName }));
     for (const t of res.TableNames || []) {
-      if (/^UserProfile-[A-Za-z0-9]+-NONE$/.test(t)) {
+      if (tableRegex.test(t)) {
         candidates.push(t);
       }
     }
@@ -81,24 +123,26 @@ async function resolveUserProfileTableName(lambdaContext) {
   } while (exclusiveStartTableName);
 
   if (candidates.length === 1) {
-    cachedUserProfileTable = candidates[0];
-    return cachedUserProfileTable;
+    tableCache.set(cacheKey, candidates[0]);
+    return { tableName: candidates[0], source: 'list-single' };
   }
 
   const stackPrefix = extractAmplifyStackPrefix();
   const region = process.env.AWS_REGION || 'us-east-1';
   if (candidates.length > 1 && stackPrefix) {
     const fnArn = (lambdaContext && lambdaContext.invokedFunctionArn) || process.env.AWS_LAMBDA_FUNCTION_ARN || '';
-    const accountIdMatch = fnArn.match(/:(\\d{12}):/);
+    const arnParts = fnArn.split(':');
+    const partition = arnParts[1] || 'aws';
+    const accountId = arnParts.length >= 5 && /^\\d{12}$/.test(arnParts[4]) ? arnParts[4] : null;
     for (const tableName of candidates) {
       try {
-        if (!accountIdMatch) break;
-        const arn = \`arn:aws:dynamodb:\${region}:\${accountIdMatch[1]}:table/\${tableName}\`;
+        if (!accountId) break;
+        const arn = \`arn:\${partition}:dynamodb:\${region}:\${accountId}:table/\${tableName}\`;
         const tagsRes = await ddb.send(new ListTagsOfResourceCommand({ ResourceArn: arn }));
         const stackTag = (tagsRes.Tags || []).find((tag) => tag.Key === 'aws:cloudformation:stack-name');
         if (stackTag && typeof stackTag.Value === 'string' && stackTag.Value.startsWith(stackPrefix)) {
-          cachedUserProfileTable = tableName;
-          return cachedUserProfileTable;
+          tableCache.set(cacheKey, tableName);
+          return { tableName, source: 'list-tag' };
         }
       } catch {
         // Ignore tag lookup failures and continue checking
@@ -107,20 +151,37 @@ async function resolveUserProfileTableName(lambdaContext) {
   }
 
   if (candidates.length > 0) {
-    console.warn('[PreToken] Falling back to first UserProfile candidate table:', {
+    console.warn(\`[PreToken] Multiple \${tablePrefix} tables without SSM/tag match; falling back to first candidate.\`, {
       selected: candidates[0],
-      candidateCount: candidates.length,
+      candidates,
       stackPrefix,
     });
-    cachedUserProfileTable = candidates[0];
-  } else {
+    return { tableName: candidates[0], source: 'list-fallback' };
+  }
+
+  if (tablePrefix === 'UserProfile') {
     console.error('[PreToken] No UserProfile DynamoDB table found in account/region.');
   }
-  return cachedUserProfileTable;
+  return { tableName: null, source: 'none' };
 }
 
-async function findUserProfile(tableName, sub, email) {
+function pickBestProfile(items, currentFallback) {
+  let fallback = currentFallback || null;
+  for (const raw of items || []) {
+    const parsed = fromAttr(raw);
+    if (!parsed) continue;
+    if (hasOrgId(parsed)) return { matched: parsed, fallback };
+    if (!fallback) fallback = parsed;
+  }
+  return { matched: null, fallback };
+}
+
+async function findUserProfile(tableName, sub, rawEmail) {
   if (!tableName) return null;
+
+  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+  const trimmedRawEmail = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+  let fallback = null;
 
   // 1. Strongly consistent primary-key lookup (bootstrapOrganization & inviteOrganizationUser use id=sub)
   if (sub) {
@@ -131,7 +192,9 @@ async function findUserProfile(tableName, sub, email) {
         ConsistentRead: true,
       }));
       if (direct.Item) {
-        return fromAttr(direct.Item);
+        const parsed = fromAttr(direct.Item);
+        if (hasOrgId(parsed)) return parsed;
+        fallback = parsed;
       }
     } catch (err) {
       console.warn('[PreToken] GetItem by id fallback:', err && err.message ? err.message : err);
@@ -143,80 +206,81 @@ async function findUserProfile(tableName, sub, email) {
         IndexName: 'userProfilesByCognitoSub',
         KeyConditionExpression: 'cognitoSub = :sub',
         ExpressionAttributeValues: { ':sub': { S: sub } },
-        Limit: 1,
+        Limit: 10,
       }));
-      if (bySub.Items && bySub.Items.length > 0) {
-        return fromAttr(bySub.Items[0]);
-      }
+      const picked = pickBestProfile(bySub.Items, fallback);
+      if (picked.matched) return picked.matched;
+      fallback = picked.fallback;
     } catch (err) {
       console.warn('[PreToken] userProfilesByCognitoSub query fallback:', err && err.message ? err.message : err);
     }
   }
 
-  if (email) {
+  const emailCandidates = Array.from(new Set([email, trimmedRawEmail].filter(Boolean)));
+  for (const emailVal of emailCandidates) {
     try {
       const byEmail = await ddb.send(new QueryCommand({
         TableName: tableName,
         IndexName: 'userProfilesByEmail',
         KeyConditionExpression: 'email = :email',
-        ExpressionAttributeValues: { ':email': { S: email } },
-        Limit: 1,
+        ExpressionAttributeValues: { ':email': { S: emailVal } },
+        Limit: 10,
       }));
-      if (byEmail.Items && byEmail.Items.length > 0) {
-        return fromAttr(byEmail.Items[0]);
-      }
+      const picked = pickBestProfile(byEmail.Items, fallback);
+      if (picked.matched) return picked.matched;
+      fallback = picked.fallback;
     } catch (err) {
       console.warn('[PreToken] userProfilesByEmail query fallback:', err && err.message ? err.message : err);
     }
   }
 
-  // Paginated scan fallback without Limit (DynamoDB Limit applies before FilterExpression)
-  const filterParts = [];
-  const exprVals = {};
-  if (sub) {
-    filterParts.push('cognitoSub = :sub');
-    exprVals[':sub'] = { S: sub };
-  }
-  if (email) {
-    filterParts.push('email = :email');
-    exprVals[':email'] = { S: email };
-  }
-  if (filterParts.length === 0) return null;
+  // Paginated scan fallback with case-insensitive email comparison in JS
+  if (!sub && !email) return fallback;
 
   let exclusiveStartKey;
   do {
     const scanRes = await ddb.send(new ScanCommand({
       TableName: tableName,
-      FilterExpression: filterParts.join(' OR '),
-      ExpressionAttributeValues: exprVals,
       ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
     }));
-    if (scanRes.Items && scanRes.Items.length > 0) {
-      return fromAttr(scanRes.Items[0]);
-    }
+    const matches = (scanRes.Items || []).filter((item) => {
+      const parsed = fromAttr(item);
+      if (!parsed) return false;
+      const itemSub = typeof parsed.cognitoSub === 'string' ? parsed.cognitoSub.trim() : '';
+      const itemId = typeof parsed.id === 'string' ? parsed.id.trim() : '';
+      const itemEmail = typeof parsed.email === 'string' ? parsed.email.trim().toLowerCase() : '';
+      return (sub && (itemSub === sub || itemId === sub)) || (email && itemEmail === email);
+    });
+    const picked = pickBestProfile(matches, fallback);
+    if (picked.matched) return picked.matched;
+    fallback = picked.fallback;
     exclusiveStartKey = scanRes.LastEvaluatedKey;
   } while (exclusiveStartKey);
 
-  return null;
+  return fallback;
+}
+
+function parseEventVersion(event) {
+  const raw = event && event.version ? String(event.version).trim() : '1';
+  const cleaned = raw.replace(/^v/i, '').split('_')[0];
+  const parsed = Number.parseFloat(cleaned);
+  return Number.isFinite(parsed) ? parsed : 1;
 }
 
 function buildTokenOverrideResponse(event, claimsToAddOrOverride, groupsToOverride) {
-  const versionNum = Number(event && event.version ? event.version : '1');
-  if (versionNum >= 2) {
-    // V2_0 populates both Access Token (AppSync GraphQL auth) and ID Token claims
+  if (parseEventVersion(event) >= 2) {
+    // Cognito V2_0 expects groupOverrideDetails directly under claimsAndScopeOverrideDetails
+    // alongside idTokenGeneration and accessTokenGeneration.
     return {
       claimsAndScopeOverrideDetails: {
         idTokenGeneration: {
           claimsToAddOrOverride,
-          groupOverrideDetails: {
-            groupsToOverride,
-          },
         },
         accessTokenGeneration: {
           claimsToAddOrOverride,
-          groupOverrideDetails: {
-            groupsToOverride,
-          },
+        },
+        groupOverrideDetails: {
+          groupsToOverride,
         },
       },
     };
@@ -234,33 +298,78 @@ function buildTokenOverrideResponse(event, claimsToAddOrOverride, groupsToOverri
 exports.handler = async (event, context) => {
   const attrs = (event.request && event.request.userAttributes) || {};
   const sub = attrs.sub || event.userName || '';
-  const email = typeof attrs.email === 'string' ? attrs.email.trim().toLowerCase() : '';
+  const rawEmail = typeof attrs.email === 'string' ? attrs.email : '';
+  const email = rawEmail.trim().toLowerCase();
+  const userPoolId = (event && event.userPoolId) || process.env.USER_POOL_ID || '';
+  const triggerSource = (event && event.triggerSource) || null;
+  const version = (event && event.version) ? String(event.version) : '1';
 
   let tableName = null;
+  let tableSource = 'none';
   let profile = null;
+  let organization = null;
   try {
-    tableName = await resolveUserProfileTableName(context);
-    profile = await findUserProfile(tableName, sub, email);
+    const resolved = await resolveTableName({
+      envVar: 'USER_PROFILE_TABLE',
+      tablePrefix: 'UserProfile',
+      ssmSuffix: 'user-profile-table',
+      userPoolId,
+      lambdaContext: context,
+    });
+    tableName = resolved.tableName;
+    tableSource = resolved.source;
+    profile = await findUserProfile(tableName, sub, rawEmail);
+
+    if (profile && hasOrgId(profile) && (process.env.ORGANIZATION_TABLE || (ssmClient && userPoolId))) {
+      try {
+        const orgResolved = await resolveTableName({
+          envVar: 'ORGANIZATION_TABLE',
+          tablePrefix: 'Organization',
+          ssmSuffix: 'organization-table',
+          userPoolId,
+          lambdaContext: context,
+        });
+        if (orgResolved.tableName) {
+          const orgRes = await ddb.send(new GetItemCommand({
+            TableName: orgResolved.tableName,
+            Key: { id: { S: profile.organizationId.trim() } },
+          }));
+          if (orgRes.Item) {
+            organization = fromAttr(orgRes.Item);
+          }
+        }
+      } catch (orgErr) {
+        console.warn('[PreToken] Optional Organization lookup skipped:', orgErr && orgErr.message ? orgErr.message : orgErr);
+      }
+    }
   } catch (err) {
     console.error('[PreToken] Failed to query UserProfile:', err);
   }
 
   if (profile && profile.status === 'Inactive') {
+    console.warn('[PreToken] Blocking inactive user profile.', {
+      sub: sub || null,
+      email: email || null,
+      organizationId: hasOrgId(profile) ? profile.organizationId.trim() : null,
+      triggerSource,
+      version,
+    });
     throw new Error('Your account has been deactivated. Contact your organization administrator.');
   }
 
-  const orgId = profile && typeof profile.organizationId === 'string' && profile.organizationId.trim()
-    ? profile.organizationId.trim()
-    : null;
+  const orgId = hasOrgId(profile) ? profile.organizationId.trim() : null;
 
   if (!profile || !orgId) {
-    console.warn('[PreToken] UserProfile missing or lacks organizationId; issuing onboarding-only claims.', {
+    const reason = !profile ? 'UserProfile not found' : 'UserProfile missing organizationId';
+    console.warn(\`[PreToken] \${reason}; issuing onboarding-only claims.\`, {
       sub: sub || null,
       email: email || null,
-      tableName: tableName || null,
       profileFound: Boolean(profile),
-      triggerSource: event && event.triggerSource ? event.triggerSource : null,
-      version: event && event.version ? event.version : '1',
+      profileId: profile && profile.id ? profile.id : null,
+      tableName: tableName || null,
+      tableSource,
+      triggerSource,
+      version,
     });
     // User is authenticated but has not joined or created an organization yet.
     // Clear groups so AppSync rejects all tenant model access until onboarding completes.
@@ -275,12 +384,42 @@ exports.handler = async (event, context) => {
     return event;
   }
 
-  const rawRole = String(profile.role || 'Technician').trim();
-  const isDispatcherOrAdmin = rawRole === 'Admin' || rawRole === 'Dispatcher';
-  const baseGroup = rawRole === 'Admin' ? 'Admin' : rawRole === 'Dispatcher' ? 'Dispatcher' : 'Technician';
+  const normalizedRole = String(profile.role || 'Technician').trim().toLowerCase();
+  const isAdmin = normalizedRole === 'admin';
+  const isDispatcher = normalizedRole === 'dispatcher';
+  const isDispatcherOrAdmin = isAdmin || isDispatcher;
+  const baseGroup = isAdmin ? 'Admin' : isDispatcher ? 'Dispatcher' : 'Technician';
   const tenantGroup = isDispatcherOrAdmin
     ? \`org:\${orgId}:admin\`
     : \`org:\${orgId}:tech\`;
+
+  // Preserve non-tenant Cognito user pool groups while replacing stale org:* claims
+  const existingGroups = Array.isArray(
+    event &&
+    event.request &&
+    event.request.groupConfiguration &&
+    event.request.groupConfiguration.groupsToOverride
+  )
+    ? event.request.groupConfiguration.groupsToOverride
+        .map((g) => (typeof g === 'string' ? g.trim() : ''))
+        .filter((g) => g && !/^org:[^:]+:(admin|tech)$/.test(g))
+    : [];
+  const groupsToOverride = Array.from(new Set([...existingGroups, baseGroup, tenantGroup]));
+  const orgStatus = organization && organization.status
+    ? String(organization.status)
+    : String(profile.status || 'Active');
+
+  console.info('[PreToken] Applied tenant claims and groups.', {
+    sub: sub || null,
+    organizationId: orgId,
+    orgRole: baseGroup,
+    orgStatus,
+    groupsToOverride,
+    tableName,
+    tableSource,
+    triggerSource,
+    version,
+  });
 
   event.response = buildTokenOverrideResponse(
     event,
@@ -288,10 +427,10 @@ exports.handler = async (event, context) => {
       organizationId: orgId,
       'custom:organizationId': orgId,
       orgRole: baseGroup,
-      orgStatus: String(profile.status || 'Active'),
+      orgStatus,
       needsOnboarding: 'false',
     },
-    [baseGroup, tenantGroup]
+    groupsToOverride
   );
 
   return event;

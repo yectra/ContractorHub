@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { fetchAuthSession } from 'aws-amplify/auth';
 import { CircularProgress } from '@mui/material';
 import BusinessIcon from '@mui/icons-material/Business';
 import { useNavigate } from 'react-router-dom';
 import { organizationAPI } from '../../services/api';
 import { useUserRole } from '../../hooks/useUserRole';
+import {
+  fetchAuthTokensSafely,
+  parseCognitoGroups,
+  type SafeAuthTokensResult,
+} from '../../utils/authUtils';
 import styles from '../../styles/UI/OrganizationOnboarding.module.css';
 
 export default function OrganizationOnboarding() {
@@ -35,35 +39,53 @@ export default function OrganizationOnboarding() {
         phone: phone.trim() || undefined,
       });
 
-      if (!result?.success || !result.organizationId) {
+      const targetOrgId = result?.organizationId;
+      if (!result?.success || !targetOrgId) {
+        if (targetOrgId) {
+          // Account already has an organization; refresh User Pool tokens without hammering Cognito.
+          const refreshedExisting = await fetchAuthTokensSafely({
+            forceRefresh: true,
+            bypassCooldown: true,
+          });
+          const expectedExistingGroup = `org:${targetOrgId}:admin`;
+          const existingGroups = parseCognitoGroups(
+            refreshedExisting.tokens?.accessToken?.payload?.['cognito:groups']
+          );
+          if (existingGroups.includes(expectedExistingGroup)) {
+            await refreshRole();
+            navigate('/admin', { replace: true });
+            return;
+          }
+        }
         setError(result?.error || 'Could not create your organization. Please try again.');
         return;
       }
 
-      // Force Cognito token refresh so V2_0 Pre-Token Generation injects org:<id>:admin into Access Token
-      const expectedGroup = `org:${result.organizationId}:admin`;
-      const hasAccessTokenOrgGroup = (sess: Awaited<ReturnType<typeof fetchAuthSession>>): boolean => {
-        const rawAccGroups = sess.tokens?.accessToken?.payload?.['cognito:groups'];
-        const accGroups = Array.isArray(rawAccGroups)
-          ? rawAccGroups.map((g) => String(g).trim())
-          : typeof rawAccGroups === 'string'
-          ? rawAccGroups.split(/[\s,]+/).map((g) => g.trim())
-          : [];
+      // Refresh User Pool tokens once (skipping Identity Pool) so Pre-Token V2_0 injects org:<id>:admin.
+      const expectedGroup = `org:${targetOrgId}:admin`;
+      const hasAccessTokenOrgGroup = (res: SafeAuthTokensResult): boolean => {
+        const accGroups = parseCognitoGroups(res.tokens?.accessToken?.payload?.['cognito:groups']);
         return accGroups.includes(expectedGroup);
       };
 
-      let refreshed = await fetchAuthSession({ forceRefresh: true });
-      if (!hasAccessTokenOrgGroup(refreshed)) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        refreshed = await fetchAuthSession({ forceRefresh: true });
+      let refreshed = await fetchAuthTokensSafely({ forceRefresh: true, bypassCooldown: true });
+      if (!refreshed.rateLimited && refreshed.tokens?.accessToken && !hasAccessTokenOrgGroup(refreshed)) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        refreshed = await fetchAuthTokensSafely({ forceRefresh: true, bypassCooldown: true });
       }
-      await refreshRole();
+
+      // Only update AuthRoleProvider (which unmounts onboarding once organizationId is set)
+      // after confirming the Access Token includes the tenant group claim.
       if (refreshed.tokens?.accessToken && !hasAccessTokenOrgGroup(refreshed)) {
         setError(
-          'Organization created, but your session access token does not yet include your organization admin claim. Please sign out and sign back in.'
+          refreshed.rateLimited
+            ? 'Organization created, but Cognito rate-limited the session refresh. Please wait a few seconds and try again, or sign out and sign back in.'
+            : 'Organization created, but your session access token does not yet include your organization admin claim. Please click Create Organization Workspace again or sign out and sign back in.'
         );
         return;
       }
+
+      await refreshRole();
       navigate('/admin', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to initialize organization.');

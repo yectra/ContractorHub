@@ -1,9 +1,16 @@
 import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from 'react';
-import { fetchAuthSession, fetchUserAttributes } from 'aws-amplify/auth';
+import { fetchUserAttributes } from 'aws-amplify/auth';
 import { Hub } from 'aws-amplify/utils';
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import { AuthRoleContext, type UserRole } from './AuthRoleContext';
-import { clearAuthSessionAndRedirect } from '../utils/authUtils';
+import {
+  clearAuthSessionAndRedirect,
+  fetchAuthTokensSafely,
+  isCognitoRateLimitError,
+  parseCognitoGroups,
+  parseTenantGroups,
+  resetAuthTokenCooldown,
+} from '../utils/authUtils';
 import {
   clearActiveTenantContext,
   organizationAPI,
@@ -11,30 +18,18 @@ import {
   userProfileAPI,
 } from '../services/api';
 
-function parseTenantGroups(groups: string[]): {
-  organizationId: string | null;
-  isOrgAdmin: boolean;
-  isOrgTech: boolean;
-} {
-  let organizationId: string | null = null;
-  let isOrgAdmin = false;
-  let isOrgTech = false;
-
-  for (const raw of groups) {
-    const g = raw.trim();
-    const adminMatch = g.match(/^org:([^:]+):admin$/);
-    if (adminMatch) {
-      organizationId = adminMatch[1];
-      isOrgAdmin = true;
-    }
-    const techMatch = g.match(/^org:([^:]+):tech$/);
-    if (techMatch) {
-      if (!organizationId) organizationId = techMatch[1];
-      isOrgTech = true;
-    }
+function extractClaimString(
+  accessPayload: Record<string, unknown> | undefined,
+  idPayload: Record<string, unknown> | undefined,
+  keys: string[]
+): string | null {
+  for (const key of keys) {
+    const accVal = accessPayload?.[key];
+    if (typeof accVal === 'string' && accVal.trim()) return accVal.trim();
+    const idVal = idPayload?.[key];
+    if (typeof idVal === 'string' && idVal.trim()) return idVal.trim();
   }
-
-  return { organizationId, isOrgAdmin, isOrgTech };
+  return null;
 }
 
 export function AuthRoleProvider({ children }: { children: ReactNode }) {
@@ -51,6 +46,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
   const [error, setErrorState] = useState<string | null>(null);
 
   const activeFetchPromiseRef = useRef<Promise<UserRole> | null>(null);
+  const activeForceRefreshRef = useRef<boolean>(false);
   const isMountedRef = useRef(true);
 
   const setRole = useCallback((newRole: UserRole) => {
@@ -75,6 +71,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetAuthState = useCallback(() => {
+    resetAuthTokenCooldown();
     setRole(null);
     setGroups([]);
     setUserEmailState(null);
@@ -89,53 +86,60 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
   }, [setRole, setGroups, setIsLoading, setError]);
 
   const evaluateSession = useCallback(
-    async (forceRefresh = true): Promise<UserRole> => {
+    async (forceRefresh = false): Promise<UserRole> => {
       if (authStatus !== 'authenticated') {
         resetAuthState();
         return null;
       }
 
       if (activeFetchPromiseRef.current) {
-        return activeFetchPromiseRef.current;
+        if (!forceRefresh || activeForceRefreshRef.current) {
+          return activeFetchPromiseRef.current;
+        }
+        try {
+          await activeFetchPromiseRef.current;
+        } catch {
+          // Continue with coalesced forced evaluation
+        }
       }
 
       setIsLoading(true);
+      activeForceRefreshRef.current = forceRefresh;
 
       const fetchPromise = (async () => {
         try {
-          let session;
-          try {
-            session = await fetchAuthSession({ forceRefresh });
-          } catch (sessionErr) {
-            console.warn('[AuthRole] fetchAuthSession with forceRefresh failed, falling back:', sessionErr);
-            session = await fetchAuthSession();
-          }
-
+          const initialResult = await fetchAuthTokensSafely({ forceRefresh });
           if (!isMountedRef.current) return null;
 
-          let accessToken = session.tokens?.accessToken;
-          let idToken = session.tokens?.idToken;
+          let accessToken = initialResult.tokens?.accessToken;
+          let idToken = initialResult.tokens?.idToken;
+          let rateLimited = initialResult.rateLimited;
 
-          const parseRawGroups = (raw: unknown): string[] => {
-            if (Array.isArray(raw)) {
-              return raw.map((g) => String(g).trim()).filter(Boolean);
+          if (!accessToken && !idToken) {
+            setRole(null);
+            clearActiveTenantContext();
+            if (rateLimited) {
+              setError('Cognito rate limit reached while refreshing your session. Please wait a few seconds and try again.');
+            } else if (initialResult.error && !isCognitoRateLimitError(initialResult.error)) {
+              setError(
+                initialResult.error instanceof Error
+                  ? initialResult.error.message
+                  : 'Unable to read your session tokens. Please sign out and sign back in.'
+              );
             }
-            if (typeof raw === 'string' && raw.trim()) {
-              return raw.split(/[\s,]+/).map((g) => g.trim()).filter(Boolean);
-            }
-            return [];
-          };
+            return null;
+          }
 
           const extractGroups = (
             acc: typeof accessToken,
             idt: typeof idToken
           ): string[] => {
-            const accGroups = parseRawGroups(acc?.payload?.['cognito:groups']);
-            const idGroups = parseRawGroups(idt?.payload?.['cognito:groups']);
+            const accGroups = parseCognitoGroups(acc?.payload?.['cognito:groups']);
+            const idGroups = parseCognitoGroups(idt?.payload?.['cognito:groups']);
             return Array.from(new Set([...accGroups, ...idGroups]));
           };
 
-          let accessGroups = parseRawGroups(accessToken?.payload?.['cognito:groups']);
+          let accessGroups = parseCognitoGroups(accessToken?.payload?.['cognito:groups']);
           let tenantFromAccessGroups = parseTenantGroups(accessGroups);
           let userGroups = extractGroups(accessToken, idToken);
           let tenantFromGroups = parseTenantGroups(userGroups);
@@ -150,11 +154,10 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
             (accessToken?.payload?.username as string | undefined);
 
           let customRole: string | undefined =
-            (idToken?.payload?.orgRole as string | undefined) ||
-            (idToken?.payload?.['custom:role'] as string | undefined) ||
-            (accessToken?.payload?.['custom:role'] as string | undefined);
+            extractClaimString(accessToken?.payload, idToken?.payload, ['orgRole', 'custom:role']) ||
+            undefined;
 
-          if (!userEmail || !customRole) {
+          if ((!userEmail || !customRole) && !rateLimited) {
             try {
               const attrs = await fetchUserAttributes();
               userEmail = userEmail || attrs.email;
@@ -163,27 +166,25 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
                 attrs['custom:role'] ||
                 (attrs as Record<string, string | undefined>)['role'];
             } catch (attrErr) {
+              if (isCognitoRateLimitError(attrErr)) {
+                rateLimited = true;
+              }
               console.warn('[AuthRole] Could not fetch user attributes from Cognito:', attrErr);
             }
           }
 
           let organizationId: string | null =
+            tenantFromAccessGroups.organizationId ||
             tenantFromGroups.organizationId ||
-            (typeof idToken?.payload?.organizationId === 'string' &&
-            idToken.payload.organizationId.trim()
-              ? idToken.payload.organizationId.trim()
-              : null) ||
-            (typeof idToken?.payload?.['custom:organizationId'] === 'string' &&
-            idToken.payload['custom:organizationId'].trim()
-              ? idToken.payload['custom:organizationId'].trim()
-              : null);
+            extractClaimString(accessToken?.payload, idToken?.payload, [
+              'organizationId',
+              'custom:organizationId',
+            ]);
 
-          let orgStatus =
-            (typeof idToken?.payload?.orgStatus === 'string' && idToken.payload.orgStatus) ||
-            null;
+          let orgStatus = extractClaimString(accessToken?.payload, idToken?.payload, ['orgStatus']);
 
           let profileRole: string | undefined;
-          // If Access Token lacks org:<id>:admin/tech group claims, inspect own UserProfile and force token refresh
+          // If Access Token lacks org:<id>:admin/tech group claims, inspect own UserProfile and try a cooldown-guarded refresh
           if ((!tenantFromAccessGroups.organizationId || !organizationId) && resolvedSub) {
             try {
               const ownProfile = await userProfileAPI.getOwnUserProfileBySub(resolvedSub);
@@ -192,20 +193,32 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
                 orgStatus = ownProfile.status ?? orgStatus;
                 profileRole = ownProfile.role ?? undefined;
 
-                // Ensure V2_0 Pre-Token Generation mints org:<id>:admin / org:<id>:tech into Access Token
-                if (!tenantFromAccessGroups.organizationId) {
-                  try {
-                    const refreshed = await fetchAuthSession({ forceRefresh: true });
-                    if (isMountedRef.current && refreshed.tokens) {
-                      accessToken = refreshed.tokens.accessToken;
-                      idToken = refreshed.tokens.idToken;
-                      accessGroups = parseRawGroups(accessToken?.payload?.['cognito:groups']);
-                      tenantFromAccessGroups = parseTenantGroups(accessGroups);
-                      userGroups = extractGroups(accessToken, idToken);
-                      tenantFromGroups = parseTenantGroups(userGroups);
-                    }
-                  } catch (refreshErr) {
-                    console.warn('[AuthRole] Failed to force-refresh org claims:', refreshErr);
+                if (!tenantFromAccessGroups.organizationId && !rateLimited) {
+                  const refreshedResult = await fetchAuthTokensSafely({ forceRefresh: true });
+                  rateLimited = rateLimited || refreshedResult.rateLimited;
+                  if (isMountedRef.current && refreshedResult.tokens) {
+                    accessToken = refreshedResult.tokens.accessToken;
+                    idToken = refreshedResult.tokens.idToken;
+                    accessGroups = parseCognitoGroups(accessToken?.payload?.['cognito:groups']);
+                    tenantFromAccessGroups = parseTenantGroups(accessGroups);
+                    userGroups = extractGroups(accessToken, idToken);
+                    tenantFromGroups = parseTenantGroups(userGroups);
+                    organizationId =
+                      tenantFromAccessGroups.organizationId ||
+                      tenantFromGroups.organizationId ||
+                      extractClaimString(accessToken?.payload, idToken?.payload, [
+                        'organizationId',
+                        'custom:organizationId',
+                      ]) ||
+                      organizationId;
+                    orgStatus =
+                      extractClaimString(accessToken?.payload, idToken?.payload, ['orgStatus']) ||
+                      orgStatus;
+                    customRole =
+                      extractClaimString(accessToken?.payload, idToken?.payload, [
+                        'orgRole',
+                        'custom:role',
+                      ]) || customRole;
                   }
                 }
               }
@@ -214,9 +227,13 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
             }
           }
 
+          if (!isMountedRef.current) return null;
+
           setGroups(userGroups);
 
-          const tokenNeedsOnboarding = idToken?.payload?.needsOnboarding === 'true';
+          const tokenNeedsOnboarding =
+            accessToken?.payload?.needsOnboarding === 'true' ||
+            idToken?.payload?.needsOnboarding === 'true';
           const needsOnboarding = !organizationId || (tokenNeedsOnboarding && !organizationId);
           const missingAccessTokenOrgClaim = Boolean(
             organizationId &&
@@ -265,7 +282,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
           });
 
           let organizationName: string | null = null;
-          if (organizationId) {
+          if (organizationId && !missingAccessTokenOrgClaim) {
             try {
               const orgRecord = await organizationAPI.getOrganization(organizationId);
               organizationName = orgRecord?.name ?? null;
@@ -286,7 +303,9 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
               orgStatus === 'Inactive'
                 ? 'Your organization account is inactive. Contact your administrator.'
                 : missingAccessTokenOrgClaim
-                ? 'Your session access token does not include your organization claim yet. Please refresh your session or sign out and sign back in.'
+                ? rateLimited
+                  ? 'Cognito rate limit reached while refreshing your organization claim. Please wait a few seconds and click Refresh Role Session, or sign out and sign back in.'
+                  : 'Your session access token does not include your organization claim yet. Please refresh your session or sign out and sign back in.'
                 : null
             );
           }
@@ -302,6 +321,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
           return null;
         } finally {
           activeFetchPromiseRef.current = null;
+          activeForceRefreshRef.current = false;
           if (isMountedRef.current) {
             setIsLoading(false);
           }
@@ -321,7 +341,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
       switch (payload.event) {
         case 'signedIn':
         case 'tokenRefresh':
-          void evaluateSession(true);
+          // Never pass forceRefresh=true on tokenRefresh/signedIn to avoid a Hub feedback loop.
+          void evaluateSession(false);
           break;
         case 'signedOut':
           resetAuthState();
@@ -331,7 +352,7 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
 
     const timer = setTimeout(() => {
       if (authStatus === 'authenticated') {
-        void evaluateSession(true);
+        void evaluateSession(false);
       } else {
         resetAuthState();
       }

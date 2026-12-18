@@ -22,6 +22,7 @@ const {
   GetItemCommand,
   PutItemCommand,
   UpdateItemCommand,
+  DeleteItemCommand,
   QueryCommand,
   ScanCommand,
 } = require('@aws-sdk/client-dynamodb');
@@ -104,8 +105,13 @@ function pickColor(name) {
   return palette[Math.abs(hash) % palette.length];
 }
 
+function hasOrgId(profile) {
+  return Boolean(profile && typeof profile.organizationId === 'string' && profile.organizationId.trim());
+}
+
 async function findProfileBySub(tableName, sub) {
   if (!tableName || !sub) return null;
+  let fallback = null;
   // 1. Strongly consistent primary-key read (bootstrapOrganization writes id = callerSub)
   try {
     const direct = await ddb.send(new GetItemCommand({
@@ -113,7 +119,11 @@ async function findProfileBySub(tableName, sub) {
       Key: { id: { S: sub } },
       ConsistentRead: true,
     }));
-    if (direct.Item) return fromAttr(direct.Item);
+    if (direct.Item) {
+      const parsed = fromAttr(direct.Item);
+      if (hasOrgId(parsed)) return parsed;
+      fallback = parsed;
+    }
   } catch {
     // Fallback to GSI query
   }
@@ -123,9 +133,13 @@ async function findProfileBySub(tableName, sub) {
       IndexName: 'userProfilesByCognitoSub',
       KeyConditionExpression: 'cognitoSub = :sub',
       ExpressionAttributeValues: { ':sub': { S: sub } },
-      Limit: 1,
+      Limit: 10,
     }));
-    if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);
+    for (const item of q.Items || []) {
+      const parsed = fromAttr(item);
+      if (hasOrgId(parsed)) return parsed;
+      if (!fallback) fallback = parsed;
+    }
   } catch {
     // Fallback to paginated scan
   }
@@ -137,23 +151,33 @@ async function findProfileBySub(tableName, sub) {
       ExpressionAttributeValues: { ':sub': { S: sub } },
       ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
     }));
-    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);
+    for (const item of s.Items || []) {
+      const parsed = fromAttr(item);
+      if (hasOrgId(parsed)) return parsed;
+      if (!fallback) fallback = parsed;
+    }
     exclusiveStartKey = s.LastEvaluatedKey;
   } while (exclusiveStartKey);
-  return null;
+  return fallback;
 }
 
 async function findProfileByEmail(tableName, email) {
   if (!tableName || !email) return null;
+  const cleanEmail = String(email).trim().toLowerCase();
+  let fallback = null;
   try {
     const q = await ddb.send(new QueryCommand({
       TableName: tableName,
       IndexName: 'userProfilesByEmail',
       KeyConditionExpression: 'email = :email',
-      ExpressionAttributeValues: { ':email': { S: email } },
-      Limit: 1,
+      ExpressionAttributeValues: { ':email': { S: cleanEmail } },
+      Limit: 10,
     }));
-    if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);
+    for (const item of q.Items || []) {
+      const parsed = fromAttr(item);
+      if (hasOrgId(parsed)) return parsed;
+      if (!fallback) fallback = parsed;
+    }
   } catch {
     // Fallback to paginated scan
   }
@@ -161,14 +185,19 @@ async function findProfileByEmail(tableName, email) {
   do {
     const s = await ddb.send(new ScanCommand({
       TableName: tableName,
-      FilterExpression: 'email = :email',
-      ExpressionAttributeValues: { ':email': { S: email } },
       ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
     }));
-    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);
+    for (const item of s.Items || []) {
+      const parsed = fromAttr(item);
+      const itemEmail = parsed && typeof parsed.email === 'string' ? parsed.email.trim().toLowerCase() : '';
+      if (itemEmail === cleanEmail) {
+        if (hasOrgId(parsed)) return parsed;
+        if (!fallback) fallback = parsed;
+      }
+    }
     exclusiveStartKey = s.LastEvaluatedKey;
   } while (exclusiveStartKey);
-  return null;
+  return fallback;
 }
 
 async function resolveCallerEmail(userPoolId, identity) {
@@ -185,7 +214,8 @@ async function resolveCallerEmail(userPoolId, identity) {
     }));
     const emailAttr = (userRes.UserAttributes || []).find((a) => a.Name === 'email');
     return emailAttr && emailAttr.Value ? emailAttr.Value.trim().toLowerCase() : '';
-  } catch {
+  } catch (err) {
+    console.warn('[TenantOnboarding] AdminGetUser email lookup failed:', err && err.message ? err.message : err);
     return '';
   }
 }
@@ -238,8 +268,13 @@ async function handleBootstrapOrganization(event) {
   }
 
   const existingBySub = await findProfileBySub(profileTable, callerSub);
-  const existingProfile = existingBySub || (await findProfileByEmail(profileTable, callerEmail));
-  if (existingProfile && existingProfile.organizationId) {
+  const existingByEmail = await findProfileByEmail(profileTable, callerEmail);
+  const existingProfile =
+    (hasOrgId(existingBySub) ? existingBySub : null) ||
+    (hasOrgId(existingByEmail) ? existingByEmail : null) ||
+    existingBySub ||
+    existingByEmail;
+  if (existingProfile && hasOrgId(existingProfile)) {
     return {
       success: false,
       error: 'Your account already belongs to an organization.',
@@ -280,22 +315,41 @@ async function handleBootstrapOrganization(event) {
   const profileId = existingProfile ? existingProfile.id : callerSub;
   try {
     if (existingProfile) {
+      const updateSets = [
+        'organizationId = :org',
+        'orgAdminGroup = :ag',
+        'orgTechGroup = :tg',
+        'cognitoSub = :sub',
+        'email = :em',
+        '#nm = :nm',
+        '#r = :role',
+        '#st = :st',
+        '#ua = :ua',
+        'permissions = if_not_exists(permissions, :perms)',
+      ];
+      const exprNames = { '#nm': 'name', '#r': 'role', '#st': 'status', '#ua': 'updatedAt' };
+      const exprValues = {
+        ':org': { S: orgId },
+        ':ag': { S: orgAdminGroup },
+        ':tg': { S: orgTechGroup },
+        ':sub': { S: callerSub },
+        ':em': { S: callerEmail },
+        ':nm': { S: ownerName },
+        ':role': { S: 'Admin' },
+        ':st': { S: 'Active' },
+        ':ua': { S: nowIso },
+        ':perms': toAttr(DEFAULT_DISPATCHER_PERMS),
+      };
+      if (phone) {
+        updateSets.push('phone = :ph');
+        exprValues[':ph'] = { S: phone };
+      }
       await ddb.send(new UpdateItemCommand({
         TableName: profileTable,
         Key: { id: { S: profileId } },
-        UpdateExpression: 'SET organizationId = :org, orgAdminGroup = :ag, orgTechGroup = :tg, cognitoSub = :sub, email = :em, #nm = :nm, #r = :role, #st = :st, #ua = :ua',
-        ExpressionAttributeNames: { '#nm': 'name', '#r': 'role', '#st': 'status', '#ua': 'updatedAt' },
-        ExpressionAttributeValues: {
-          ':org': { S: orgId },
-          ':ag': { S: orgAdminGroup },
-          ':tg': { S: orgTechGroup },
-          ':sub': { S: callerSub },
-          ':em': { S: callerEmail },
-          ':nm': { S: ownerName },
-          ':role': { S: 'Admin' },
-          ':st': { S: 'Active' },
-          ':ua': { S: nowIso },
-        },
+        UpdateExpression: \`SET \${updateSets.join(', ')}\`,
+        ExpressionAttributeNames: exprNames,
+        ExpressionAttributeValues: exprValues,
       }));
     } else {
       await ddb.send(new PutItemCommand({
@@ -320,9 +374,26 @@ async function handleBootstrapOrganization(event) {
     }
   } catch (profileWriteErr) {
     const msg = profileWriteErr && profileWriteErr.message ? profileWriteErr.message : String(profileWriteErr);
-    console.error('[TenantOnboarding] Failed to persist UserProfile for organization:', msg);
+    console.error('[TenantOnboarding] Failed to persist UserProfile for organization:', { orgId, profileId, error: msg });
+    if (typeof DeleteItemCommand === 'function' && orgTable) {
+      try {
+        await ddb.send(new DeleteItemCommand({
+          TableName: orgTable,
+          Key: { id: { S: orgId } },
+        }));
+      } catch (rollbackErr) {
+        console.warn('[TenantOnboarding] Failed to roll back orphaned Organization:', rollbackErr && rollbackErr.message);
+      }
+    }
     throw new Error(\`Failed to persist your admin UserProfile: \${msg}\`);
   }
+
+  console.info('[TenantOnboarding] Bootstrapped organization and UserProfile.', {
+    organizationId: orgId,
+    userProfileId: profileId,
+    callerSub,
+    email: callerEmail,
+  });
 
   if (userPoolId) {
     const cognitoUsername = identity.username || callerEmail;
