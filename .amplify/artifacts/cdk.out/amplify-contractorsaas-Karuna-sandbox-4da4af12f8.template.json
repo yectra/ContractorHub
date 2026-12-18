@@ -161,8 +161,22 @@
       "\",\"",
       {
        "Fn::GetAtt": [
+        "auth179371D7",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8authpretokengenerationlambda55D603ADRef"
+       ]
+      },
+      "\",\"",
+      {
+       "Fn::GetAtt": [
         "data7552DF31",
         "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref"
+       ]
+      },
+      "\",\"",
+      {
+       "Fn::GetAtt": [
+        "data7552DF31",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datatenantonboardinglambdaD4261260Ref"
        ]
       },
       "\",\"",
@@ -272,7 +286,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/91b22f968f3ef4a00bcd287a5207d4de38984373707febb83ba58d3c64d05369.json"
+       "/b47b9eec682eb0941e554d74c1f81aaf92496da95a381052249d605003bd1b19.json"
       ]
      ]
     }
@@ -289,6 +303,12 @@
    "Type": "AWS::CloudFormation::Stack",
    "Properties": {
     "Parameters": {
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Arn": {
+      "Fn::GetAtt": [
+       "auth179371D7",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Arn"
+      ]
+     },
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Ref": {
       "Fn::GetAtt": [
        "auth179371D7",
@@ -340,7 +360,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/73426217f2536d9c1d373aabe7221ad42250649d8e041dc41cdb478a6d7b17d7.json"
+       "/9a3c28a1d50e80b494f2f0e981e083309561fd86ffec84cdcc6b9f5d963eba75.json"
       ]
      ]
     }

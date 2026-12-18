@@ -389,7 +389,7 @@ export default function TechnicianManagement() {
           const inviteRes = await organizationAPI.inviteOrganizationUser({
             email: formData.email.trim().toLowerCase(),
             name: formData.name.trim(),
-            phone: formData.phone.trim(),
+            phone: formData.phone.trim() || undefined,
             role: 'Technician',
             specialty: formData.specialty,
           });
@@ -397,11 +397,18 @@ export default function TechnicianManagement() {
             throw new Error(inviteRes?.error || 'Failed to invite technician into organization.');
           }
           invitedViaCognito = Boolean(inviteRes.temporaryPasswordSent);
-          created = await technicianAPI.updateTechnician(inviteRes.technicianId, {
-            color: formData.color,
-            avatar,
-            isAvailable: formData.isAvailable,
-          });
+          try {
+            created = await technicianAPI.updateTechnician(inviteRes.technicianId, {
+              color: formData.color,
+              avatar,
+              isAvailable: formData.isAvailable,
+            });
+          } catch {
+            created = await technicianAPI.getTechnician(inviteRes.technicianId);
+          }
+          if (!created) {
+            created = await technicianAPI.getTechnician(inviteRes.technicianId);
+          }
         } else {
           created = await technicianAPI.createTechnician({
             name: formData.name.trim(),
@@ -412,6 +419,10 @@ export default function TechnicianManagement() {
             color: formData.color,
             avatar,
           });
+        }
+
+        if (!created?.id) {
+          throw new Error('Technician record could not be loaded after creation.');
         }
 
         const newRecord: TechnicianRecord = {
@@ -439,7 +450,11 @@ export default function TechnicianManagement() {
       handleCloseModal();
     } catch (err) {
       console.error('Failed to save technician:', err);
-      showSnackbar('Error saving technician details to AWS Amplify backend', 'error');
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Error saving technician details to AWS Amplify backend';
+      showSnackbar(message, 'error');
     } finally {
       setSubmitting(false);
     }

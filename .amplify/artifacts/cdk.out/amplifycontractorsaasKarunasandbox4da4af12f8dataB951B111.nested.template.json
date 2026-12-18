@@ -125,6 +125,325 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-notification-lambda/Resource"
    }
   },
+  "tenantonboardinglambdaServiceRole4B5A3C3C": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/tenant-onboarding-lambda/ServiceRole/Resource"
+   }
+  },
+  "tenantonboardinglambdaServiceRoleDefaultPolicyAC9EB5A3": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataUserProfileNestedStackUserProfileNestedStackResource1B3713C5",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataUserProfileUserProfileTableA10D2F9ATableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataUserProfileNestedStackUserProfileNestedStackResource1B3713C5",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataUserProfileUserProfileTableA10D2F9ATableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataTechnicianNestedStackTechnicianNestedStackResource6AF23660",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataTechnicianTechnicianTableC64B33B9TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataTechnicianNestedStackTechnicianNestedStackResource6AF23660",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataTechnicianTechnicianTableC64B33B9TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminAddUserToGroup",
+        "cognito-idp:AdminUpdateUserAttributes"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Arn"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "tenantonboardinglambdaServiceRoleDefaultPolicyAC9EB5A3",
+    "Roles": [
+     {
+      "Ref": "tenantonboardinglambdaServiceRole4B5A3C3C"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/tenant-onboarding-lambda/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "tenantonboardinglambdaBB0800D2": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "\nconst crypto = require('node:crypto');\nconst {\n  DynamoDBClient,\n  GetItemCommand,\n  PutItemCommand,\n  UpdateItemCommand,\n  QueryCommand,\n  ScanCommand,\n} = require('@aws-sdk/client-dynamodb');\nconst {\n  CognitoIdentityProviderClient,\n  AdminGetUserCommand,\n  AdminCreateUserCommand,\n  AdminAddUserToGroupCommand,\n  AdminUpdateUserAttributesCommand,\n} = require('@aws-sdk/client-cognito-identity-provider');\n\nconst ddb = new DynamoDBClient({});\nconst cognito = new CognitoIdentityProviderClient({});\n\nconst DEFAULT_DISPATCHER_PERMS = [\n  'dispatch:view',\n  'dispatch:edit',\n  'dispatch:create',\n  'crm:view',\n  'crm:edit',\n  'crm:finance',\n  'users:manage',\n  'users:permissions',\n  'notifications:send',\n];\n\nconst DEFAULT_TECH_PERMS = ['dispatch:view', 'crm:view', 'notifications:receive'];\n\nfunction toAttr(val) {\n  if (val === null || val === undefined) return { NULL: true };\n  if (typeof val === 'string') return { S: val };\n  if (typeof val === 'number') return { N: String(val) };\n  if (typeof val === 'boolean') return { BOOL: val };\n  if (Array.isArray(val)) return { L: val.map(toAttr) };\n  return { S: String(val) };\n}\n\nfunction marshall(obj) {\n  const out = {};\n  for (const [k, v] of Object.entries(obj)) {\n    if (v !== undefined) out[k] = toAttr(v);\n  }\n  return out;\n}\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n    else if (v.L) out[k] = v.L.map((x) => (x.S !== undefined ? x.S : x.N !== undefined ? Number(x.N) : null));\n  }\n  return out;\n}\n\nfunction slugify(input) {\n  return String(input || '')\n    .trim()\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, '-')\n    .replace(/^-+|-+$/g, '') || 'organization';\n}\n\nfunction getInitials(name) {\n  const parts = String(name || '').trim().split(/\\s+/).filter(Boolean);\n  if (parts.length === 0) return 'T';\n  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();\n  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();\n}\n\nfunction pickColor(name) {\n  const palette = ['#2563eb', '#0d9488', '#16a34a', '#7c3aed', '#d97706', '#0891b2'];\n  let hash = 0;\n  for (let i = 0; i < name.length; i += 1) {\n    hash = name.charCodeAt(i) + ((hash << 5) - hash);\n  }\n  return palette[Math.abs(hash) % palette.length];\n}\n\nasync function findProfileBySub(tableName, sub) {\n  if (!tableName || !sub) return null;\n  // 1. Strongly consistent primary-key read (bootstrapOrganization writes id = callerSub)\n  try {\n    const direct = await ddb.send(new GetItemCommand({\n      TableName: tableName,\n      Key: { id: { S: sub } },\n      ConsistentRead: true,\n    }));\n    if (direct.Item) return fromAttr(direct.Item);\n  } catch {\n    // Fallback to GSI query\n  }\n  try {\n    const q = await ddb.send(new QueryCommand({\n      TableName: tableName,\n      IndexName: 'userProfilesByCognitoSub',\n      KeyConditionExpression: 'cognitoSub = :sub',\n      ExpressionAttributeValues: { ':sub': { S: sub } },\n      Limit: 1,\n    }));\n    if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);\n  } catch {\n    // Fallback to paginated scan\n  }\n  let exclusiveStartKey;\n  do {\n    const s = await ddb.send(new ScanCommand({\n      TableName: tableName,\n      FilterExpression: 'cognitoSub = :sub',\n      ExpressionAttributeValues: { ':sub': { S: sub } },\n      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),\n    }));\n    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);\n    exclusiveStartKey = s.LastEvaluatedKey;\n  } while (exclusiveStartKey);\n  return null;\n}\n\nasync function findProfileByEmail(tableName, email) {\n  if (!tableName || !email) return null;\n  try {\n    const q = await ddb.send(new QueryCommand({\n      TableName: tableName,\n      IndexName: 'userProfilesByEmail',\n      KeyConditionExpression: 'email = :email',\n      ExpressionAttributeValues: { ':email': { S: email } },\n      Limit: 1,\n    }));\n    if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);\n  } catch {\n    // Fallback to paginated scan\n  }\n  let exclusiveStartKey;\n  do {\n    const s = await ddb.send(new ScanCommand({\n      TableName: tableName,\n      FilterExpression: 'email = :email',\n      ExpressionAttributeValues: { ':email': { S: email } },\n      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),\n    }));\n    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);\n    exclusiveStartKey = s.LastEvaluatedKey;\n  } while (exclusiveStartKey);\n  return null;\n}\n\nasync function resolveCallerEmail(userPoolId, identity) {\n  const claimEmail = identity && identity.claims && identity.claims.email;\n  if (typeof claimEmail === 'string' && claimEmail.trim()) {\n    return claimEmail.trim().toLowerCase();\n  }\n  const username = (identity && (identity.username || identity.sub)) || '';\n  if (!userPoolId || !username) return '';\n  try {\n    const userRes = await cognito.send(new AdminGetUserCommand({\n      UserPoolId: userPoolId,\n      Username: username,\n    }));\n    const emailAttr = (userRes.UserAttributes || []).find((a) => a.Name === 'email');\n    return emailAttr && emailAttr.Value ? emailAttr.Value.trim().toLowerCase() : '';\n  } catch {\n    return '';\n  }\n}\n\nfunction extractIdentityGroups(identity) {\n  if (!identity) return [];\n  const raw = Array.isArray(identity.groups)\n    ? identity.groups\n    : identity.claims && identity.claims['cognito:groups'];\n  if (Array.isArray(raw)) {\n    return raw.map((g) => String(g).trim()).filter(Boolean);\n  }\n  if (typeof raw === 'string' && raw.trim()) {\n    const trimmed = raw.trim();\n    if (trimmed.startsWith('[')) {\n      try {\n        const parsed = JSON.parse(trimmed);\n        if (Array.isArray(parsed)) {\n          return parsed.map((g) => String(g).trim()).filter(Boolean);\n        }\n      } catch {\n        // Fall through to delimiter split\n      }\n    }\n    return trimmed.split(/[\\s,]+/).map((g) => g.trim()).filter(Boolean);\n  }\n  return [];\n}\n\nasync function handleBootstrapOrganization(event) {\n  const orgTable = process.env.ORGANIZATION_TABLE;\n  const profileTable = process.env.USER_PROFILE_TABLE;\n  const userPoolId = process.env.USER_POOL_ID;\n  const args = event.arguments || {};\n  const identity = event.identity || {};\n  const callerSub = identity.sub;\n\n  if (!callerSub) {\n    return { success: false, error: 'Authentication required.' };\n  }\n\n  const businessName = String(args.businessName || '').trim();\n  if (businessName.length < 2) {\n    return { success: false, error: 'Business name must be at least 2 characters.' };\n  }\n\n  const callerEmail = await resolveCallerEmail(userPoolId, identity);\n  if (!callerEmail) {\n    return { success: false, error: 'Could not resolve verified email for your account.' };\n  }\n\n  const existingBySub = await findProfileBySub(profileTable, callerSub);\n  const existingProfile = existingBySub || (await findProfileByEmail(profileTable, callerEmail));\n  if (existingProfile && existingProfile.organizationId) {\n    return {\n      success: false,\n      error: 'Your account already belongs to an organization.',\n      organizationId: existingProfile.organizationId,\n    };\n  }\n\n  const nowIso = new Date().toISOString();\n  const orgId = crypto.randomUUID();\n  const orgAdminGroup = `org:${orgId}:admin`;\n  const orgTechGroup = `org:${orgId}:tech`;\n  const ownerName = String(args.ownerName || '').trim() || callerEmail.split('@')[0] || 'Admin';\n  const phone = args.phone ? String(args.phone).trim() : undefined;\n\n  try {\n    await ddb.send(new PutItemCommand({\n      TableName: orgTable,\n      Item: marshall({\n        id: orgId,\n        __typename: 'Organization',\n        name: businessName,\n        slug: `${slugify(businessName)}-${orgId.slice(0, 6)}`,\n        ownerSub: callerSub,\n        orgAdminGroup,\n        orgTechGroup,\n        status: 'Active',\n        createdAt: nowIso,\n        updatedAt: nowIso,\n      }),\n      ConditionExpression: 'attribute_not_exists(id)',\n    }));\n  } catch (orgWriteErr) {\n    const msg = orgWriteErr && orgWriteErr.message ? orgWriteErr.message : String(orgWriteErr);\n    console.error('[TenantOnboarding] Failed to write Organization record:', msg);\n    throw new Error(`Failed to create organization record: ${msg}`);\n  }\n\n  const profileId = existingProfile ? existingProfile.id : callerSub;\n  try {\n    if (existingProfile) {\n      await ddb.send(new UpdateItemCommand({\n        TableName: profileTable,\n        Key: { id: { S: profileId } },\n        UpdateExpression: 'SET organizationId = :org, orgAdminGroup = :ag, orgTechGroup = :tg, cognitoSub = :sub, email = :em, #nm = :nm, #r = :role, #st = :st, #ua = :ua',\n        ExpressionAttributeNames: { '#nm': 'name', '#r': 'role', '#st': 'status', '#ua': 'updatedAt' },\n        ExpressionAttributeValues: {\n          ':org': { S: orgId },\n          ':ag': { S: orgAdminGroup },\n          ':tg': { S: orgTechGroup },\n          ':sub': { S: callerSub },\n          ':em': { S: callerEmail },\n          ':nm': { S: ownerName },\n          ':role': { S: 'Admin' },\n          ':st': { S: 'Active' },\n          ':ua': { S: nowIso },\n        },\n      }));\n    } else {\n      await ddb.send(new PutItemCommand({\n        TableName: profileTable,\n        Item: marshall({\n          id: profileId,\n          __typename: 'UserProfile',\n          organizationId: orgId,\n          orgAdminGroup,\n          orgTechGroup,\n          cognitoSub: callerSub,\n          email: callerEmail,\n          name: ownerName,\n          ...(phone ? { phone } : {}),\n          role: 'Admin',\n          status: 'Active',\n          permissions: DEFAULT_DISPATCHER_PERMS,\n          createdAt: nowIso,\n          updatedAt: nowIso,\n        }),\n      }));\n    }\n  } catch (profileWriteErr) {\n    const msg = profileWriteErr && profileWriteErr.message ? profileWriteErr.message : String(profileWriteErr);\n    console.error('[TenantOnboarding] Failed to persist UserProfile for organization:', msg);\n    throw new Error(`Failed to persist your admin UserProfile: ${msg}`);\n  }\n\n  if (userPoolId) {\n    const cognitoUsername = identity.username || callerEmail;\n    try {\n      await cognito.send(new AdminAddUserToGroupCommand({\n        UserPoolId: userPoolId,\n        Username: cognitoUsername,\n        GroupName: 'Admin',\n      }));\n      await cognito.send(new AdminUpdateUserAttributesCommand({\n        UserPoolId: userPoolId,\n        Username: cognitoUsername,\n        UserAttributes: [{ Name: 'custom:role', Value: 'Admin' }],\n      }));\n    } catch (cognitoErr) {\n      console.warn('[TenantOnboarding] Cognito Admin group sync warning:', cognitoErr && cognitoErr.message);\n    }\n  }\n\n  return {\n    success: true,\n    organizationId: orgId,\n    organizationName: businessName,\n    orgAdminGroup,\n    orgTechGroup,\n    userProfileId: profileId,\n    error: null,\n  };\n}\n\nasync function handleInviteOrganizationUser(event) {\n  const profileTable = process.env.USER_PROFILE_TABLE;\n  const techTable = process.env.TECHNICIAN_TABLE;\n  const userPoolId = process.env.USER_POOL_ID;\n  const args = event.arguments || {};\n  const identity = event.identity || {};\n  const callerSub = identity.sub;\n  const callerGroups = extractIdentityGroups(identity);\n\n  if (!callerSub) {\n    return { success: false, error: 'Authentication required.' };\n  }\n\n  // Verify caller is an active Admin/Dispatcher of their organization (by sub, then email fallback)\n  let callerProfile = await findProfileBySub(profileTable, callerSub);\n  if (!callerProfile) {\n    const callerEmail = await resolveCallerEmail(userPoolId, identity);\n    if (callerEmail) {\n      callerProfile = await findProfileByEmail(profileTable, callerEmail);\n      if (callerProfile && callerProfile.id && !callerProfile.cognitoSub) {\n        try {\n          await ddb.send(new UpdateItemCommand({\n            TableName: profileTable,\n            Key: { id: { S: callerProfile.id } },\n            UpdateExpression: 'SET cognitoSub = :sub, updatedAt = :ua',\n            ExpressionAttributeValues: {\n              ':sub': { S: callerSub },\n              ':ua': { S: new Date().toISOString() },\n            },\n          }));\n          callerProfile.cognitoSub = callerSub;\n        } catch {\n          // Non-blocking self-heal\n        }\n      }\n    }\n  }\n  if (!callerProfile || !callerProfile.organizationId || callerProfile.status === 'Inactive') {\n    return {\n      success: false,\n      error: 'Caller is not associated with an active organization. Refresh your session or complete organization onboarding first.',\n    };\n  }\n\n  const callerOrgId = callerProfile.organizationId;\n  const expectedAdminGroup = `org:${callerOrgId}:admin`;\n  const hasAdminRole = callerProfile.role === 'Admin' || callerProfile.role === 'Dispatcher';\n  const hasAdminClaim = callerGroups.includes(expectedAdminGroup);\n  if (!hasAdminRole) {\n    return { success: false, error: 'Only organization Admins/Dispatchers can invite users.' };\n  }\n  if (!hasAdminClaim) {\n    return {\n      success: false,\n      error: 'Your session token does not yet include your organization admin claim. Please refresh the page or sign out and back in.',\n    };\n  }\n\n  const cleanEmail = String(args.email || '').trim().toLowerCase();\n  const cleanName = String(args.name || '').trim();\n  const cleanPhone = args.phone && String(args.phone).trim() ? String(args.phone).trim() : undefined;\n  const requestedRole = String(args.role || 'Technician').trim();\n  const targetRole =\n    requestedRole === 'Admin' || requestedRole === 'Dispatcher' ? requestedRole : 'Technician';\n  const specialty = args.specialty ? String(args.specialty).trim() : 'General';\n  const permissions = Array.isArray(args.permissions) && args.permissions.length > 0\n    ? args.permissions.map((p) => String(p))\n    : targetRole === 'Technician'\n    ? DEFAULT_TECH_PERMS\n    : DEFAULT_DISPATCHER_PERMS;\n\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) {\n    return { success: false, error: 'A valid email address is required.' };\n  }\n  if (cleanName.length < 2) {\n    return { success: false, error: 'Full name must be at least 2 characters.' };\n  }\n\n  // Prevent stealing users from another organization\n  const existingProfile = await findProfileByEmail(profileTable, cleanEmail);\n  if (existingProfile && existingProfile.organizationId && existingProfile.organizationId !== callerOrgId) {\n    return {\n      success: false,\n      error: 'A user with this email already belongs to another organization.',\n    };\n  }\n  if (existingProfile && existingProfile.organizationId === callerOrgId) {\n    return {\n      success: false,\n      error: 'A user with this email already exists in your organization.',\n    };\n  }\n\n  let targetSub = '';\n  let cognitoUsername = cleanEmail;\n  let temporaryPasswordSent = false;\n\n  if (userPoolId) {\n    try {\n      const existingCognito = await cognito.send(new AdminGetUserCommand({\n        UserPoolId: userPoolId,\n        Username: cleanEmail,\n      }));\n      const subAttr = (existingCognito.UserAttributes || []).find((a) => a.Name === 'sub');\n      targetSub = (subAttr && subAttr.Value) || existingCognito.Username || cleanEmail;\n      cognitoUsername = existingCognito.Username || cleanEmail;\n    } catch (getErr) {\n      if (getErr && getErr.name !== 'UserNotFoundException') {\n        throw getErr;\n      }\n      const createdCognito = await cognito.send(new AdminCreateUserCommand({\n        UserPoolId: userPoolId,\n        Username: cleanEmail,\n        DesiredDeliveryMediums: ['EMAIL'],\n        UserAttributes: [\n          { Name: 'email', Value: cleanEmail },\n          { Name: 'email_verified', Value: 'true' },\n          { Name: 'name', Value: cleanName },\n          { Name: 'custom:role', Value: targetRole },\n        ],\n      }));\n      const subAttr = (createdCognito.User && createdCognito.User.Attributes || []).find((a) => a.Name === 'sub');\n      targetSub = (subAttr && subAttr.Value) || (createdCognito.User && createdCognito.User.Username) || cleanEmail;\n      cognitoUsername = (createdCognito.User && createdCognito.User.Username) || cleanEmail;\n      temporaryPasswordSent = true;\n    }\n\n    await cognito.send(new AdminAddUserToGroupCommand({\n      UserPoolId: userPoolId,\n      Username: cognitoUsername,\n      GroupName: targetRole,\n    }));\n  } else {\n    targetSub = crypto.randomUUID();\n  }\n\n  const nowIso = new Date().toISOString();\n  const orgAdminGroup = `org:${callerOrgId}:admin`;\n  const orgTechGroup = `org:${callerOrgId}:tech`;\n\n  let technicianId = null;\n  if (targetRole === 'Technician' && techTable) {\n    technicianId = crypto.randomUUID();\n    await ddb.send(new PutItemCommand({\n      TableName: techTable,\n      Item: marshall({\n        id: technicianId,\n        __typename: 'Technician',\n        organizationId: callerOrgId,\n        orgAdminGroup,\n        orgTechGroup,\n        cognitoSub: targetSub,\n        name: cleanName,\n        email: cleanEmail,\n        ...(cleanPhone ? { phone: cleanPhone } : {}),\n        specialty,\n        avatar: getInitials(cleanName),\n        color: pickColor(cleanName),\n        isAvailable: true,\n        createdAt: nowIso,\n        updatedAt: nowIso,\n      }),\n    }));\n  }\n\n  const profileId = existingProfile ? existingProfile.id : (targetSub || crypto.randomUUID());\n  await ddb.send(new PutItemCommand({\n    TableName: profileTable,\n    Item: marshall({\n      id: profileId,\n      __typename: 'UserProfile',\n      organizationId: callerOrgId,\n      orgAdminGroup,\n      orgTechGroup,\n      cognitoSub: targetSub,\n      email: cleanEmail,\n      name: cleanName,\n      ...(cleanPhone ? { phone: cleanPhone } : {}),\n      role: targetRole,\n      status: 'Active',\n      ...(targetRole === 'Technician' ? { specialty } : {}),\n      permissions,\n      ...(technicianId ? { technicianId } : {}),\n      createdAt: nowIso,\n      updatedAt: nowIso,\n    }),\n  }));\n\n  return {\n    success: true,\n    organizationId: callerOrgId,\n    userProfileId: profileId,\n    technicianId,\n    cognitoSub: targetSub,\n    temporaryPasswordSent,\n    error: null,\n  };\n}\n\nexports.handler = async (event) => {\n  const fieldName = (event && event.info && event.info.fieldName) || (event && event.fieldName);\n  try {\n    if (fieldName === 'bootstrapOrganization') {\n      return await handleBootstrapOrganization(event);\n    }\n    if (fieldName === 'inviteOrganizationUser') {\n      return await handleInviteOrganizationUser(event);\n    }\n    return { success: false, error: `Unsupported operation: ${fieldName}` };\n  } catch (err) {\n    console.error('[TenantOnboarding] Error:', err);\n    return {\n      success: false,\n      error: err && err.message ? err.message : 'Tenant onboarding failed.',\n    };\n  }\n};\n"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_NODEJS_CONNECTION_REUSE_ENABLED": "1",
+      "ORGANIZATION_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "USER_PROFILE_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataUserProfileNestedStackUserProfileNestedStackResource1B3713C5",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataUserProfileUserProfileTableA10D2F9ATableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "TECHNICIAN_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataTechnicianNestedStackTechnicianNestedStackResource6AF23660",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataTechnicianTechnicianTableC64B33B9TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "USER_POOL_ID": {
+       "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Ref"
+      },
+      "AMPLIFY_SSM_ENV_CONFIG": "{}"
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "tenantonboardinglambdaServiceRole4B5A3C3C",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs20.x",
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "tenant-onboarding-lambda"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "DependsOn": [
+    "tenantonboardinglambdaServiceRoleDefaultPolicyAC9EB5A3",
+    "tenantonboardinglambdaServiceRole4B5A3C3C"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/tenant-onboarding-lambda/Resource"
+   }
+  },
   "joblifecyclelambdaServiceRole81D7A036": {
    "Type": "AWS::IAM::Role",
    "Properties": {
@@ -272,7 +591,7 @@
    "Type": "AWS::Lambda::Function",
    "Properties": {
     "Code": {
-     "ZipFile": "\nconst { DynamoDBClient, GetItemCommand, UpdateItemCommand, ScanCommand } = require('@aws-sdk/client-dynamodb');\n\nconst ddb = new DynamoDBClient({});\n\nconst JOB_STATUS_TRANSITIONS = {\n  Unassigned: ['Scheduled', 'Cancelled'],\n  Scheduled: ['InProgress', 'Cancelled', 'Unassigned'],\n  InProgress: ['Completed', 'Cancelled'],\n  Completed: ['Reopened'],\n  Cancelled: ['Reopened'],\n  Reopened: ['InProgress', 'Scheduled', 'Cancelled'],\n};\n\nfunction normalizeJobStatus(status) {\n  if (!status) return 'Scheduled';\n  const s = String(status).trim();\n  if (s === 'Assigned') return 'Scheduled';\n  if (s === 'In Progress') return 'InProgress';\n  if (s === 'Canceled') return 'Cancelled';\n  return s;\n}\n\nfunction toScheduledJobStatus(c) {\n  return c === 'Unassigned' ? 'Scheduled' : c;\n}\n\nfunction toServiceRequestStatus(c) {\n  return c === 'Scheduled' ? 'Assigned' : c;\n}\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction validateTransition(currentStatus, targetStatus, opts) {\n  const from = normalizeJobStatus(currentStatus);\n  const to = normalizeJobStatus(targetStatus);\n  if (from === to) {\n    if (opts.allowSameStatus) return { valid: true, from, to };\n    return { valid: false, statusCode: 422, code: 'INVALID_STATUS_TRANSITION', error: 'Job is already in ' + from + ' status.' };\n  }\n  const allowed = JOB_STATUS_TRANSITIONS[from] || [];\n  if (!allowed.includes(to)) {\n    const isTerminal = from === 'Completed' || from === 'Cancelled';\n    return {\n      valid: false,\n      statusCode: isTerminal ? 409 : 422,\n      code: isTerminal ? 'TERMINAL_STATUS_LOCKED' : 'INVALID_STATUS_TRANSITION',\n      error: 'Invalid status transition from ' + from + ' to ' + to + '. Allowed: ' + (allowed.join(', ') || 'None'),\n    };\n  }\n  if ((from === 'Completed' || from === 'Cancelled') && to === 'Reopened') {\n    if (opts.role !== 'Admin' && !opts.authorizedToReopen) {\n      return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Reopening requires Dispatcher/Admin authorization.' };\n    }\n  }\n  if (to === 'Cancelled' && opts.role === 'Technician' && !opts.authorizedToCancel) {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Job cancellation requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Unassigned' || to === 'Scheduled') && opts.role === 'Technician') {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Rescheduling or unassigning requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Cancelled' || to === 'Reopened') && !(opts.reason || '').trim()) {\n    return { valid: false, statusCode: 422, code: 'REASON_REQUIRED', error: 'A reason is required when transitioning to ' + to + '.' };\n  }\n  if ((to === 'Completed' || to === 'Cancelled' || to === 'Reopened') && opts.confirmed === false) {\n    return { valid: false, statusCode: 422, code: 'CONFIRMATION_REQUIRED', error: 'Explicit confirmation is required for ' + to + '.' };\n  }\n  return { valid: true, from, to };\n}\n\nasync function getItemById(tableName, id) {\n  if (!tableName || !id) return null;\n  const res = await ddb.send(new GetItemCommand({ TableName: tableName, Key: { id: { S: id } } }));\n  return fromAttr(res.Item);\n}\n\nasync function findScheduledJob(tableName, id) {\n  const direct = await getItemById(tableName, id);\n  if (direct) return direct;\n  if (!tableName) return null;\n  const scan = await ddb.send(new ScanCommand({\n    TableName: tableName,\n    FilterExpression: 'serviceRequestId = :srId',\n    ExpressionAttributeValues: { ':srId': { S: id } },\n    Limit: 1,\n  }));\n  return scan.Items && scan.Items.length > 0 ? fromAttr(scan.Items[0]) : null;\n}\n\nexports.handler = async (event) => {\n  const scheduledTable = process.env.SCHEDULED_JOB_TABLE;\n  const srTable = process.env.SERVICE_REQUEST_TABLE;\n  const args = event && event.arguments ? event.arguments : {};\n  const fieldName = (event && event.info && event.info.fieldName) || (event && event.fieldName);\n  const groups = (event && event.identity && event.identity.groups) || [];\n  const role = groups.some((g) => ['admin', 'dispatcher'].includes(String(g).toLowerCase()))\n    ? 'Admin'\n    : (args.userRole || 'Technician');\n\n  try {\n    const jobId = String(args.jobId || '');\n    const existingJob = await findScheduledJob(scheduledTable, jobId);\n    const existingSr = await getItemById(srTable, (existingJob && existingJob.serviceRequestId) || jobId);\n    const primary = existingJob || existingSr;\n\n    if (!primary) {\n      return { success: false, statusCode: 404, code: 'NOT_FOUND', error: 'Job not found', jobJson: null, latestJobJson: null };\n    }\n\n    const latestMerged = { ...(existingSr || {}), ...(existingJob || {}), version: (primary.version || 1) };\n\n    const expectedVersion = args.expectedVersion;\n    const expectedUpdatedAt = args.expectedUpdatedAt;\n    const actualVersion = primary.version || 1;\n\n    if ((expectedVersion !== undefined && expectedVersion !== null && actualVersion !== expectedVersion) ||\n        (expectedUpdatedAt && primary.updatedAt && primary.updatedAt !== expectedUpdatedAt)) {\n      return {\n        success: false,\n        statusCode: 409,\n        code: 'VERSION_CONFLICT',\n        error: 'This job was modified by another user. Please reload the latest state.',\n        jobJson: null,\n        latestJobJson: JSON.stringify(latestMerged),\n      };\n    }\n\n    const isStatusMutation = fieldName === 'transitionJobStatus';\n    const patch = isStatusMutation\n      ? { status: args.targetStatus }\n      : JSON.parse(args.patchJson || '{}');\n\n    if (patch.status !== undefined) {\n      const check = validateTransition(primary.status, patch.status, {\n        role,\n        reason: args.reason || patch.statusReason,\n        confirmed: args.confirmed !== false && patch.confirmed !== false,\n        allowSameStatus: !isStatusMutation,\n      });\n      if (!check.valid) {\n        return {\n          success: false,\n          statusCode: check.statusCode,\n          code: check.code,\n          error: check.error,\n          jobJson: null,\n          latestJobJson: JSON.stringify(latestMerged),\n        };\n      }\n    }\n\n    const nowIso = new Date().toISOString();\n    const nextVersion = actualVersion + 1;\n\n    if (existingJob && scheduledTable) {\n      const targetJobStatus = patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : existingJob.status;\n      const condExpr = existingJob.version !== undefined\n        ? 'attribute_exists(id) AND #v = :expV'\n        : 'attribute_exists(id)';\n      const exprNames = { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' };\n      const exprVals = {\n        ':st': { S: targetJobStatus },\n        ':ua': { S: nowIso },\n        ':nv': { N: String(nextVersion) },\n      };\n      if (existingJob.version !== undefined) {\n        exprVals[':expV'] = { N: String(existingJob.version) };\n      }\n\n      const sets = ['#st = :st', '#ua = :ua', '#v = :nv'];\n      if (args.reason || patch.statusReason) {\n        exprNames['#sr'] = 'statusReason';\n        exprVals[':sr'] = { S: String(args.reason || patch.statusReason) };\n        sets.push('#sr = :sr');\n      }\n      if (patch.notes !== undefined) {\n        exprNames['#nt'] = 'notes';\n        exprVals[':nt'] = { S: String(patch.notes) };\n        sets.push('#nt = :nt');\n      }\n\n      try {\n        await ddb.send(new UpdateItemCommand({\n          TableName: scheduledTable,\n          Key: { id: { S: existingJob.id } },\n          UpdateExpression: 'SET ' + sets.join(', '),\n          ConditionExpression: condExpr,\n          ExpressionAttributeNames: exprNames,\n          ExpressionAttributeValues: exprVals,\n        }));\n      } catch (err) {\n        if (err && err.name === 'ConditionalCheckFailedException') {\n          const freshJob = await findScheduledJob(scheduledTable, existingJob.id);\n          return {\n            success: false,\n            statusCode: 409,\n            code: 'VERSION_CONFLICT',\n            error: 'Concurrent update conflict detected while saving.',\n            jobJson: null,\n            latestJobJson: JSON.stringify(freshJob || latestMerged),\n          };\n        }\n        throw err;\n      }\n    }\n\n    if (existingSr && srTable) {\n      const targetSrStatus = patch.status ? toServiceRequestStatus(normalizeJobStatus(patch.status)) : existingSr.status;\n      await ddb.send(new UpdateItemCommand({\n        TableName: srTable,\n        Key: { id: { S: existingSr.id } },\n        UpdateExpression: 'SET #st = :st, #ua = :ua, #v = :nv',\n        ExpressionAttributeNames: { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' },\n        ExpressionAttributeValues: {\n          ':st': { S: targetSrStatus },\n          ':ua': { S: nowIso },\n          ':nv': { N: String((existingSr.version || 1) + 1) },\n        },\n      }));\n    }\n\n    const updatedMerged = {\n      ...latestMerged,\n      ...patch,\n      status: patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : latestMerged.status,\n      version: nextVersion,\n      updatedAt: nowIso,\n    };\n\n    return {\n      success: true,\n      statusCode: 200,\n      code: null,\n      error: null,\n      jobJson: JSON.stringify(updatedMerged),\n      latestJobJson: null,\n    };\n  } catch (err) {\n    return {\n      success: false,\n      statusCode: 500,\n      code: 'SERVER_ERROR',\n      error: err && err.message ? err.message : 'Internal server error',\n      jobJson: null,\n      latestJobJson: null,\n    };\n  }\n};\n"
+     "ZipFile": "\nconst { DynamoDBClient, GetItemCommand, UpdateItemCommand, ScanCommand } = require('@aws-sdk/client-dynamodb');\n\nconst ddb = new DynamoDBClient({});\n\nconst JOB_STATUS_TRANSITIONS = {\n  Unassigned: ['Scheduled', 'Cancelled'],\n  Scheduled: ['InProgress', 'Cancelled', 'Unassigned'],\n  InProgress: ['Completed', 'Cancelled'],\n  Completed: ['Reopened'],\n  Cancelled: ['Reopened'],\n  Reopened: ['InProgress', 'Scheduled', 'Cancelled'],\n};\n\nfunction normalizeJobStatus(status) {\n  if (!status) return 'Scheduled';\n  const s = String(status).trim();\n  if (s === 'Assigned') return 'Scheduled';\n  if (s === 'In Progress') return 'InProgress';\n  if (s === 'Canceled') return 'Cancelled';\n  return s;\n}\n\nfunction toScheduledJobStatus(c) {\n  return c === 'Unassigned' ? 'Scheduled' : c;\n}\n\nfunction toServiceRequestStatus(c) {\n  return c === 'Scheduled' ? 'Assigned' : c;\n}\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction validateTransition(currentStatus, targetStatus, opts) {\n  const from = normalizeJobStatus(currentStatus);\n  const to = normalizeJobStatus(targetStatus);\n  if (from === to) {\n    if (opts.allowSameStatus) return { valid: true, from, to };\n    return { valid: false, statusCode: 422, code: 'INVALID_STATUS_TRANSITION', error: 'Job is already in ' + from + ' status.' };\n  }\n  const allowed = JOB_STATUS_TRANSITIONS[from] || [];\n  if (!allowed.includes(to)) {\n    const isTerminal = from === 'Completed' || from === 'Cancelled';\n    return {\n      valid: false,\n      statusCode: isTerminal ? 409 : 422,\n      code: isTerminal ? 'TERMINAL_STATUS_LOCKED' : 'INVALID_STATUS_TRANSITION',\n      error: 'Invalid status transition from ' + from + ' to ' + to + '. Allowed: ' + (allowed.join(', ') || 'None'),\n    };\n  }\n  if ((from === 'Completed' || from === 'Cancelled') && to === 'Reopened') {\n    if (opts.role !== 'Admin' && !opts.authorizedToReopen) {\n      return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Reopening requires Dispatcher/Admin authorization.' };\n    }\n  }\n  if (to === 'Cancelled' && opts.role === 'Technician' && !opts.authorizedToCancel) {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Job cancellation requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Unassigned' || to === 'Scheduled') && opts.role === 'Technician') {\n    return { valid: false, statusCode: 422, code: 'UNAUTHORIZED_TRANSITION', error: 'Rescheduling or unassigning requires Dispatcher/Admin authorization.' };\n  }\n  if ((to === 'Cancelled' || to === 'Reopened') && !(opts.reason || '').trim()) {\n    return { valid: false, statusCode: 422, code: 'REASON_REQUIRED', error: 'A reason is required when transitioning to ' + to + '.' };\n  }\n  if ((to === 'Completed' || to === 'Cancelled' || to === 'Reopened') && opts.confirmed === false) {\n    return { valid: false, statusCode: 422, code: 'CONFIRMATION_REQUIRED', error: 'Explicit confirmation is required for ' + to + '.' };\n  }\n  return { valid: true, from, to };\n}\n\nasync function getItemById(tableName, id) {\n  if (!tableName || !id) return null;\n  const res = await ddb.send(new GetItemCommand({ TableName: tableName, Key: { id: { S: id } } }));\n  return fromAttr(res.Item);\n}\n\nasync function findScheduledJob(tableName, id) {\n  const direct = await getItemById(tableName, id);\n  if (direct) return direct;\n  if (!tableName) return null;\n  const scan = await ddb.send(new ScanCommand({\n    TableName: tableName,\n    FilterExpression: 'serviceRequestId = :srId',\n    ExpressionAttributeValues: { ':srId': { S: id } },\n    Limit: 1,\n  }));\n  return scan.Items && scan.Items.length > 0 ? fromAttr(scan.Items[0]) : null;\n}\n\nfunction extractTenantContext(identity) {\n  const groups = Array.isArray(identity && identity.groups) ? identity.groups : [];\n  const claims = (identity && identity.claims) || {};\n  const sub = (identity && identity.sub) || claims.sub || null;\n\n  let orgIdFromGroup = null;\n  let isOrgAdmin = false;\n  let isOrgTech = false;\n\n  for (const rawGroup of groups) {\n    const g = String(rawGroup || '').trim();\n    const adminMatch = g.match(/^org:([^:]+):admin$/);\n    if (adminMatch) {\n      orgIdFromGroup = adminMatch[1];\n      isOrgAdmin = true;\n    }\n    const techMatch = g.match(/^org:([^:]+):tech$/);\n    if (techMatch) {\n      if (!orgIdFromGroup) orgIdFromGroup = techMatch[1];\n      isOrgTech = true;\n    }\n  }\n\n  const claimOrgId =\n    (typeof claims.organizationId === 'string' && claims.organizationId.trim()) ||\n    (typeof claims['custom:organizationId'] === 'string' && claims['custom:organizationId'].trim()) ||\n    null;\n\n  const organizationId = orgIdFromGroup || claimOrgId;\n  // Never trust client-supplied args.userRole to escalate privileges\n  const role = isOrgAdmin ? 'Admin' : isOrgTech ? 'Technician' : null;\n\n  return { organizationId, role, sub, isOrgAdmin, isOrgTech };\n}\n\nexports.handler = async (event) => {\n  const scheduledTable = process.env.SCHEDULED_JOB_TABLE;\n  const srTable = process.env.SERVICE_REQUEST_TABLE;\n  const args = event && event.arguments ? event.arguments : {};\n  const fieldName = (event && event.info && event.info.fieldName) || (event && event.fieldName);\n  const tenant = extractTenantContext(event && event.identity);\n  const role = tenant.role || 'Technician';\n\n  try {\n    if (!tenant.organizationId || !tenant.role) {\n      return {\n        success: false,\n        statusCode: 403,\n        code: 'FORBIDDEN',\n        error: 'Missing organization claim. Please refresh your session.',\n        jobJson: null,\n        latestJobJson: null,\n      };\n    }\n\n    const jobId = String(args.jobId || '');\n    const existingJob = await findScheduledJob(scheduledTable, jobId);\n    const existingSr = await getItemById(srTable, (existingJob && existingJob.serviceRequestId) || jobId);\n    const primary = existingJob || existingSr;\n\n    if (!primary) {\n      return { success: false, statusCode: 404, code: 'NOT_FOUND', error: 'Job not found', jobJson: null, latestJobJson: null };\n    }\n\n    // Cross-tenant enforcement: reject if record belongs to another organization or lacks organizationId\n    if (\n      (existingJob && existingJob.organizationId !== tenant.organizationId) ||\n      (existingSr && existingSr.organizationId !== tenant.organizationId)\n    ) {\n      return {\n        success: false,\n        statusCode: 403,\n        code: 'FORBIDDEN',\n        error: 'You are not authorized to access or modify jobs outside your organization.',\n        jobJson: null,\n        latestJobJson: null,\n      };\n    }\n\n    // Technician-only ownership enforcement within the organization\n    if (role === 'Technician') {\n      const ownsJob =\n        (existingJob && existingJob.technicianOwner && existingJob.technicianOwner === tenant.sub) ||\n        (existingSr && existingSr.assignedTechnicianOwner && existingSr.assignedTechnicianOwner === tenant.sub);\n      if (!ownsJob) {\n        return {\n          success: false,\n          statusCode: 403,\n          code: 'FORBIDDEN',\n          error: 'Technicians may only update jobs assigned to them.',\n          jobJson: null,\n          latestJobJson: null,\n        };\n      }\n    }\n\n    const latestMerged = { ...(existingSr || {}), ...(existingJob || {}), version: (primary.version || 1) };\n\n    const expectedVersion = args.expectedVersion;\n    const expectedUpdatedAt = args.expectedUpdatedAt;\n    const actualVersion = primary.version || 1;\n\n    if ((expectedVersion !== undefined && expectedVersion !== null && actualVersion !== expectedVersion) ||\n        (expectedUpdatedAt && primary.updatedAt && primary.updatedAt !== expectedUpdatedAt)) {\n      return {\n        success: false,\n        statusCode: 409,\n        code: 'VERSION_CONFLICT',\n        error: 'This job was modified by another user. Please reload the latest state.',\n        jobJson: null,\n        latestJobJson: JSON.stringify(latestMerged),\n      };\n    }\n\n    const isStatusMutation = fieldName === 'transitionJobStatus';\n    const patch = isStatusMutation\n      ? { status: args.targetStatus }\n      : JSON.parse(args.patchJson || '{}');\n\n    if (patch.status !== undefined) {\n      const check = validateTransition(primary.status, patch.status, {\n        role,\n        reason: args.reason || patch.statusReason,\n        confirmed: args.confirmed !== false && patch.confirmed !== false,\n        allowSameStatus: !isStatusMutation,\n      });\n      if (!check.valid) {\n        return {\n          success: false,\n          statusCode: check.statusCode,\n          code: check.code,\n          error: check.error,\n          jobJson: null,\n          latestJobJson: JSON.stringify(latestMerged),\n        };\n      }\n    }\n\n    const nowIso = new Date().toISOString();\n    const nextVersion = actualVersion + 1;\n\n    if (existingJob && scheduledTable) {\n      const targetJobStatus = patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : existingJob.status;\n      const condExpr = existingJob.version !== undefined\n        ? 'attribute_exists(id) AND #v = :expV'\n        : 'attribute_exists(id)';\n      const exprNames = { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' };\n      const exprVals = {\n        ':st': { S: targetJobStatus },\n        ':ua': { S: nowIso },\n        ':nv': { N: String(nextVersion) },\n      };\n      if (existingJob.version !== undefined) {\n        exprVals[':expV'] = { N: String(existingJob.version) };\n      }\n\n      const sets = ['#st = :st', '#ua = :ua', '#v = :nv'];\n      if (args.reason || patch.statusReason) {\n        exprNames['#sr'] = 'statusReason';\n        exprVals[':sr'] = { S: String(args.reason || patch.statusReason) };\n        sets.push('#sr = :sr');\n      }\n      if (patch.notes !== undefined) {\n        exprNames['#nt'] = 'notes';\n        exprVals[':nt'] = { S: String(patch.notes) };\n        sets.push('#nt = :nt');\n      }\n\n      try {\n        await ddb.send(new UpdateItemCommand({\n          TableName: scheduledTable,\n          Key: { id: { S: existingJob.id } },\n          UpdateExpression: 'SET ' + sets.join(', '),\n          ConditionExpression: condExpr,\n          ExpressionAttributeNames: exprNames,\n          ExpressionAttributeValues: exprVals,\n        }));\n      } catch (err) {\n        if (err && err.name === 'ConditionalCheckFailedException') {\n          const freshJob = await findScheduledJob(scheduledTable, existingJob.id);\n          return {\n            success: false,\n            statusCode: 409,\n            code: 'VERSION_CONFLICT',\n            error: 'Concurrent update conflict detected while saving.',\n            jobJson: null,\n            latestJobJson: JSON.stringify(freshJob || latestMerged),\n          };\n        }\n        throw err;\n      }\n    }\n\n    if (existingSr && srTable) {\n      const targetSrStatus = patch.status ? toServiceRequestStatus(normalizeJobStatus(patch.status)) : existingSr.status;\n      await ddb.send(new UpdateItemCommand({\n        TableName: srTable,\n        Key: { id: { S: existingSr.id } },\n        UpdateExpression: 'SET #st = :st, #ua = :ua, #v = :nv',\n        ExpressionAttributeNames: { '#st': 'status', '#ua': 'updatedAt', '#v': 'version' },\n        ExpressionAttributeValues: {\n          ':st': { S: targetSrStatus },\n          ':ua': { S: nowIso },\n          ':nv': { N: String((existingSr.version || 1) + 1) },\n        },\n      }));\n    }\n\n    const updatedMerged = {\n      ...latestMerged,\n      ...patch,\n      status: patch.status ? toScheduledJobStatus(normalizeJobStatus(patch.status)) : latestMerged.status,\n      version: nextVersion,\n      updatedAt: nowIso,\n    };\n\n    return {\n      success: true,\n      statusCode: 200,\n      code: null,\n      error: null,\n      jobJson: JSON.stringify(updatedMerged),\n      latestJobJson: null,\n    };\n  } catch (err) {\n    return {\n      success: false,\n      statusCode: 500,\n      code: 'SERVER_ERROR',\n      error: err && err.message ? err.message : 'Internal server error',\n      jobJson: null,\n      latestJobJson: null,\n    };\n  }\n};\n"
     },
     "Environment": {
      "Variables": {
@@ -415,7 +734,7 @@
      ]
     },
     "DefinitionS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3866e5e0335a0de598493318806d2ec0241b6af2b0e30f8f22bf615beed3d1de.graphql"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4f62bbd3e2538d3b66dcf9c49c065b1634b8cf4b75493c5c47e8bbf46bdbb325.graphql"
     }
    },
    "UpdateReplacePolicy": "Delete",
@@ -573,7 +892,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/8b7cfd444b35215e48795bf106ed73e4a33eb48e29126e7a4b9f4c1f3ccbb07a.json"
+       "/ac1bf68da49f0e69a6a5eb9fc8ff1bbfc77843fa8c02b6ad22aeaac59783202b.json"
       ]
      ]
     }
@@ -666,7 +985,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/546de95b3f14ba2f46fc497e0c2958cb8002b056d835d95851304c4f0da6df19.json"
+       "/5112281c841407edc726f2052e915cb6f38e71241b5f3992878c7da9ea3937d9.json"
       ]
      ]
     }
@@ -759,7 +1078,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/502f2823f263a763c88be69a2b2efaefbc4e117072e85749285d4a5b925f7abd.json"
+       "/2210d1baca1da1d769aa06d0e198afa97810ae30c5eb77f74a3fe7c1cf217354.json"
       ]
      ]
     }
@@ -852,7 +1171,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/836310435560659bee4d5b07bf770e1e4bda45a47c11366df9d1ac6c03ac5c91.json"
+       "/c61f2774229a7320e8561afa69712bc32eddfc5f9ba3f2758f47f216ab8a9c36.json"
       ]
      ]
     }
@@ -945,7 +1264,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/7e7e9bee602a54b505e594461576e5e3bf269c43a8350f809a09a2ec1b399d64.json"
+       "/b5a3260456dfe9022631756e9db3ab0c17f45a7b42307fb91e6f9c8e2cfdec96.json"
       ]
      ]
     }
@@ -1038,7 +1357,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/e85398ac738c92ce2bd055a675cbe6173a052c3935bce91316a38d9fd41200c0.json"
+       "/3cad3ba34fe7ea3adeae2770fbbde4c99bfe4f6ebd387f3fe75aa242a13f4c62.json"
       ]
      ]
     }
@@ -1131,7 +1450,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/36b2cce86fb572b1ee1afdabfd45d5a930acafaa4b27f323481a428126be539e.json"
+       "/655c51bd0883d8ee656093e9bcbf0a65d23cdcbb501788e9429e81d6bc6f036f.json"
       ]
      ]
     }
@@ -1171,6 +1490,12 @@
      },
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
       "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datatenantonboardinglambdaD4261260Arn": {
+      "Fn::GetAtt": [
+       "tenantonboardinglambdaBB0800D2",
+       "Arn"
+      ]
      },
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DArn": {
       "Fn::GetAtt": [
@@ -1215,7 +1540,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/491e4db46651bc7b001d1cfd088204aeee3dfb29507525c1e4864a966c3e7796.json"
+       "/411daeb4cf3941451a8153da09887ded95627a523cac78fd669085ffe0142012.json"
       ]
      ]
     }
@@ -1229,122 +1554,6 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack.NestedStack/FunctionDirectiveStack.NestedStackResource",
     "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataFunctionDirectiveStack3B7D8CE4.nested.template.json",
     "aws:asset:property": "TemplateURL"
-   }
-  },
-  "amplifyDataAuthRolePolicy01567A5654": {
-   "Type": "AWS::IAM::ManagedPolicy",
-   "Properties": {
-    "Description": "",
-    "Path": "/",
-    "PolicyDocument": {
-     "Statement": [
-      {
-       "Action": "appsync:GraphQL",
-       "Effect": "Allow",
-       "Resource": [
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendEmailNotification"
-          }
-         ]
-        },
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendNotification"
-          }
-         ]
-        }
-       ]
-      }
-     ],
-     "Version": "2012-10-17"
-    },
-    "Roles": [
-     {
-      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
-     }
-    ]
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/AuthRolePolicy01/Resource"
-   }
-  },
-  "amplifyDataUnauthRolePolicy01355B9DCF": {
-   "Type": "AWS::IAM::ManagedPolicy",
-   "Properties": {
-    "Description": "",
-    "Path": "/",
-    "PolicyDocument": {
-     "Statement": [
-      {
-       "Action": "appsync:GraphQL",
-       "Effect": "Allow",
-       "Resource": [
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendEmailNotification"
-          }
-         ]
-        },
-        {
-         "Fn::Sub": [
-          "arn:${AWS::Partition}:appsync:${AWS::Region}:${AWS::AccountId}:apis/${apiId}/types/${typeName}/fields/${fieldName}",
-          {
-           "apiId": {
-            "Fn::GetAtt": [
-             "amplifyDataGraphQLAPI42A6FA33",
-             "ApiId"
-            ]
-           },
-           "typeName": "Mutation",
-           "fieldName": "sendNotification"
-          }
-         ]
-        }
-       ]
-      }
-     ],
-     "Version": "2012-10-17"
-    },
-    "Roles": [
-     {
-      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
-     }
-    ]
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UnauthRolePolicy01/Resource"
    }
   },
   "amplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsBucket9CCB4ACA": {
@@ -1520,7 +1729,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "af12255914b8d09b0b4bc19f6c44249658875f56600b9ffbc53658923a626e63.zip"
+     "6ceb038dce10d5ae9cf250691a60521d5bffdbcc8d9472accafb7d6c75cac7c3.zip"
     ],
     "SourceMarkers": [
      {}
@@ -2028,7 +2237,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "eae37c194dc85911105cd5bde8550cac42e414784b99b47eb5fe889a7ec325b0.zip"
+     "4920f19ff4ef94b5ae6de63785d5df53da13d65e56cf72b88412ab167bc6df86.zip"
     ],
     "SourceMarkers": [
      {}
@@ -2124,7 +2333,7 @@
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTU8jMQz9LfSchlIQK+1taAUXProdaS8IVW7GDGnzMcQeShXNf0fJlLbsnhAnv/fm2fHYHsvxr5EcncCGhqpaD41eyniPxFiVDGotYEOLaMAuK5DxunWKtXdi8uyO8S1sMfzFQImX2tUG2e8dndBgZZx7g8mc48wbrbaJ7tAdOKixOuhfhE5A09DWKRlvAjQvr6Zo9BVQLpiVP7dFo49YqV7Qgrj3DqfAUPo2qOw+sE7Q+SICETLJIgVRYWP81qJjedWqNfJ0LyS3jL2aX+5hKtmjxziw+l27we/B8TTTAOlc5k+0q1q07KdokPFhuULFNOjEj7Kfdt0cxnfMv9FZn1AyMKaf/l5j/yc/dYLIylhy0K6eQQCLjCHv/ZN0nZgj9fvJWygZau3qZOpvcNISe7s3pRv6xP1lLkw6wAVsSBktiw1NjM43+eWhf+rMgn/TFYa0zE44X6Fc0enb+EKeXcrRyYq0HobWsbYo5338ANrF6ZIuAwAA"
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTW8TQQz9Lc15MoQUgcRtmwguVQlZiQuqImfWpE7mYxl7G6LR/nc0M20a4FRx8nveZ4/XfnM9/zDTsys48tR0h6mlrU53yIJdK2AOCo68SRbctgOdPg3eCAWvFj/8Jb6FE8ZvGDnzlvzOooSzYlQETqd1sJjFJa6CJXPKtKJRQd/zyRudPkfoH37apqcb4FJRMl9vm54uWGse0IG6Cx6XINCGIZqifmGj4utNAmYU1k0OqsPehpNDL/pmMAeU5TmR1TrVbHm5wtyyou9p4ugX+cnHyeW68ob4WpdP/NS1GSQs0aLgl+0ejfBkVP9Vff80zcveLvkrJqsFrYBg/unXDfZv8f2omJ1OrUTyuxVEcCgYy2GfyTiqNXK9T7lCK7Ajv8uiarLFwBLcWZRN8oyr9TY2O2wDRzaWdHPkhaViuj8e+qvPKoZH6jDmY47Khw71nt88zt/pt+/17GrPRNM4eCGHel3jb+b0kocPAwAA"
    },
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/CDKMetadata/Default"
@@ -2169,6 +2378,9 @@
     "false"
    ],
    "Description": "Enable server side encryption powered by KMS."
+  },
+  "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Arn": {
+   "Type": "String"
   },
   "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Ref": {
    "Type": "String"
@@ -2453,6 +2665,11 @@
   "amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref": {
    "Value": {
     "Ref": "sendnotificationlambdaD10EB6D8"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datatenantonboardinglambdaD4261260Ref": {
+   "Value": {
+    "Ref": "tenantonboardinglambdaBB0800D2"
    }
   },
   "amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef": {

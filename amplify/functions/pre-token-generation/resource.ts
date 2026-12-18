@@ -29,6 +29,7 @@ export const preTokenGeneration = defineFunction(
       code: Code.fromInline(`
 const {
   DynamoDBClient,
+  GetItemCommand,
   ListTablesCommand,
   ListTagsOfResourceCommand,
   QueryCommand,
@@ -51,6 +52,14 @@ function fromAttr(item) {
 }
 
 function extractAmplifyStackPrefix() {
+  const authStackName = process.env.AUTH_STACK_NAME || '';
+  if (authStackName) {
+    // Nested auth stack names start with "<rootStackName>-auth<hash>..."
+    const authIdx = authStackName.lastIndexOf('-auth');
+    if (authIdx > 0) {
+      return authStackName.slice(0, authIdx);
+    }
+  }
   const fnName = process.env.AWS_LAMBDA_FUNCTION_NAME || '';
   const match = fnName.match(/^(amplify-[a-zA-Z0-9-]+-[a-z0-9]{6,12})-/);
   return match ? match[1] : null;
@@ -98,7 +107,14 @@ async function resolveUserProfileTableName(lambdaContext) {
   }
 
   if (candidates.length > 0) {
+    console.warn('[PreToken] Falling back to first UserProfile candidate table:', {
+      selected: candidates[0],
+      candidateCount: candidates.length,
+      stackPrefix,
+    });
     cachedUserProfileTable = candidates[0];
+  } else {
+    console.error('[PreToken] No UserProfile DynamoDB table found in account/region.');
   }
   return cachedUserProfileTable;
 }
@@ -106,7 +122,21 @@ async function resolveUserProfileTableName(lambdaContext) {
 async function findUserProfile(tableName, sub, email) {
   if (!tableName) return null;
 
+  // 1. Strongly consistent primary-key lookup (bootstrapOrganization & inviteOrganizationUser use id=sub)
   if (sub) {
+    try {
+      const direct = await ddb.send(new GetItemCommand({
+        TableName: tableName,
+        Key: { id: { S: sub } },
+        ConsistentRead: true,
+      }));
+      if (direct.Item) {
+        return fromAttr(direct.Item);
+      }
+    } catch (err) {
+      console.warn('[PreToken] GetItem by id fallback:', err && err.message ? err.message : err);
+    }
+
     try {
       const bySub = await ddb.send(new QueryCommand({
         TableName: tableName,
@@ -140,7 +170,7 @@ async function findUserProfile(tableName, sub, email) {
     }
   }
 
-  // Final bounded scan fallback if GSIs are not yet created
+  // Paginated scan fallback without Limit (DynamoDB Limit applies before FilterExpression)
   const filterParts = [];
   const exprVals = {};
   if (sub) {
@@ -153,13 +183,52 @@ async function findUserProfile(tableName, sub, email) {
   }
   if (filterParts.length === 0) return null;
 
-  const scanRes = await ddb.send(new ScanCommand({
-    TableName: tableName,
-    FilterExpression: filterParts.join(' OR '),
-    ExpressionAttributeValues: exprVals,
-    Limit: 5,
-  }));
-  return scanRes.Items && scanRes.Items.length > 0 ? fromAttr(scanRes.Items[0]) : null;
+  let exclusiveStartKey;
+  do {
+    const scanRes = await ddb.send(new ScanCommand({
+      TableName: tableName,
+      FilterExpression: filterParts.join(' OR '),
+      ExpressionAttributeValues: exprVals,
+      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+    }));
+    if (scanRes.Items && scanRes.Items.length > 0) {
+      return fromAttr(scanRes.Items[0]);
+    }
+    exclusiveStartKey = scanRes.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  return null;
+}
+
+function buildTokenOverrideResponse(event, claimsToAddOrOverride, groupsToOverride) {
+  const versionNum = Number(event && event.version ? event.version : '1');
+  if (versionNum >= 2) {
+    // V2_0 populates both Access Token (AppSync GraphQL auth) and ID Token claims
+    return {
+      claimsAndScopeOverrideDetails: {
+        idTokenGeneration: {
+          claimsToAddOrOverride,
+          groupOverrideDetails: {
+            groupsToOverride,
+          },
+        },
+        accessTokenGeneration: {
+          claimsToAddOrOverride,
+          groupOverrideDetails: {
+            groupsToOverride,
+          },
+        },
+      },
+    };
+  }
+  return {
+    claimsOverrideDetails: {
+      claimsToAddOrOverride,
+      groupOverrideDetails: {
+        groupsToOverride,
+      },
+    },
+  };
 }
 
 exports.handler = async (event, context) => {
@@ -167,9 +236,10 @@ exports.handler = async (event, context) => {
   const sub = attrs.sub || event.userName || '';
   const email = typeof attrs.email === 'string' ? attrs.email.trim().toLowerCase() : '';
 
+  let tableName = null;
   let profile = null;
   try {
-    const tableName = await resolveUserProfileTableName(context);
+    tableName = await resolveUserProfileTableName(context);
     profile = await findUserProfile(tableName, sub, email);
   } catch (err) {
     console.error('[PreToken] Failed to query UserProfile:', err);
@@ -184,19 +254,24 @@ exports.handler = async (event, context) => {
     : null;
 
   if (!profile || !orgId) {
+    console.warn('[PreToken] UserProfile missing or lacks organizationId; issuing onboarding-only claims.', {
+      sub: sub || null,
+      email: email || null,
+      tableName: tableName || null,
+      profileFound: Boolean(profile),
+      triggerSource: event && event.triggerSource ? event.triggerSource : null,
+      version: event && event.version ? event.version : '1',
+    });
     // User is authenticated but has not joined or created an organization yet.
     // Clear groups so AppSync rejects all tenant model access until onboarding completes.
-    event.response = {
-      claimsOverrideDetails: {
-        claimsToAddOrOverride: {
-          needsOnboarding: 'true',
-          orgStatus: profile && profile.status ? String(profile.status) : 'Pending',
-        },
-        groupOverrideDetails: {
-          groupsToOverride: [],
-        },
+    event.response = buildTokenOverrideResponse(
+      event,
+      {
+        needsOnboarding: 'true',
+        orgStatus: profile && profile.status ? String(profile.status) : 'Pending',
       },
-    };
+      []
+    );
     return event;
   }
 
@@ -207,20 +282,17 @@ exports.handler = async (event, context) => {
     ? \`org:\${orgId}:admin\`
     : \`org:\${orgId}:tech\`;
 
-  event.response = {
-    claimsOverrideDetails: {
-      claimsToAddOrOverride: {
-        organizationId: orgId,
-        'custom:organizationId': orgId,
-        orgRole: baseGroup,
-        orgStatus: String(profile.status || 'Active'),
-        needsOnboarding: 'false',
-      },
-      groupOverrideDetails: {
-        groupsToOverride: [baseGroup, tenantGroup],
-      },
+  event.response = buildTokenOverrideResponse(
+    event,
+    {
+      organizationId: orgId,
+      'custom:organizationId': orgId,
+      orgRole: baseGroup,
+      orgStatus: String(profile.status || 'Active'),
+      needsOnboarding: 'false',
     },
-  };
+    [baseGroup, tenantGroup]
+  );
 
   return event;
 };

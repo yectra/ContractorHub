@@ -1,4 +1,5 @@
 import { defineBackend } from '@aws-amplify/backend';
+import { Stack } from 'aws-cdk-lib';
 import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import type { Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
 import { auth } from './auth/resource';
@@ -59,6 +60,21 @@ backend.preTokenGeneration.resources.lambda.addToRolePolicy(
     resources: ['*'],
   })
 );
+
+// Upgrade Cognito Pre-Token Generation to V2_0 so org:<id>:admin / org:<id>:tech claims
+// are injected into BOTH the ID Token and Access Token (required by AppSync).
+const cfnUserPool = backend.auth.resources.cfnResources.cfnUserPool;
+cfnUserPool.userPoolTier = 'ESSENTIALS';
+cfnUserPool.addPropertyOverride('LambdaConfig.PreTokenGenerationConfig', {
+  LambdaArn: backend.preTokenGeneration.resources.lambda.functionArn,
+  LambdaVersion: 'V2_0',
+});
+
+// Pass auth nested stack name so preTokenGeneration disambiguates tables in multi-sandbox regions.
+const preTokenFn = backend.preTokenGeneration.resources.lambda as LambdaFunction;
+if (typeof preTokenFn.addEnvironment === 'function') {
+  preTokenFn.addEnvironment('AUTH_STACK_NAME', Stack.of(backend.auth.resources.userPool).stackName);
+}
 
 // Grant tenantOnboarding Lambda access to Organization, UserProfile, Technician tables & Cognito User Pool
 const organizationTable = backend.data.resources.tables['Organization'];

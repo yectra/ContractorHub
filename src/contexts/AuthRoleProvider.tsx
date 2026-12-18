@@ -113,27 +113,32 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
 
           if (!isMountedRef.current) return null;
 
-          const accessToken = session.tokens?.accessToken;
-          const idToken = session.tokens?.idToken;
+          let accessToken = session.tokens?.accessToken;
+          let idToken = session.tokens?.idToken;
 
-          const rawAccessTokenGroups = accessToken?.payload?.['cognito:groups'];
-          const accessTokenGroups: string[] = Array.isArray(rawAccessTokenGroups)
-            ? (rawAccessTokenGroups as string[])
-            : typeof rawAccessTokenGroups === 'string'
-            ? [rawAccessTokenGroups]
-            : [];
+          const parseRawGroups = (raw: unknown): string[] => {
+            if (Array.isArray(raw)) {
+              return raw.map((g) => String(g).trim()).filter(Boolean);
+            }
+            if (typeof raw === 'string' && raw.trim()) {
+              return raw.split(/[\s,]+/).map((g) => g.trim()).filter(Boolean);
+            }
+            return [];
+          };
 
-          const rawIdTokenGroups = idToken?.payload?.['cognito:groups'];
-          const idTokenGroups: string[] = Array.isArray(rawIdTokenGroups)
-            ? (rawIdTokenGroups as string[])
-            : typeof rawIdTokenGroups === 'string'
-            ? [rawIdTokenGroups]
-            : [];
+          const extractGroups = (
+            acc: typeof accessToken,
+            idt: typeof idToken
+          ): string[] => {
+            const accGroups = parseRawGroups(acc?.payload?.['cognito:groups']);
+            const idGroups = parseRawGroups(idt?.payload?.['cognito:groups']);
+            return Array.from(new Set([...accGroups, ...idGroups]));
+          };
 
-          const userGroups = Array.from(new Set([...accessTokenGroups, ...idTokenGroups]));
-          setGroups(userGroups);
-
-          const tenantFromGroups = parseTenantGroups(userGroups);
+          let accessGroups = parseRawGroups(accessToken?.payload?.['cognito:groups']);
+          let tenantFromAccessGroups = parseTenantGroups(accessGroups);
+          let userGroups = extractGroups(accessToken, idToken);
+          let tenantFromGroups = parseTenantGroups(userGroups);
 
           const resolvedSub =
             (idToken?.payload?.sub as string | undefined) ||
@@ -178,29 +183,55 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
             null;
 
           let profileRole: string | undefined;
-          // Fallback: check own UserProfile by cognitoSub if token has no organizationId yet
-          if (!organizationId && resolvedSub) {
+          // If Access Token lacks org:<id>:admin/tech group claims, inspect own UserProfile and force token refresh
+          if ((!tenantFromAccessGroups.organizationId || !organizationId) && resolvedSub) {
             try {
               const ownProfile = await userProfileAPI.getOwnUserProfileBySub(resolvedSub);
               if (ownProfile?.organizationId) {
                 organizationId = ownProfile.organizationId;
                 orgStatus = ownProfile.status ?? orgStatus;
                 profileRole = ownProfile.role ?? undefined;
+
+                // Ensure V2_0 Pre-Token Generation mints org:<id>:admin / org:<id>:tech into Access Token
+                if (!tenantFromAccessGroups.organizationId) {
+                  try {
+                    const refreshed = await fetchAuthSession({ forceRefresh: true });
+                    if (isMountedRef.current && refreshed.tokens) {
+                      accessToken = refreshed.tokens.accessToken;
+                      idToken = refreshed.tokens.idToken;
+                      accessGroups = parseRawGroups(accessToken?.payload?.['cognito:groups']);
+                      tenantFromAccessGroups = parseTenantGroups(accessGroups);
+                      userGroups = extractGroups(accessToken, idToken);
+                      tenantFromGroups = parseTenantGroups(userGroups);
+                    }
+                  } catch (refreshErr) {
+                    console.warn('[AuthRole] Failed to force-refresh org claims:', refreshErr);
+                  }
+                }
               }
             } catch {
               // User has no profile or hasn't completed onboarding yet
             }
           }
 
+          setGroups(userGroups);
+
           const tokenNeedsOnboarding = idToken?.payload?.needsOnboarding === 'true';
           const needsOnboarding = !organizationId || (tokenNeedsOnboarding && !organizationId);
+          const missingAccessTokenOrgClaim = Boolean(
+            organizationId &&
+            orgStatus !== 'Inactive' &&
+            accessToken &&
+            !tenantFromAccessGroups.organizationId
+          );
 
-          // Resolve role strictly from tenant-scoped claims/groups or UserProfile (no email heuristics)
+          // Require access-token org:<id>:admin/tech claim when a Cognito accessToken is active
+          // so users do not enter /admin or /tech-dashboard only to fail AppSync mutation auth.
           let resolvedRole: UserRole = null;
-          if (organizationId && orgStatus !== 'Inactive') {
-            if (tenantFromGroups.isOrgAdmin) {
+          if (organizationId && orgStatus !== 'Inactive' && !missingAccessTokenOrgClaim) {
+            if (tenantFromAccessGroups.isOrgAdmin || tenantFromGroups.isOrgAdmin) {
               resolvedRole = 'Admin';
-            } else if (tenantFromGroups.isOrgTech) {
+            } else if (tenantFromAccessGroups.isOrgTech || tenantFromGroups.isOrgTech) {
               resolvedRole = 'Technician';
             } else {
               const hasAdminGroup = userGroups.some((g) => {
@@ -254,6 +285,8 @@ export function AuthRoleProvider({ children }: { children: ReactNode }) {
             setError(
               orgStatus === 'Inactive'
                 ? 'Your organization account is inactive. Contact your administrator.'
+                : missingAccessTokenOrgClaim
+                ? 'Your session access token does not include your organization claim yet. Please refresh your session or sign out and sign back in.'
                 : null
             );
           }

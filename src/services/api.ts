@@ -187,6 +187,28 @@ function buildTenantGroupFields(orgId?: string | null): Record<string, string> {
   };
 }
 
+function sanitizeOptionalContactFields<T extends Record<string, any>>(
+  payload: T,
+  mode: 'create' | 'update'
+): T {
+  const next: Record<string, any> = { ...payload };
+  for (const field of ['email', 'phone'] as const) {
+    if (field in next && typeof next[field] === 'string') {
+      const trimmed = next[field].trim();
+      if (!trimmed) {
+        if (mode === 'create') {
+          delete next[field];
+        } else {
+          next[field] = null;
+        }
+      } else {
+        next[field] = trimmed;
+      }
+    }
+  }
+  return next as T;
+}
+
 function applyTenantFieldsForCreate<T extends Record<string, any>>(payload: T): T {
   const next: Record<string, any> = { ...payload };
   const tenantFields = buildTenantGroupFields(next.organizationId);
@@ -199,6 +221,11 @@ function applyTenantFieldsForCreate<T extends Record<string, any>>(payload: T): 
     }
     if (!next.orgTechGroup && tenantFields.orgTechGroup) {
       next.orgTechGroup = tenantFields.orgTechGroup;
+    }
+    if (isAmplifyConfigured && !next.organizationId) {
+      throw new Error(
+        'Organization session is not active yet. Please refresh the page or complete organization setup.'
+      );
     }
   } else {
     delete next.organizationId;
@@ -859,6 +886,12 @@ export const serviceRequestAPI = {
         delete createPayload.scheduledDate;
       }
       const response = await client.models.ServiceRequest.create(createPayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new Error(response.errors.map((e: any) => e.message).join(', '));
+      }
+      if (!response.data) {
+        throw new Error('Failed to create service request in backend.');
+      }
       if (response.data?.id) {
         recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
         if (scheduledDate) {
@@ -1213,7 +1246,10 @@ export const technicianAPI = {
 
   async createTechnician(data: any) {
     if (client) {
-      const createPayload = applyTenantFieldsForCreate({ ...data });
+      const createPayload = sanitizeOptionalContactFields(
+        applyTenantFieldsForCreate({ ...data }),
+        'create'
+      );
       if (!schemaCapabilities.technicianHasDeviceFields) {
         delete createPayload.devicePushToken;
         delete createPayload.deviceType;
@@ -1456,6 +1492,12 @@ export const scheduledJobAPI = {
         delete createPayload.technicianOwner;
       }
       const response = await client.models.ScheduledJob.create(createPayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new Error(response.errors.map((e: any) => e.message).join(', '));
+      }
+      if (!response.data) {
+        throw new Error('Failed to create scheduled job in backend.');
+      }
       if (response.data?.id) {
         recordVersionBump(response.data.id, 1, response.data.updatedAt ?? null);
       }
@@ -2651,11 +2693,20 @@ export const clientAPI = {
     }
 
     if (client) {
-      const createPayload = applyTenantFieldsForCreate({ ...data });
+      const createPayload = sanitizeOptionalContactFields(
+        applyTenantFieldsForCreate({ ...data }),
+        'create'
+      );
       if (!schemaCapabilities.clientHasGpsCoordinates) {
         delete createPayload.gpsCoordinates;
       }
       const response = await client.models.Client.create(createPayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new Error(response.errors.map((e: any) => e.message).join(', '));
+      }
+      if (!response.data) {
+        throw new Error('Failed to create client record. Please verify your organization permissions.');
+      }
       return response.data;
     }
     const list = getLocal('mock_clients', MOCK_CLIENTS);
@@ -2691,11 +2742,17 @@ export const clientAPI = {
     }
 
     if (client) {
-      const updatePayload: any = { id, ...data };
+      const updatePayload: any = sanitizeOptionalContactFields({ id, ...data }, 'update');
       if (!schemaCapabilities.clientHasGpsCoordinates) {
         delete updatePayload.gpsCoordinates;
       }
       const response = await client.models.Client.update(updatePayload);
+      if (response.errors && response.errors.length > 0) {
+        throw new Error(response.errors.map((e: any) => e.message).join(', '));
+      }
+      if (!response.data) {
+        throw new Error('Failed to update client record.');
+      }
       return response.data;
     }
     const list = getLocal('mock_clients', MOCK_CLIENTS);
@@ -2715,6 +2772,9 @@ export const clientAPI = {
   async deleteClient(id: string) {
     if (client) {
       const response = await client.models.Client.delete({ id });
+      if (response.errors && response.errors.length > 0) {
+        throw new Error(response.errors.map((e: any) => e.message).join(', '));
+      }
       return response.data;
     }
     const list = getLocal('mock_clients', MOCK_CLIENTS);

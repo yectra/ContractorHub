@@ -22,7 +22,7 @@ function loadInlineLambda(
 ): { handler: (event: any, context?: any) => Promise<any> } {
   const absPath = path.resolve(process.cwd(), resourceRelativePath);
   const src = fs.readFileSync(absPath, 'utf8');
-  const match = src.match(/code:\s*Code\.fromInline\(`([\s\S]*?)`\)/);
+  const match = src.match(/code:\s*Code\.fromInline\(`([\s\S]*?)`\),/);
   assert(match && match[1], `Could not extract inline code from ${resourceRelativePath}`);
 
   // Unescape template literal escapes used inside the TypeScript file
@@ -97,6 +97,7 @@ async function runTests() {
         this.input = input;
       }
     }
+    class GetItemCommand extends FakeCommand {}
     class ListTablesCommand extends FakeCommand {}
     class ListTagsOfResourceCommand extends FakeCommand {}
     class QueryCommand extends FakeCommand {}
@@ -105,6 +106,11 @@ async function runTests() {
       async send(cmd: any) {
         if (cmd instanceof ListTablesCommand) {
           return { TableNames: ['UserProfile-abc123-NONE'] };
+        }
+        if (cmd instanceof GetItemCommand) {
+          const id = cmd.input.Key?.id?.S;
+          const found = profiles.find((p) => p.id === id || p.cognitoSub.S === id);
+          return { Item: found };
         }
         if (cmd instanceof QueryCommand) {
           const sub = cmd.input.ExpressionAttributeValues?.[':sub']?.S;
@@ -121,6 +127,7 @@ async function runTests() {
     const preToken = loadInlineLambda('amplify/functions/pre-token-generation/resource.ts', {
       '@aws-sdk/client-dynamodb': {
         DynamoDBClient,
+        GetItemCommand,
         ListTablesCommand,
         ListTagsOfResourceCommand,
         QueryCommand,
@@ -174,7 +181,79 @@ async function runTests() {
       /deactivated/i
     );
 
-    console.log('✓ Pre-Token Generation claim injection, onboarding, and inactive block passed');
+    // 1e. Cognito V2_0 injects org:<id>:admin into BOTH Access Token & ID Token (required by AppSync)
+    const adminV2Res = await preToken.handler(
+      {
+        version: '2',
+        triggerSource: 'TokenGeneration_RefreshTokens',
+        userName: 'sub-admin-a',
+        request: { userAttributes: { sub: 'sub-admin-a', email: 'admin@orga.com' } },
+      },
+      { invokedFunctionArn: 'arn:aws:lambda:us-east-1:123456789012:function:test' }
+    );
+    const v2Details = adminV2Res.response.claimsAndScopeOverrideDetails;
+    assert.deepStrictEqual(
+      Array.from(v2Details.accessTokenGeneration.groupOverrideDetails.groupsToOverride),
+      ['Admin', 'org:org-a:admin']
+    );
+    assert.deepStrictEqual(
+      Array.from(v2Details.idTokenGeneration.groupOverrideDetails.groupsToOverride),
+      ['Admin', 'org:org-a:admin']
+    );
+    assert.strictEqual(v2Details.accessTokenGeneration.claimsToAddOrOverride.organizationId, 'org-a');
+    assert.strictEqual(v2Details.idTokenGeneration.claimsToAddOrOverride.organizationId, 'org-a');
+
+    // 1f. AUTH_STACK_NAME disambiguates UserProfile tables across multiple sandboxes in the same account
+    class MultiTableDynamoDBClient extends DynamoDBClient {
+      async send(cmd: any) {
+        if (cmd instanceof ListTablesCommand) {
+          return { TableNames: ['UserProfile-wrongstack-NONE', 'UserProfile-rightstack-NONE'] };
+        }
+        if (cmd instanceof ListTagsOfResourceCommand) {
+          const stackName = cmd.input.ResourceArn.includes('rightstack')
+            ? 'amplify-contractorsaas-Karuna-sandbox-4da4af12f8-data7552DF31-XYZ'
+            : 'amplify-contractorsaas-OtherDev-sandbox-9999999999-data-ABC';
+          return { Tags: [{ Key: 'aws:cloudformation:stack-name', Value: stackName }] };
+        }
+        if (cmd instanceof GetItemCommand || cmd instanceof QueryCommand) {
+          assert.strictEqual(cmd.input.TableName, 'UserProfile-rightstack-NONE');
+        }
+        return super.send(cmd);
+      }
+    }
+    const multiTablePreToken = loadInlineLambda(
+      'amplify/functions/pre-token-generation/resource.ts',
+      {
+        '@aws-sdk/client-dynamodb': {
+          DynamoDBClient: MultiTableDynamoDBClient,
+          GetItemCommand,
+          ListTablesCommand,
+          ListTagsOfResourceCommand,
+          QueryCommand,
+          ScanCommand,
+        },
+      },
+      {
+        AUTH_STACK_NAME: 'amplify-contractorsaas-Karuna-sandbox-4da4af12f8-authA98743C5-XYZ',
+        AWS_LAMBDA_FUNCTION_NAME: 'truncated-cfn-fn-name',
+      }
+    );
+    const multiV2 = await multiTablePreToken.handler(
+      {
+        version: '2',
+        userName: 'sub-admin-a',
+        request: { userAttributes: { sub: 'sub-admin-a', email: 'admin@orga.com' } },
+      },
+      { invokedFunctionArn: 'arn:aws:lambda:us-east-1:123456789012:function:truncated-cfn-fn-name' }
+    );
+    assert.deepStrictEqual(
+      Array.from(
+        multiV2.response.claimsAndScopeOverrideDetails.accessTokenGeneration.groupOverrideDetails.groupsToOverride
+      ),
+      ['Admin', 'org:org-a:admin']
+    );
+
+    console.log('✓ Pre-Token Generation V1/V2 claim injection, AUTH_STACK_NAME disambiguation, onboarding, and inactive block passed');
   }
 
   // =========================================================================
@@ -321,12 +400,16 @@ async function runTests() {
         this.input = input;
       }
     }
+    class GetItemCommand extends FakeCmd {}
     class PutItemCommand extends FakeCmd {}
     class UpdateItemCommand extends FakeCmd {}
     class QueryCommand extends FakeCmd {}
     class ScanCommand extends FakeCmd {}
     class DynamoDBClient {
       async send(cmd: any) {
+        if (cmd instanceof GetItemCommand) {
+          return { Item: profileStore[cmd.input.Key.id.S] };
+        }
         if (cmd instanceof PutItemCommand) {
           const id = cmd.input.Item.id.S;
           if (cmd.input.TableName === 'Organization') orgStore[id] = cmd.input.Item;
@@ -380,6 +463,7 @@ async function runTests() {
       {
         '@aws-sdk/client-dynamodb': {
           DynamoDBClient,
+          GetItemCommand,
           PutItemCommand,
           UpdateItemCommand,
           QueryCommand,
@@ -459,7 +543,69 @@ async function runTests() {
     assert.strictEqual(techInviteAttempt.success, false);
     assert.match(techInviteAttempt.error, /Only organization Admins/i);
 
-    console.log('✓ tenant-onboarding bootstrap, invite provisioning, and RBAC checks passed');
+    // 3e. Invite accepts groups delivered via identity.claims['cognito:groups']
+    const inviteViaClaims = await onboarding.handler({
+      info: { fieldName: 'inviteOrganizationUser' },
+      identity: {
+        sub: 'sub-owner-b',
+        claims: { 'cognito:groups': `Admin org:${orgBId}:admin` },
+      },
+      arguments: {
+        email: 'disp2@companyb.com',
+        name: 'Dispatcher B2',
+        role: 'Dispatcher',
+      },
+    });
+    assert.strictEqual(inviteViaClaims.success, true);
+
+    // 3f. bootstrapOrganization surfaces DynamoDB write failures clearly instead of swallowing them
+    class FailingPutDdbClient {
+      async send(cmd: any) {
+        if (cmd?.input?.TableName === 'Organization') {
+          throw new Error('DynamoDB PutItem throttled');
+        }
+        return { Item: undefined, Items: [] };
+      }
+    }
+    const failingOnboarding = loadInlineLambda(
+      'amplify/functions/tenant-onboarding/resource.ts',
+      {
+        '@aws-sdk/client-dynamodb': {
+          DynamoDBClient: FailingPutDdbClient,
+          GetItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
+          PutItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
+          UpdateItemCommand: class { input: any; constructor(i: any) { this.input = i; } },
+          QueryCommand: class { input: any; constructor(i: any) { this.input = i; } },
+          ScanCommand: class { input: any; constructor(i: any) { this.input = i; } },
+        },
+        '@aws-sdk/util-dynamodb': {
+          marshall: (o: any) => o,
+          unmarshall: (o: any) => o,
+        },
+        '@aws-sdk/client-cognito-identity-provider': {
+          CognitoIdentityProviderClient: class { async send() { return {}; } },
+          AdminGetUserCommand: class {},
+          AdminCreateUserCommand: class {},
+          AdminAddUserToGroupCommand: class {},
+          AdminUpdateUserAttributesCommand: class {},
+        },
+      },
+      {
+        ORGANIZATION_TABLE: 'Organization',
+        USER_PROFILE_TABLE: 'UserProfile',
+        TECHNICIAN_TABLE: 'Technician',
+        USER_POOL_ID: 'us-east-1_TestPool',
+      }
+    );
+    const failRes = await failingOnboarding.handler({
+      info: { fieldName: 'bootstrapOrganization' },
+      identity: { sub: 'sub-new-err', claims: { email: 'err@companyc.com' } },
+      arguments: { businessName: 'Company C' },
+    });
+    assert.strictEqual(failRes.success, false);
+    assert.match(failRes.error, /DynamoDB PutItem throttled/i);
+
+    console.log('✓ tenant-onboarding bootstrap, invite provisioning, DDB error surfacing, and RBAC checks passed');
   }
 
   console.log('--- ALL PHASE 3 MULTI-TENANT ISOLATION TESTS PASSED SUCCESSFULLY ---');

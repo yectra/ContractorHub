@@ -669,7 +669,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerygetServiceHistoryauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/cbc63c70f91e2cf04b55c3b188e636a4bf7931755f1ce9224a63a48b5f773b20.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -877,7 +877,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistServiceHistoriesauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/cbc63c70f91e2cf04b55c3b188e636a4bf7931755f1ce9224a63a48b5f773b20.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1107,7 +1107,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationcreateServiceHistoryauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/a1fbded43589ba61a3e872836a8b4de8a832ca8b637744c47726e629cb5ef026.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3016b817068127ca5a82fe47533f2fed28148644f9080ac7184d8fbb99de0949.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1349,7 +1349,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0a012b91c5aef8da7eb7197e1d9b912521e6991efe98fdcad4d7d9bb6d82f6d0.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/6dfdf1874f8ab156c694a1da5406e96e8fcdc4d6784b8e9fc88837dfa2518731.vtl"
     }
    },
    "DependsOn": [
@@ -1571,7 +1571,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/bd43eb2e7085f99bcb5e2f3c80b7f292caaaceac8e6da5bc8bed649618bc08fa.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/78094134eabf0f372096a684b266e79e58845a2493b8788639bf0c52624293e4.vtl"
     }
    },
    "DependsOn": [
@@ -1759,7 +1759,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononCreateServiceHistoryauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/276731f917bdb4c9c90b7a712670076a74f64b4384b5adb6eb947fb8a632e8ee.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1906,7 +1906,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononUpdateServiceHistoryauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/276731f917bdb4c9c90b7a712670076a74f64b4384b5adb6eb947fb8a632e8ee.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2053,7 +2053,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononDeleteServiceHistoryauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/0d548418de8f0bdc5ea11e543f3733ce44a47ec9a38a7cf0f2d2ba88ebbbc30d.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/276731f917bdb4c9c90b7a712670076a74f64b4384b5adb6eb947fb8a632e8ee.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2200,7 +2200,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistServiceHistoriesByOrganizationIdauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/5af4cb6f837fbc6cb52c4581c6aae0483c060962cce8180380d5338ffcb4d8d5.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/cbc63c70f91e2cf04b55c3b188e636a4bf7931755f1ce9224a63a48b5f773b20.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2366,97 +2366,6 @@
    "DeletionPolicy": "Delete",
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ServiceHistory/queryListServiceHistoriesByOrganizationIdResolver"
-   }
-  },
-  "ServiceHistoryOwnerDataResolverFnServiceHistoryOwnerDataResolverFnAppSyncFunction4C0087BE": {
-   "Type": "AWS::AppSync::FunctionConfiguration",
-   "Properties": {
-    "ApiId": {
-     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
-    },
-    "DataSourceName": {
-     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
-    },
-    "FunctionVersion": "2018-05-29",
-    "Name": "ServiceHistoryOwnerDataResolverFn",
-    "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/041534e5fd916595f752318f161512d7c7f83b9f2cf32d0f0be381c12253ff68.vtl"
-    },
-    "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/064303962e481067b44300212516363b99aaee539b6bafaf756fdd83ff0b60f0.vtl"
-    }
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ServiceHistory/ServiceHistoryOwnerDataResolverFn/ServiceHistoryOwnerDataResolverFn.AppSyncFunction"
-   }
-  },
-  "ServiceHistoryownerResolver": {
-   "Type": "AWS::AppSync::Resolver",
-   "Properties": {
-    "ApiId": {
-     "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
-    },
-    "FieldName": "owner",
-    "Kind": "PIPELINE",
-    "PipelineConfig": {
-     "Functions": [
-      {
-       "Fn::GetAtt": [
-        "ServiceHistoryOwnerDataResolverFnServiceHistoryOwnerDataResolverFnAppSyncFunction4C0087BE",
-        "FunctionId"
-       ]
-      }
-     ]
-    },
-    "RequestMappingTemplate": {
-     "Fn::Join": [
-      "",
-      [
-       "$util.qr($ctx.stash.put(\"typeName\", \"ServiceHistory\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"owner\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"NONE\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
-       {
-        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
-       },
-       "\"))\n$util.qr($ctx.stash.put(\"connectionAttributes\", {}))\n\n$util.qr($ctx.stash.put(\"authRole\", \"arn:",
-       {
-        "Ref": "AWS::Partition"
-       },
-       ":sts::",
-       {
-        "Ref": "AWS::AccountId"
-       },
-       ":assumed-role/",
-       {
-        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
-       },
-       "/CognitoIdentityCredentials\"))\n$util.qr($ctx.stash.put(\"unauthRole\", \"arn:",
-       {
-        "Ref": "AWS::Partition"
-       },
-       ":sts::",
-       {
-        "Ref": "AWS::AccountId"
-       },
-       ":assumed-role/",
-       {
-        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
-       },
-       "/CognitoIdentityCredentials\"))\n$util.qr($ctx.stash.put(\"identityPoolId\", \"",
-       {
-        "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
-       },
-       "\"))\n$util.qr($ctx.stash.put(\"adminRoles\", []))\n$util.toJson({})"
-      ]
-     ]
-    },
-    "ResponseMappingTemplate": "$util.toJson($ctx.prev.result)",
-    "TypeName": "ServiceHistory"
-   },
-   "UpdateReplacePolicy": "Delete",
-   "DeletionPolicy": "Delete",
-   "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ServiceHistory/serviceHistoryOwnerResolver"
    }
   },
   "ServiceHistoryTechnicianOwnerDataResolverFnServiceHistoryTechnicianOwnerDataResolverFnAppSyncFunction7A50792A": {

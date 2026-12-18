@@ -40,9 +40,30 @@ export default function OrganizationOnboarding() {
         return;
       }
 
-      // Force Cognito token refresh so Pre-Token Generation injects org:<id>:admin claims
-      await fetchAuthSession({ forceRefresh: true });
+      // Force Cognito token refresh so V2_0 Pre-Token Generation injects org:<id>:admin into Access Token
+      const expectedGroup = `org:${result.organizationId}:admin`;
+      const hasAccessTokenOrgGroup = (sess: Awaited<ReturnType<typeof fetchAuthSession>>): boolean => {
+        const rawAccGroups = sess.tokens?.accessToken?.payload?.['cognito:groups'];
+        const accGroups = Array.isArray(rawAccGroups)
+          ? rawAccGroups.map((g) => String(g).trim())
+          : typeof rawAccGroups === 'string'
+          ? rawAccGroups.split(/[\s,]+/).map((g) => g.trim())
+          : [];
+        return accGroups.includes(expectedGroup);
+      };
+
+      let refreshed = await fetchAuthSession({ forceRefresh: true });
+      if (!hasAccessTokenOrgGroup(refreshed)) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        refreshed = await fetchAuthSession({ forceRefresh: true });
+      }
       await refreshRole();
+      if (refreshed.tokens?.accessToken && !hasAccessTokenOrgGroup(refreshed)) {
+        setError(
+          'Organization created, but your session access token does not yet include your organization admin claim. Please sign out and sign back in.'
+        );
+        return;
+      }
       navigate('/admin', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to initialize organization.');

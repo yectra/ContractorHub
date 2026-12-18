@@ -1,0 +1,63 @@
+## [Start] Authorization Steps. **
+$util.qr($ctx.stash.put("hasAuth", true))
+#set( $isAuthorized = false )
+#set( $primaryFieldMap = {} )
+#if( $util.authType() == "IAM Authorization" )
+  #if( $util.authType() == "IAM Authorization" && $util.isNull($ctx.identity.cognitoIdentityPoolId) && $util.isNull($ctx.identity.cognitoIdentityId) )
+    $util.qr($ctx.stash.put("hasAuth", true))
+    #set( $isAuthorized = true )
+  #else
+$util.unauthorized()
+  #end
+#end
+#if( $util.authType() == "User Pool Authorization" )
+  #if( !$isAuthorized )
+    #set( $authFilter = [] )
+    #set( $role0 = $util.defaultIfNull($ctx.identity.claims.get("cognito:groups"), []) )
+    #if( $util.isString($role0) )
+      #if( $util.isList($util.parseJson($role0)) )
+        #set( $role0 = $util.parseJson($role0) )
+      #else
+        #set( $role0 = [$role0] )
+      #end
+    #end
+    #if( !$role0.isEmpty() )
+      $util.qr($authFilter.add({ "orgAdminGroup": { "in": $role0 } }))
+    #end
+    #set( $role1 = $util.defaultIfNull($ctx.identity.claims.get("cognito:groups"), []) )
+    #if( $util.isString($role1) )
+      #if( $util.isList($util.parseJson($role1)) )
+        #set( $role1 = $util.parseJson($role1) )
+      #else
+        #set( $role1 = [$role1] )
+      #end
+    #end
+    #if( !$role1.isEmpty() )
+      $util.qr($authFilter.add({ "orgTechGroup": { "in": $role1 } }))
+    #end
+    #set( $ownerClaim2 = $util.defaultIfNull($ctx.identity.claims.get("sub"), null) )
+    #set( $currentClaim1 = $util.defaultIfNull($ctx.identity.claims.get("username"), $util.defaultIfNull($ctx.identity.claims.get("cognito:username"), null)) )
+    #if( !$util.isNull($ownerClaim2) && !$util.isNull($currentClaim1) )
+      #set( $ownerClaim2 = "$ownerClaim2::$currentClaim1" )
+      #if( !$util.isNull($ownerClaim2) )
+        $util.qr($authFilter.add({"cognitoSub": { "eq": $ownerClaim2 }}))
+      #end
+    #end
+    #set( $role2_0 = $util.defaultIfNull($ctx.identity.claims.get("sub"), null) )
+    #if( !$util.isNull($role2_0) )
+      $util.qr($authFilter.add({"cognitoSub": { "eq": $role2_0 }}))
+    #end
+    #set( $role2_1 = $util.defaultIfNull($ctx.identity.claims.get("username"), $util.defaultIfNull($ctx.identity.claims.get("cognito:username"), null)) )
+    #if( !$util.isNull($role2_1) )
+      $util.qr($authFilter.add({"cognitoSub": { "eq": $role2_1 }}))
+    #end
+    #if( !$authFilter.isEmpty() )
+      $util.qr($ctx.stash.put("authFilter", { "or": $authFilter }))
+    #end
+  #end
+#end
+#if( !$isAuthorized && $util.isNull($ctx.stash.authFilter) )
+$util.unauthorized()
+#end
+$util.toJson({"version":"2018-05-29","payload":{}})
+## [End] Authorization Steps. **

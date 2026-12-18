@@ -19,6 +19,7 @@ export const tenantOnboarding = defineFunction(
 const crypto = require('node:crypto');
 const {
   DynamoDBClient,
+  GetItemCommand,
   PutItemCommand,
   UpdateItemCommand,
   QueryCommand,
@@ -105,6 +106,17 @@ function pickColor(name) {
 
 async function findProfileBySub(tableName, sub) {
   if (!tableName || !sub) return null;
+  // 1. Strongly consistent primary-key read (bootstrapOrganization writes id = callerSub)
+  try {
+    const direct = await ddb.send(new GetItemCommand({
+      TableName: tableName,
+      Key: { id: { S: sub } },
+      ConsistentRead: true,
+    }));
+    if (direct.Item) return fromAttr(direct.Item);
+  } catch {
+    // Fallback to GSI query
+  }
   try {
     const q = await ddb.send(new QueryCommand({
       TableName: tableName,
@@ -115,15 +127,20 @@ async function findProfileBySub(tableName, sub) {
     }));
     if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);
   } catch {
-    // Fallback to scan
+    // Fallback to paginated scan
   }
-  const s = await ddb.send(new ScanCommand({
-    TableName: tableName,
-    FilterExpression: 'cognitoSub = :sub',
-    ExpressionAttributeValues: { ':sub': { S: sub } },
-    Limit: 1,
-  }));
-  return s.Items && s.Items.length > 0 ? fromAttr(s.Items[0]) : null;
+  let exclusiveStartKey;
+  do {
+    const s = await ddb.send(new ScanCommand({
+      TableName: tableName,
+      FilterExpression: 'cognitoSub = :sub',
+      ExpressionAttributeValues: { ':sub': { S: sub } },
+      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+    }));
+    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);
+    exclusiveStartKey = s.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return null;
 }
 
 async function findProfileByEmail(tableName, email) {
@@ -138,15 +155,20 @@ async function findProfileByEmail(tableName, email) {
     }));
     if (q.Items && q.Items.length > 0) return fromAttr(q.Items[0]);
   } catch {
-    // Fallback to scan
+    // Fallback to paginated scan
   }
-  const s = await ddb.send(new ScanCommand({
-    TableName: tableName,
-    FilterExpression: 'email = :email',
-    ExpressionAttributeValues: { ':email': { S: email } },
-    Limit: 1,
-  }));
-  return s.Items && s.Items.length > 0 ? fromAttr(s.Items[0]) : null;
+  let exclusiveStartKey;
+  do {
+    const s = await ddb.send(new ScanCommand({
+      TableName: tableName,
+      FilterExpression: 'email = :email',
+      ExpressionAttributeValues: { ':email': { S: email } },
+      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+    }));
+    if (s.Items && s.Items.length > 0) return fromAttr(s.Items[0]);
+    exclusiveStartKey = s.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return null;
 }
 
 async function resolveCallerEmail(userPoolId, identity) {
@@ -166,6 +188,31 @@ async function resolveCallerEmail(userPoolId, identity) {
   } catch {
     return '';
   }
+}
+
+function extractIdentityGroups(identity) {
+  if (!identity) return [];
+  const raw = Array.isArray(identity.groups)
+    ? identity.groups
+    : identity.claims && identity.claims['cognito:groups'];
+  if (Array.isArray(raw)) {
+    return raw.map((g) => String(g).trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((g) => String(g).trim()).filter(Boolean);
+        }
+      } catch {
+        // Fall through to delimiter split
+      }
+    }
+    return trimmed.split(/[\\s,]+/).map((g) => g.trim()).filter(Boolean);
+  }
+  return [];
 }
 
 async function handleBootstrapOrganization(event) {
@@ -207,60 +254,74 @@ async function handleBootstrapOrganization(event) {
   const ownerName = String(args.ownerName || '').trim() || callerEmail.split('@')[0] || 'Admin';
   const phone = args.phone ? String(args.phone).trim() : undefined;
 
-  await ddb.send(new PutItemCommand({
-    TableName: orgTable,
-    Item: marshall({
-      id: orgId,
-      __typename: 'Organization',
-      name: businessName,
-      slug: \`\${slugify(businessName)}-\${orgId.slice(0, 6)}\`,
-      ownerSub: callerSub,
-      orgAdminGroup,
-      orgTechGroup,
-      status: 'Active',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    }),
-    ConditionExpression: 'attribute_not_exists(id)',
-  }));
-
-  const profileId = existingProfile ? existingProfile.id : callerSub;
-  if (existingProfile) {
-    await ddb.send(new UpdateItemCommand({
-      TableName: profileTable,
-      Key: { id: { S: profileId } },
-      UpdateExpression: 'SET organizationId = :org, orgAdminGroup = :ag, orgTechGroup = :tg, cognitoSub = :sub, #r = :role, #st = :st, #ua = :ua',
-      ExpressionAttributeNames: { '#r': 'role', '#st': 'status', '#ua': 'updatedAt' },
-      ExpressionAttributeValues: {
-        ':org': { S: orgId },
-        ':ag': { S: orgAdminGroup },
-        ':tg': { S: orgTechGroup },
-        ':sub': { S: callerSub },
-        ':role': { S: 'Admin' },
-        ':st': { S: 'Active' },
-        ':ua': { S: nowIso },
-      },
-    }));
-  } else {
+  try {
     await ddb.send(new PutItemCommand({
-      TableName: profileTable,
+      TableName: orgTable,
       Item: marshall({
-        id: profileId,
-        __typename: 'UserProfile',
-        organizationId: orgId,
+        id: orgId,
+        __typename: 'Organization',
+        name: businessName,
+        slug: \`\${slugify(businessName)}-\${orgId.slice(0, 6)}\`,
+        ownerSub: callerSub,
         orgAdminGroup,
         orgTechGroup,
-        cognitoSub: callerSub,
-        email: callerEmail,
-        name: ownerName,
-        ...(phone ? { phone } : {}),
-        role: 'Admin',
         status: 'Active',
-        permissions: DEFAULT_DISPATCHER_PERMS,
         createdAt: nowIso,
         updatedAt: nowIso,
       }),
+      ConditionExpression: 'attribute_not_exists(id)',
     }));
+  } catch (orgWriteErr) {
+    const msg = orgWriteErr && orgWriteErr.message ? orgWriteErr.message : String(orgWriteErr);
+    console.error('[TenantOnboarding] Failed to write Organization record:', msg);
+    throw new Error(\`Failed to create organization record: \${msg}\`);
+  }
+
+  const profileId = existingProfile ? existingProfile.id : callerSub;
+  try {
+    if (existingProfile) {
+      await ddb.send(new UpdateItemCommand({
+        TableName: profileTable,
+        Key: { id: { S: profileId } },
+        UpdateExpression: 'SET organizationId = :org, orgAdminGroup = :ag, orgTechGroup = :tg, cognitoSub = :sub, email = :em, #nm = :nm, #r = :role, #st = :st, #ua = :ua',
+        ExpressionAttributeNames: { '#nm': 'name', '#r': 'role', '#st': 'status', '#ua': 'updatedAt' },
+        ExpressionAttributeValues: {
+          ':org': { S: orgId },
+          ':ag': { S: orgAdminGroup },
+          ':tg': { S: orgTechGroup },
+          ':sub': { S: callerSub },
+          ':em': { S: callerEmail },
+          ':nm': { S: ownerName },
+          ':role': { S: 'Admin' },
+          ':st': { S: 'Active' },
+          ':ua': { S: nowIso },
+        },
+      }));
+    } else {
+      await ddb.send(new PutItemCommand({
+        TableName: profileTable,
+        Item: marshall({
+          id: profileId,
+          __typename: 'UserProfile',
+          organizationId: orgId,
+          orgAdminGroup,
+          orgTechGroup,
+          cognitoSub: callerSub,
+          email: callerEmail,
+          name: ownerName,
+          ...(phone ? { phone } : {}),
+          role: 'Admin',
+          status: 'Active',
+          permissions: DEFAULT_DISPATCHER_PERMS,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }),
+      }));
+    }
+  } catch (profileWriteErr) {
+    const msg = profileWriteErr && profileWriteErr.message ? profileWriteErr.message : String(profileWriteErr);
+    console.error('[TenantOnboarding] Failed to persist UserProfile for organization:', msg);
+    throw new Error(\`Failed to persist your admin UserProfile: \${msg}\`);
   }
 
   if (userPoolId) {
@@ -299,31 +360,60 @@ async function handleInviteOrganizationUser(event) {
   const args = event.arguments || {};
   const identity = event.identity || {};
   const callerSub = identity.sub;
-  const callerGroups = Array.isArray(identity.groups) ? identity.groups : [];
+  const callerGroups = extractIdentityGroups(identity);
 
   if (!callerSub) {
     return { success: false, error: 'Authentication required.' };
   }
 
-  // Verify caller is an active Admin/Dispatcher of their organization
-  const callerProfile = await findProfileBySub(profileTable, callerSub);
+  // Verify caller is an active Admin/Dispatcher of their organization (by sub, then email fallback)
+  let callerProfile = await findProfileBySub(profileTable, callerSub);
+  if (!callerProfile) {
+    const callerEmail = await resolveCallerEmail(userPoolId, identity);
+    if (callerEmail) {
+      callerProfile = await findProfileByEmail(profileTable, callerEmail);
+      if (callerProfile && callerProfile.id && !callerProfile.cognitoSub) {
+        try {
+          await ddb.send(new UpdateItemCommand({
+            TableName: profileTable,
+            Key: { id: { S: callerProfile.id } },
+            UpdateExpression: 'SET cognitoSub = :sub, updatedAt = :ua',
+            ExpressionAttributeValues: {
+              ':sub': { S: callerSub },
+              ':ua': { S: new Date().toISOString() },
+            },
+          }));
+          callerProfile.cognitoSub = callerSub;
+        } catch {
+          // Non-blocking self-heal
+        }
+      }
+    }
+  }
   if (!callerProfile || !callerProfile.organizationId || callerProfile.status === 'Inactive') {
-    return { success: false, error: 'Caller is not associated with an active organization.' };
+    return {
+      success: false,
+      error: 'Caller is not associated with an active organization. Refresh your session or complete organization onboarding first.',
+    };
   }
 
   const callerOrgId = callerProfile.organizationId;
   const expectedAdminGroup = \`org:\${callerOrgId}:admin\`;
-  const isAuthorizedAdmin =
-    (callerProfile.role === 'Admin' || callerProfile.role === 'Dispatcher') &&
-    callerGroups.includes(expectedAdminGroup);
-
-  if (!isAuthorizedAdmin) {
+  const hasAdminRole = callerProfile.role === 'Admin' || callerProfile.role === 'Dispatcher';
+  const hasAdminClaim = callerGroups.includes(expectedAdminGroup);
+  if (!hasAdminRole) {
     return { success: false, error: 'Only organization Admins/Dispatchers can invite users.' };
+  }
+  if (!hasAdminClaim) {
+    return {
+      success: false,
+      error: 'Your session token does not yet include your organization admin claim. Please refresh the page or sign out and back in.',
+    };
   }
 
   const cleanEmail = String(args.email || '').trim().toLowerCase();
   const cleanName = String(args.name || '').trim();
-  const cleanPhone = args.phone ? String(args.phone).trim() : undefined;
+  const cleanPhone = args.phone && String(args.phone).trim() ? String(args.phone).trim() : undefined;
   const requestedRole = String(args.role || 'Technician').trim();
   const targetRole =
     requestedRole === 'Admin' || requestedRole === 'Dispatcher' ? requestedRole : 'Technician';

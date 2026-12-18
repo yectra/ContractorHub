@@ -1,0 +1,103 @@
+## [Start] Authorization Steps. **
+$util.qr($ctx.stash.put("hasAuth", true))
+#set( $isAuthorized = false )
+#set( $primaryFieldMap = {} )
+#if( $util.authType() == "IAM Authorization" )
+  #if( $util.authType() == "IAM Authorization" && $util.isNull($ctx.identity.cognitoIdentityPoolId) && $util.isNull($ctx.identity.cognitoIdentityId) )
+    $util.qr($ctx.stash.put("hasAuth", true))
+    #set( $isAuthorized = true )
+  #else
+$util.unauthorized()
+  #end
+#end
+#if( $util.authType() == "User Pool Authorization" )
+  #if( !$isAuthorized )
+    #set( $authFilter = [] )
+    #set( $role0 = $util.defaultIfNull($ctx.identity.claims.get("cognito:groups"), []) )
+    #if( $util.isString($role0) )
+      #if( $util.isList($util.parseJson($role0)) )
+        #set( $role0 = $util.parseJson($role0) )
+      #else
+        #set( $role0 = [$role0] )
+      #end
+    #end
+    #if( !$role0.isEmpty() )
+      $util.qr($authFilter.add({ "orgAdminGroup": { "in": $role0 } }))
+    #end
+    #set( $role1 = $util.defaultIfNull($ctx.identity.claims.get("cognito:groups"), []) )
+    #if( $util.isString($role1) )
+      #if( $util.isList($util.parseJson($role1)) )
+        #set( $role1 = $util.parseJson($role1) )
+      #else
+        #set( $role1 = [$role1] )
+      #end
+    #end
+    #if( !$role1.isEmpty() )
+      $util.qr($authFilter.add({ "orgTechGroup": { "in": $role1 } }))
+    #end
+    #if( !$authFilter.isEmpty() )
+      $util.qr($ctx.stash.put("authFilter", { "or": $authFilter }))
+    #end
+  #end
+  #set( $cognitoSubClaim = $util.defaultIfNull($ctx.identity.claims.get("sub"), null) )
+  #set( $currentClaim1 = $util.defaultIfNull($ctx.identity.claims.get("username"), $util.defaultIfNull($ctx.identity.claims.get("cognito:username"), null)) )
+  #if( !$util.isNull($cognitoSubClaim) && !$util.isNull($currentClaim1) )
+    #set( $cognitoSubClaim = "$cognitoSubClaim::$currentClaim1" )
+    #set( $ownerClaimsList0 = [] )
+    $util.qr($ownerClaimsList0.add($util.defaultIfNull($ctx.identity.claims.get("sub"), null)))
+    $util.qr($ownerClaimsList0.add($util.defaultIfNull($ctx.identity.claims.get("username"), $util.defaultIfNull($ctx.identity.claims.get("cognito:username"), null))))
+    #if( $util.isString($cognitoSubClaim) )
+      #if( $util.isList($util.parseJson($cognitoSubClaim)) )
+        #set( $cognitoSubClaim = $util.parseJson($cognitoSubClaim) )
+      #else
+        #set( $cognitoSubClaim = [$cognitoSubClaim] )
+      #end
+    #end
+    $util.qr($ownerClaimsList0.addAll($cognitoSubClaim))
+    #if( !$util.isNull($ctx.args.cognitoSub) )
+      #if( $util.isString($ctx.args.cognitoSub) )
+        #set( $cognitoSubCondition = (($cognitoSubClaim == $ctx.args.cognitoSub) || $ownerClaimsList0.contains($ctx.args.cognitoSub)) )
+      #else
+        #set( $cognitoSubCondition = ($cognitoSubClaim == $util.defaultIfNull($ctx.args.cognitoSub.get("eq"), null) || $ownerClaimsList0.contains($util.defaultIfNull($ctx.args.cognitoSub.get("eq"), null))) )
+        #if( !$cognitoSubCondition )
+          #set( $entityValues = 0 )
+          #foreach( $argEntity in $ctx.args.cognitoSub.get("eq") )
+            #if( $ownerClaimsList0.contains($argEntity) )
+              #set( $entityValues = $entityValues + 1 )
+            #end
+          #end
+          #if( $entityValues == $ctx.args.cognitoSub.get("eq").size() )
+            #set( $cognitoSubCondition = true )
+          #end
+        #end
+      #end
+      #if( $cognitoSubCondition )
+        #set( $isAuthorized = true )
+        $util.qr($ctx.stash.put("authFilter", null))
+      #end
+    #else
+      $util.qr($primaryFieldMap.put("cognitoSub", $ownerClaimsList0))
+    #end
+  #end
+  #if( !$isAuthorized && $util.isNull($ctx.stash.authFilter) && !$primaryFieldMap.isEmpty() )
+    #set( $sortKeyFields = [] )
+    #foreach( $entry in $primaryFieldMap.entrySet() )
+      #if( $sortKeyFields.contains($entry.key) )
+        #set( $entryVal = $entry.value )
+        #set( $lastIdx = $entryVal.size() - 1 )
+        #set( $lastItem = $entryVal.get($lastIdx) )
+        $util.qr($ctx.args.put($entry.key, {
+  "eq": $lastItem
+}))
+      #else
+        $util.qr($ctx.args.put($entry.key, $entry.value))
+      #end
+      #set( $isAuthorized = true )
+    #end
+  #end
+#end
+#if( !$isAuthorized && $util.isNull($ctx.stash.authFilter) )
+$util.unauthorized()
+#end
+$util.toJson({"version":"2018-05-29","payload":{}})
+## [End] Authorization Steps. **

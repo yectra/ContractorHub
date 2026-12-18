@@ -765,7 +765,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerygetUserProfileauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/981ea2980751253ada9c8750bc0ae639f4ae4cb3352fae94c3635420a1c04740.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -973,7 +973,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistUserProfilesauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/981ea2980751253ada9c8750bc0ae639f4ae4cb3352fae94c3635420a1c04740.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1203,7 +1203,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "MutationcreateUserProfileauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/b9aea434ea276bef696b6c79f668a79a9d466a56821f7137a99bb51d36ffc5a6.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/c223da466f44223314ef162a90116afa0dc614f12850fbe4b5b0dbc2cff061a4.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -1445,7 +1445,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/55e093d6b126d8135385cbcec4c70c09f605f171229b41d870ab0bfb9464c868.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/93ffb313b5fc59be07f69ae04447cf7f7d7d9a4c6efa7c1a0b9a78107e49e181.vtl"
     }
    },
    "DependsOn": [
@@ -1667,7 +1667,7 @@
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/1f5fed297da9c32ae3af922bf3a38ccf23b956078887d16891ec06c20c64722c.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/32d0bc768fc5bf1fb6a04842e6818044269b1f8bb858cdb039477926b17cafe8.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/78094134eabf0f372096a684b266e79e58845a2493b8788639bf0c52624293e4.vtl"
     }
    },
    "DependsOn": [
@@ -1855,7 +1855,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononCreateUserProfileauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f19bdcc6792774526f7d6b3e16c6733cf7d1a641bca5973471a0e2b3788ffa7f.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2002,7 +2002,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononUpdateUserProfileauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f19bdcc6792774526f7d6b3e16c6733cf7d1a641bca5973471a0e2b3788ffa7f.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2149,7 +2149,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "SubscriptiononDeleteUserProfileauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/3b18ccdfafd0eeb510f4ef9364ad7e370b07cb8a4dda7d46cbd97eb343e1ce2f.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f19bdcc6792774526f7d6b3e16c6733cf7d1a641bca5973471a0e2b3788ffa7f.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2296,7 +2296,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistUserProfilesByOrganizationIdauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/981ea2980751253ada9c8750bc0ae639f4ae4cb3352fae94c3635420a1c04740.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2476,7 +2476,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistUserProfilesByCognitoSubauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/724c175b795b4ecb7ae9fb7a65a946515fc2393254fbf72beb8c63f6d7692207.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2656,7 +2656,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistUserProfileByEmailauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/981ea2980751253ada9c8750bc0ae639f4ae4cb3352fae94c3635420a1c04740.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -2836,7 +2836,7 @@
     "FunctionVersion": "2018-05-29",
     "Name": "QuerylistUserProfileByRoleauth0Function",
     "RequestMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4929c87061ec2bae54428420b69d9ad72b153734e9aaa5b021946b4ace54ea2c.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/981ea2980751253ada9c8750bc0ae639f4ae4cb3352fae94c3635420a1c04740.vtl"
     },
     "ResponseMappingTemplate": "$util.toJson({})"
    },
@@ -3004,7 +3004,7 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/queryListUserProfileByRoleResolver"
    }
   },
-  "UserProfileOwnerDataResolverFnUserProfileOwnerDataResolverFnAppSyncFunction23A35218": {
+  "UserProfileCognitoSubDataResolverFnUserProfileCognitoSubDataResolverFnAppSyncFunction3127D444": {
    "Type": "AWS::AppSync::FunctionConfiguration",
    "Properties": {
     "ApiId": {
@@ -3014,33 +3014,33 @@
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
     },
     "FunctionVersion": "2018-05-29",
-    "Name": "UserProfileOwnerDataResolverFn",
+    "Name": "UserProfileCognitoSubDataResolverFn",
     "RequestMappingTemplateS3Location": {
      "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/041534e5fd916595f752318f161512d7c7f83b9f2cf32d0f0be381c12253ff68.vtl"
     },
     "ResponseMappingTemplateS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/064303962e481067b44300212516363b99aaee539b6bafaf756fdd83ff0b60f0.vtl"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/bfd6f4875ffcd4eaea61bb826fba143bab1fd41a5933e114a7ce57e539b89aa2.vtl"
     }
    },
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/UserProfileOwnerDataResolverFn/UserProfileOwnerDataResolverFn.AppSyncFunction"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/UserProfileCognitoSubDataResolverFn/UserProfileCognitoSubDataResolverFn.AppSyncFunction"
    }
   },
-  "UserProfileownerResolver": {
+  "UserProfilecognitoSubResolver": {
    "Type": "AWS::AppSync::Resolver",
    "Properties": {
     "ApiId": {
      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
     },
-    "FieldName": "owner",
+    "FieldName": "cognitoSub",
     "Kind": "PIPELINE",
     "PipelineConfig": {
      "Functions": [
       {
        "Fn::GetAtt": [
-        "UserProfileOwnerDataResolverFnUserProfileOwnerDataResolverFnAppSyncFunction23A35218",
+        "UserProfileCognitoSubDataResolverFnUserProfileCognitoSubDataResolverFnAppSyncFunction3127D444",
         "FunctionId"
        ]
       }
@@ -3050,7 +3050,7 @@
      "Fn::Join": [
       "",
       [
-       "$util.qr($ctx.stash.put(\"typeName\", \"UserProfile\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"owner\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"NONE\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
+       "$util.qr($ctx.stash.put(\"typeName\", \"UserProfile\"))\n$util.qr($ctx.stash.put(\"fieldName\", \"cognitoSub\"))\n$util.qr($ctx.stash.put(\"conditions\", []))\n$util.qr($ctx.stash.put(\"metadata\", {}))\n$util.qr($ctx.stash.metadata.put(\"dataSourceType\", \"NONE\"))\n$util.qr($ctx.stash.metadata.put(\"apiId\", \"",
        {
         "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
        },
@@ -3092,7 +3092,7 @@
    "UpdateReplacePolicy": "Delete",
    "DeletionPolicy": "Delete",
    "Metadata": {
-    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/userProfileOwnerResolver"
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/UserProfile/userProfileCognitoSubResolver"
    }
   },
   "CDKMetadata": {
@@ -3155,6 +3155,14 @@
       ]
      ]
     }
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataUserProfileUserProfileTableA10D2F9ATableArn": {
+   "Value": {
+    "Fn::GetAtt": [
+     "UserProfileTable",
+     "TableArn"
+    ]
    }
   }
  }

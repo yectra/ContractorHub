@@ -280,7 +280,9 @@ export function useServiceRequests() {
   ) => {
     try {
       const created = await serviceRequestAPI.createServiceRequest(data);
-      setServiceRequests((prev) => [...prev, created!]);
+      if (created) {
+        setServiceRequests((prev) => [...prev.filter((r) => r.id !== created.id), created]);
+      }
 
       if (options?.notifyClient && created) {
         try {
@@ -749,7 +751,9 @@ export function useScheduledJobs() {
   ) => {
     try {
       const created = await scheduledJobAPI.createScheduledJob(data);
-      setScheduledJobs((prev) => [...prev, created!]);
+      if (created) {
+        setScheduledJobs((prev) => [...prev.filter((j) => j.id !== created.id), created]);
+      }
 
       if (options?.notifyClient && created) {
         try {
@@ -930,7 +934,10 @@ export function useClients() {
   const createClient = async (data: Partial<Schema['Client']['type']>) => {
     try {
       const created = await clientAPI.createClient(data);
-      setClients((prev) => [...prev, created!]);
+      if (!created) {
+        throw new Error('Failed to create client record.');
+      }
+      setClients((prev) => [...prev.filter((c) => c && c.id !== created.id), created]);
       return created;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create client';

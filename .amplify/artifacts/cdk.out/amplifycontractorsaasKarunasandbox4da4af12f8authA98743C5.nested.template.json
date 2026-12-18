@@ -26,6 +26,21 @@
        "postconfirmationlambda195D98D2",
        "Arn"
       ]
+     },
+     "PreTokenGeneration": {
+      "Fn::GetAtt": [
+       "pretokengenerationlambda99F76340",
+       "Arn"
+      ]
+     },
+     "PreTokenGenerationConfig": {
+      "LambdaArn": {
+       "Fn::GetAtt": [
+        "pretokengenerationlambda99F76340",
+        "Arn"
+       ]
+      },
+      "LambdaVersion": "V2_0"
      }
     },
     "Policies": {
@@ -61,6 +76,7 @@
      "amplify:friendly-name": "amplifyAuth",
      "created-by": "amplify"
     },
+    "UserPoolTier": "ESSENTIALS",
     "UsernameAttributes": [
      "email"
     ],
@@ -102,6 +118,30 @@
    "DeletionPolicy": "Delete",
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/amplifyAuth/UserPool/PostConfirmationCognito"
+   }
+  },
+  "amplifyAuthUserPoolPreTokenGenerationCognito9A8E6C20": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "pretokengenerationlambda99F76340",
+      "Arn"
+     ]
+    },
+    "Principal": "cognito-idp.amazonaws.com",
+    "SourceArn": {
+     "Fn::GetAtt": [
+      "amplifyAuthUserPool4BA7F805",
+      "Arn"
+     ]
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/amplifyAuth/UserPool/PreTokenGenerationCognito"
    }
   },
   "amplifyAuthUserPoolAppClient2626C6F8": {
@@ -587,7 +627,7 @@
    "Type": "AWS::Lambda::Function",
    "Properties": {
     "Code": {
-     "ZipFile": "\nconst {\n  AdminAddUserToGroupCommand,\n  CognitoIdentityProviderClient,\n} = require('@aws-sdk/client-cognito-identity-provider');\n\nconst cognitoClient = new CognitoIdentityProviderClient({});\nconst roleCanonicalMap = {\n  admin: 'Admin',\n  dispatcher: 'Dispatcher',\n  dispatch: 'Dispatcher',\n  technician: 'Technician',\n  tech: 'Technician',\n};\n\nexports.handler = async (event) => {\n  const rawRole = event.request?.userAttributes?.['custom:role'];\n  const canonicalRole =\n    typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined;\n\n  if (!canonicalRole) {\n    console.warn(\n      `User ${event.userName} does not have a valid custom:role. ` +\n        `Received: ${rawRole ?? 'undefined'}`\n    );\n    return event;\n  }\n\n  await cognitoClient.send(\n    new AdminAddUserToGroupCommand({\n      UserPoolId: event.userPoolId,\n      Username: event.userName,\n      GroupName: canonicalRole,\n    })\n  );\n\n  console.log(\n    `Successfully added user ${event.userName} to group ${canonicalRole}`\n  );\n\n  return event;\n};\n"
+     "ZipFile": "\nconst {\n  AdminAddUserToGroupCommand,\n  CognitoIdentityProviderClient,\n} = require('@aws-sdk/client-cognito-identity-provider');\n\nconst cognitoClient = new CognitoIdentityProviderClient({});\nconst roleCanonicalMap = {\n  admin: 'Admin',\n  dispatcher: 'Dispatcher',\n  dispatch: 'Dispatcher',\n  technician: 'Technician',\n  tech: 'Technician',\n};\n\nexports.handler = async (event) => {\n  const rawRole = event.request?.userAttributes?.['custom:role'];\n  // Preserve sign-up flow while avoiding insecure domain-based privilege escalation;\n  // default unspecified sign-ups safely to Technician (tenant scope is controlled by Pre-Token).\n  const canonicalRole =\n    (typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined) ||\n    'Technician';\n\n  await cognitoClient.send(\n    new AdminAddUserToGroupCommand({\n      UserPoolId: event.userPoolId,\n      Username: event.userName,\n      GroupName: canonicalRole,\n    })\n  );\n\n  console.log(\n    `Successfully added user ${event.userName} to group ${canonicalRole}`\n  );\n\n  return event;\n};\n"
     },
     "Environment": {
      "Variables": {
@@ -624,6 +664,132 @@
    "DeletionPolicy": "Delete",
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/post-confirmation-lambda/Resource"
+   }
+  },
+  "pretokengenerationlambdaServiceRoleD2401576": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/pre-token-generation-lambda/ServiceRole/Resource"
+   }
+  },
+  "pretokengenerationlambdaServiceRoleDefaultPolicy6A75D38B": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:ListTables",
+        "dynamodb:ListTagsOfResource",
+        "dynamodb:Query",
+        "dynamodb:Scan",
+        "dynamodb:GetItem"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "pretokengenerationlambdaServiceRoleDefaultPolicy6A75D38B",
+    "Roles": [
+     {
+      "Ref": "pretokengenerationlambdaServiceRoleD2401576"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/pre-token-generation-lambda/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "pretokengenerationlambda99F76340": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "\nconst {\n  DynamoDBClient,\n  GetItemCommand,\n  ListTablesCommand,\n  ListTagsOfResourceCommand,\n  QueryCommand,\n  ScanCommand,\n} = require('@aws-sdk/client-dynamodb');\n\nconst ddb = new DynamoDBClient({});\nlet cachedUserProfileTable = process.env.USER_PROFILE_TABLE || null;\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction extractAmplifyStackPrefix() {\n  const authStackName = process.env.AUTH_STACK_NAME || '';\n  if (authStackName) {\n    // Nested auth stack names start with \"<rootStackName>-auth<hash>...\"\n    const authIdx = authStackName.lastIndexOf('-auth');\n    if (authIdx > 0) {\n      return authStackName.slice(0, authIdx);\n    }\n  }\n  const fnName = process.env.AWS_LAMBDA_FUNCTION_NAME || '';\n  const match = fnName.match(/^(amplify-[a-zA-Z0-9-]+-[a-z0-9]{6,12})-/);\n  return match ? match[1] : null;\n}\n\nasync function resolveUserProfileTableName(lambdaContext) {\n  if (cachedUserProfileTable) return cachedUserProfileTable;\n\n  const candidates = [];\n  let exclusiveStartTableName;\n  do {\n    const res = await ddb.send(new ListTablesCommand({ ExclusiveStartTableName: exclusiveStartTableName }));\n    for (const t of res.TableNames || []) {\n      if (/^UserProfile-[A-Za-z0-9]+-NONE$/.test(t)) {\n        candidates.push(t);\n      }\n    }\n    exclusiveStartTableName = res.LastEvaluatedTableName;\n  } while (exclusiveStartTableName);\n\n  if (candidates.length === 1) {\n    cachedUserProfileTable = candidates[0];\n    return cachedUserProfileTable;\n  }\n\n  const stackPrefix = extractAmplifyStackPrefix();\n  const region = process.env.AWS_REGION || 'us-east-1';\n  if (candidates.length > 1 && stackPrefix) {\n    const fnArn = (lambdaContext && lambdaContext.invokedFunctionArn) || process.env.AWS_LAMBDA_FUNCTION_ARN || '';\n    const accountIdMatch = fnArn.match(/:(\\d{12}):/);\n    for (const tableName of candidates) {\n      try {\n        if (!accountIdMatch) break;\n        const arn = `arn:aws:dynamodb:${region}:${accountIdMatch[1]}:table/${tableName}`;\n        const tagsRes = await ddb.send(new ListTagsOfResourceCommand({ ResourceArn: arn }));\n        const stackTag = (tagsRes.Tags || []).find((tag) => tag.Key === 'aws:cloudformation:stack-name');\n        if (stackTag && typeof stackTag.Value === 'string' && stackTag.Value.startsWith(stackPrefix)) {\n          cachedUserProfileTable = tableName;\n          return cachedUserProfileTable;\n        }\n      } catch {\n        // Ignore tag lookup failures and continue checking\n      }\n    }\n  }\n\n  if (candidates.length > 0) {\n    console.warn('[PreToken] Falling back to first UserProfile candidate table:', {\n      selected: candidates[0],\n      candidateCount: candidates.length,\n      stackPrefix,\n    });\n    cachedUserProfileTable = candidates[0];\n  } else {\n    console.error('[PreToken] No UserProfile DynamoDB table found in account/region.');\n  }\n  return cachedUserProfileTable;\n}\n\nasync function findUserProfile(tableName, sub, email) {\n  if (!tableName) return null;\n\n  // 1. Strongly consistent primary-key lookup (bootstrapOrganization & inviteOrganizationUser use id=sub)\n  if (sub) {\n    try {\n      const direct = await ddb.send(new GetItemCommand({\n        TableName: tableName,\n        Key: { id: { S: sub } },\n        ConsistentRead: true,\n      }));\n      if (direct.Item) {\n        return fromAttr(direct.Item);\n      }\n    } catch (err) {\n      console.warn('[PreToken] GetItem by id fallback:', err && err.message ? err.message : err);\n    }\n\n    try {\n      const bySub = await ddb.send(new QueryCommand({\n        TableName: tableName,\n        IndexName: 'userProfilesByCognitoSub',\n        KeyConditionExpression: 'cognitoSub = :sub',\n        ExpressionAttributeValues: { ':sub': { S: sub } },\n        Limit: 1,\n      }));\n      if (bySub.Items && bySub.Items.length > 0) {\n        return fromAttr(bySub.Items[0]);\n      }\n    } catch (err) {\n      console.warn('[PreToken] userProfilesByCognitoSub query fallback:', err && err.message ? err.message : err);\n    }\n  }\n\n  if (email) {\n    try {\n      const byEmail = await ddb.send(new QueryCommand({\n        TableName: tableName,\n        IndexName: 'userProfilesByEmail',\n        KeyConditionExpression: 'email = :email',\n        ExpressionAttributeValues: { ':email': { S: email } },\n        Limit: 1,\n      }));\n      if (byEmail.Items && byEmail.Items.length > 0) {\n        return fromAttr(byEmail.Items[0]);\n      }\n    } catch (err) {\n      console.warn('[PreToken] userProfilesByEmail query fallback:', err && err.message ? err.message : err);\n    }\n  }\n\n  // Paginated scan fallback without Limit (DynamoDB Limit applies before FilterExpression)\n  const filterParts = [];\n  const exprVals = {};\n  if (sub) {\n    filterParts.push('cognitoSub = :sub');\n    exprVals[':sub'] = { S: sub };\n  }\n  if (email) {\n    filterParts.push('email = :email');\n    exprVals[':email'] = { S: email };\n  }\n  if (filterParts.length === 0) return null;\n\n  let exclusiveStartKey;\n  do {\n    const scanRes = await ddb.send(new ScanCommand({\n      TableName: tableName,\n      FilterExpression: filterParts.join(' OR '),\n      ExpressionAttributeValues: exprVals,\n      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),\n    }));\n    if (scanRes.Items && scanRes.Items.length > 0) {\n      return fromAttr(scanRes.Items[0]);\n    }\n    exclusiveStartKey = scanRes.LastEvaluatedKey;\n  } while (exclusiveStartKey);\n\n  return null;\n}\n\nfunction buildTokenOverrideResponse(event, claimsToAddOrOverride, groupsToOverride) {\n  const versionNum = Number(event && event.version ? event.version : '1');\n  if (versionNum >= 2) {\n    // V2_0 populates both Access Token (AppSync GraphQL auth) and ID Token claims\n    return {\n      claimsAndScopeOverrideDetails: {\n        idTokenGeneration: {\n          claimsToAddOrOverride,\n          groupOverrideDetails: {\n            groupsToOverride,\n          },\n        },\n        accessTokenGeneration: {\n          claimsToAddOrOverride,\n          groupOverrideDetails: {\n            groupsToOverride,\n          },\n        },\n      },\n    };\n  }\n  return {\n    claimsOverrideDetails: {\n      claimsToAddOrOverride,\n      groupOverrideDetails: {\n        groupsToOverride,\n      },\n    },\n  };\n}\n\nexports.handler = async (event, context) => {\n  const attrs = (event.request && event.request.userAttributes) || {};\n  const sub = attrs.sub || event.userName || '';\n  const email = typeof attrs.email === 'string' ? attrs.email.trim().toLowerCase() : '';\n\n  let tableName = null;\n  let profile = null;\n  try {\n    tableName = await resolveUserProfileTableName(context);\n    profile = await findUserProfile(tableName, sub, email);\n  } catch (err) {\n    console.error('[PreToken] Failed to query UserProfile:', err);\n  }\n\n  if (profile && profile.status === 'Inactive') {\n    throw new Error('Your account has been deactivated. Contact your organization administrator.');\n  }\n\n  const orgId = profile && typeof profile.organizationId === 'string' && profile.organizationId.trim()\n    ? profile.organizationId.trim()\n    : null;\n\n  if (!profile || !orgId) {\n    console.warn('[PreToken] UserProfile missing or lacks organizationId; issuing onboarding-only claims.', {\n      sub: sub || null,\n      email: email || null,\n      tableName: tableName || null,\n      profileFound: Boolean(profile),\n      triggerSource: event && event.triggerSource ? event.triggerSource : null,\n      version: event && event.version ? event.version : '1',\n    });\n    // User is authenticated but has not joined or created an organization yet.\n    // Clear groups so AppSync rejects all tenant model access until onboarding completes.\n    event.response = buildTokenOverrideResponse(\n      event,\n      {\n        needsOnboarding: 'true',\n        orgStatus: profile && profile.status ? String(profile.status) : 'Pending',\n      },\n      []\n    );\n    return event;\n  }\n\n  const rawRole = String(profile.role || 'Technician').trim();\n  const isDispatcherOrAdmin = rawRole === 'Admin' || rawRole === 'Dispatcher';\n  const baseGroup = rawRole === 'Admin' ? 'Admin' : rawRole === 'Dispatcher' ? 'Dispatcher' : 'Technician';\n  const tenantGroup = isDispatcherOrAdmin\n    ? `org:${orgId}:admin`\n    : `org:${orgId}:tech`;\n\n  event.response = buildTokenOverrideResponse(\n    event,\n    {\n      organizationId: orgId,\n      'custom:organizationId': orgId,\n      orgRole: baseGroup,\n      orgStatus: String(profile.status || 'Active'),\n      needsOnboarding: 'false',\n    },\n    [baseGroup, tenantGroup]\n  );\n\n  return event;\n};\n"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_NODEJS_CONNECTION_REUSE_ENABLED": "1",
+      "AUTH_STACK_NAME": {
+       "Ref": "AWS::StackName"
+      },
+      "AMPLIFY_SSM_ENV_CONFIG": "{}"
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "pretokengenerationlambdaServiceRoleD2401576",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs20.x",
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "pre-token-generation-lambda"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "DependsOn": [
+    "pretokengenerationlambdaServiceRoleDefaultPolicy6A75D38B",
+    "pretokengenerationlambdaServiceRoleD2401576"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/pre-token-generation-lambda/Resource"
    }
   },
   "AMPLIFYAUTHUSERPOOLIDParameterCC466CA3": {
@@ -972,6 +1138,19 @@
   "amplifycontractorsaasKarunasandbox4da4af12f8authpostconfirmationlambda920AAC2FRef": {
    "Value": {
     "Ref": "postconfirmationlambda195D98D2"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8authpretokengenerationlambda55D603ADRef": {
+   "Value": {
+    "Ref": "pretokengenerationlambda99F76340"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthUserPool69B51D66Arn": {
+   "Value": {
+    "Fn::GetAtt": [
+     "amplifyAuthUserPool4BA7F805",
+     "Arn"
+    ]
    }
   },
   "amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {

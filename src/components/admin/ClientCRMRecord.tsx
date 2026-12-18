@@ -346,8 +346,10 @@ export default function ClientCRMRecord(): React.JSX.Element {
       setTimeout(() => setSuccessAlert(null), 4000);
     } catch (err: unknown) {
       console.error('Error creating client:', err);
-      setErrorAlert('Failed to create client.');
-      setTimeout(() => setErrorAlert(null), 4000);
+      const message =
+        err instanceof Error && err.message ? err.message : 'Failed to create client.';
+      setErrorAlert(message);
+      setTimeout(() => setErrorAlert(null), 5000);
       throw err;
     }
   };
