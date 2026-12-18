@@ -67,6 +67,13 @@ export const schemaCapabilities = {
       (outputs as any)?.data?.model_introspection?.nonModels?.TransitionJobStatusReturnType
   ),
   hasUserProfile: Boolean(introspectionModels?.UserProfile),
+  hasOrganization: Boolean(introspectionModels?.Organization),
+  hasTenantFields: Boolean(introspectionModels?.Client?.fields?.organizationId),
+  hasTenantOnboardingMutations: Boolean(
+    introspectionMutations?.bootstrapOrganization ||
+      introspectionMutations?.inviteOrganizationUser
+  ),
+  userProfileHasCognitoSub: Boolean(introspectionModels?.UserProfile?.fields?.cognitoSub),
   hasJobChecklistItem: Boolean(introspectionModels?.JobChecklistItem),
   hasJobAttachment: Boolean(introspectionModels?.JobAttachment),
   hasJobComment: Boolean(introspectionModels?.JobComment),
@@ -115,12 +122,108 @@ function broadcastJobSync(detail?: Record<string, unknown>) {
   }
 }
 
+export interface ActiveTenantContext {
+  organizationId: string | null;
+  userSub: string | null;
+  role: ActorRole | null;
+}
+
+const activeTenantContext: ActiveTenantContext = {
+  organizationId: null,
+  userSub: null,
+  role: null,
+};
+
+export function setActiveTenantContext(next: Partial<ActiveTenantContext>): void {
+  if ('organizationId' in next) {
+    activeTenantContext.organizationId =
+      typeof next.organizationId === 'string' && next.organizationId.trim()
+        ? next.organizationId.trim()
+        : null;
+  }
+  if ('userSub' in next) {
+    activeTenantContext.userSub =
+      typeof next.userSub === 'string' && next.userSub.trim() ? next.userSub.trim() : null;
+  }
+  if ('role' in next) {
+    activeTenantContext.role = next.role ?? null;
+  }
+}
+
+export function clearActiveTenantContext(): void {
+  activeTenantContext.organizationId = null;
+  activeTenantContext.userSub = null;
+  activeTenantContext.role = null;
+}
+
+export function getActiveTenantContext(): ActiveTenantContext {
+  return { ...activeTenantContext };
+}
+
+function resolveTenantContext(override?: Partial<ActiveTenantContext>): ActiveTenantContext {
+  return {
+    organizationId:
+      override?.organizationId !== undefined
+        ? override.organizationId
+        : activeTenantContext.organizationId,
+    userSub: override?.userSub !== undefined ? override.userSub : activeTenantContext.userSub,
+    role: override?.role !== undefined ? override.role : activeTenantContext.role,
+  };
+}
+
+function tenantStorageKey(baseKey: string, orgIdOverride?: string | null): string {
+  const orgId =
+    orgIdOverride !== undefined ? orgIdOverride : activeTenantContext.organizationId;
+  return orgId ? `org_${orgId}_${baseKey}` : baseKey;
+}
+
+function buildTenantGroupFields(orgId?: string | null): Record<string, string> {
+  const resolvedOrgId = orgId ?? activeTenantContext.organizationId;
+  if (!resolvedOrgId) return {};
+  return {
+    organizationId: resolvedOrgId,
+    orgAdminGroup: `org:${resolvedOrgId}:admin`,
+    orgTechGroup: `org:${resolvedOrgId}:tech`,
+  };
+}
+
+function applyTenantFieldsForCreate<T extends Record<string, any>>(payload: T): T {
+  const next: Record<string, any> = { ...payload };
+  const tenantFields = buildTenantGroupFields(next.organizationId);
+  if (schemaCapabilities.hasTenantFields) {
+    if (!next.organizationId && tenantFields.organizationId) {
+      next.organizationId = tenantFields.organizationId;
+    }
+    if (!next.orgAdminGroup && tenantFields.orgAdminGroup) {
+      next.orgAdminGroup = tenantFields.orgAdminGroup;
+    }
+    if (!next.orgTechGroup && tenantFields.orgTechGroup) {
+      next.orgTechGroup = tenantFields.orgTechGroup;
+    }
+  } else {
+    delete next.organizationId;
+    delete next.orgAdminGroup;
+    delete next.orgTechGroup;
+  }
+  return next as T;
+}
+
+function filterItemsByTenant<T extends { organizationId?: string | null }>(
+  items: T[],
+  tenant: ActiveTenantContext
+): T[] {
+  if (!tenant.organizationId) return items;
+  return items.filter(
+    (item) => !item.organizationId || item.organizationId === tenant.organizationId
+  );
+}
+
 const SR_SCHEDULED_DATE_MAP_KEY = 'sr_scheduled_date_map';
 
 function readStoredSrScheduledDateMap(): Record<string, string> {
   if (typeof localStorage === 'undefined') return {};
   try {
-    const raw = localStorage.getItem(SR_SCHEDULED_DATE_MAP_KEY);
+    const raw = localStorage.getItem(tenantStorageKey(SR_SCHEDULED_DATE_MAP_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
@@ -147,7 +250,7 @@ function setStoredSrScheduledDate(id: string, scheduledDate?: string | null) {
     } else {
       delete map[id];
     }
-    localStorage.setItem(SR_SCHEDULED_DATE_MAP_KEY, JSON.stringify(map));
+    localStorage.setItem(tenantStorageKey(SR_SCHEDULED_DATE_MAP_KEY), JSON.stringify(map));
   } catch {
     // Ignore storage errors
   }
@@ -159,7 +262,7 @@ function deleteStoredSrScheduledDate(id: string) {
     const map = readStoredSrScheduledDateMap();
     if (id in map) {
       delete map[id];
-      localStorage.setItem(SR_SCHEDULED_DATE_MAP_KEY, JSON.stringify(map));
+      localStorage.setItem(tenantStorageKey(SR_SCHEDULED_DATE_MAP_KEY), JSON.stringify(map));
     }
   } catch {
     // Ignore storage errors
@@ -336,18 +439,19 @@ const MOCK_CLIENTS = [
   }
 ];
 
-// LocalStorage helpers
+// LocalStorage helpers (automatically namespaced by active organizationId)
 const getLocal = <T>(key: string, defaults: T): T => {
-  const data = localStorage.getItem(key);
+  const scopedKey = tenantStorageKey(key);
+  const data = localStorage.getItem(scopedKey);
   if (!data) {
-    localStorage.setItem(key, JSON.stringify(defaults));
+    localStorage.setItem(scopedKey, JSON.stringify(defaults));
     return defaults;
   }
   return JSON.parse(data);
 };
 
 const setLocal = <T>(key: string, val: T) => {
-  localStorage.setItem(key, JSON.stringify(val));
+  localStorage.setItem(tenantStorageKey(key), JSON.stringify(val));
 };
 
 // Subscriber pub-sub for demo mode
@@ -495,26 +599,26 @@ export function populateJobRelations(job: any, serviceRequest?: any): any {
     for (const jId of candidateIds) {
       try {
         if (checklistItems.length === 0) {
-          const cached = localStorage.getItem(`checklist_job_${jId}`);
+          const cached = localStorage.getItem(tenantStorageKey(`checklist_job_${jId}`));
           if (cached) {
             const parsed = JSON.parse(cached);
             if (Array.isArray(parsed)) checklistItems = parsed;
           }
         }
         if (technicianPhotos.length === 0) {
-          const cached = localStorage.getItem(`photos_job_${jId}`);
+          const cached = localStorage.getItem(tenantStorageKey(`photos_job_${jId}`));
           if (cached) {
             const parsed = JSON.parse(cached);
             if (Array.isArray(parsed)) technicianPhotos = parsed;
           }
         }
         if (comments.length === 0) {
-          const cachedComments = localStorage.getItem(`comments_job_${jId}`);
+          const cachedComments = localStorage.getItem(tenantStorageKey(`comments_job_${jId}`));
           if (cachedComments) {
             const parsed = JSON.parse(cachedComments);
             if (Array.isArray(parsed)) comments = parsed;
           } else {
-            const cachedComment = localStorage.getItem(`comment_job_${jId}`);
+            const cachedComment = localStorage.getItem(tenantStorageKey(`comment_job_${jId}`));
             if (cachedComment && cachedComment.trim()) {
               comments = [
                 {
@@ -598,14 +702,65 @@ export function populateJobRelations(job: any, serviceRequest?: any): any {
   };
 }
 
+async function resolveTechnicianCognitoSub(techId?: string | null): Promise<string | undefined> {
+  if (!techId || typeof techId !== 'string' || !techId.trim()) return undefined;
+  try {
+    const tech = await technicianAPI.getTechnician(techId.trim());
+    const sub = (tech as { cognitoSub?: string | null } | null)?.cognitoSub;
+    return typeof sub === 'string' && sub.trim() ? sub.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function collectAllPages<T>(
+  fetchPage: (nextToken?: string | null) => Promise<{ data?: T[]; nextToken?: string | null }>
+): Promise<T[]> {
+  const all: T[] = [];
+  let nextToken: string | null | undefined = undefined;
+  do {
+    const res = await fetchPage(nextToken);
+    if (Array.isArray(res?.data)) {
+      all.push(...res.data);
+    }
+    nextToken = res?.nextToken ?? null;
+  } while (nextToken);
+  return all;
+}
+
 /**
  * SERVICE REQUEST OPERATIONS
  */
 export const serviceRequestAPI = {
-  async listServiceRequests() {
+  async listServiceRequests(tenantOverride?: Partial<ActiveTenantContext>) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      const response = await client.models.ServiceRequest.list();
-      return (response.data || []).map(hydrateServiceRequestSchedule);
+      let items: Schema['ServiceRequest']['type'][];
+      if (
+        tenant.organizationId &&
+        tenant.role === 'Admin' &&
+        typeof (client.models.ServiceRequest as any).listServiceRequestsByOrganizationId === 'function'
+      ) {
+        items = await collectAllPages((nextToken) =>
+          (client.models.ServiceRequest as any).listServiceRequestsByOrganizationId(
+            { organizationId: tenant.organizationId },
+            nextToken ? { nextToken } : undefined
+          )
+        );
+      } else {
+        const filter: Record<string, any> = {};
+        if (tenant.organizationId) filter.organizationId = { eq: tenant.organizationId };
+        if (tenant.role === 'Technician' && tenant.userSub) {
+          filter.assignedTechnicianOwner = { eq: tenant.userSub };
+        }
+        items = await collectAllPages((nextToken) =>
+          client.models.ServiceRequest.list({
+            ...(Object.keys(filter).length > 0 ? { filter } : {}),
+            ...(nextToken ? { nextToken } : {}),
+          } as any)
+        );
+      }
+      return filterItemsByTenant(items, tenant).map(hydrateServiceRequestSchedule);
     }
     return getLocal('mock_service_requests', MOCK_SERVICE_REQUESTS).map(
       hydrateServiceRequestSchedule
@@ -614,11 +769,22 @@ export const serviceRequestAPI = {
 
   observeServiceRequests(
     next: (data: Schema['ServiceRequest']['type'][]) => void,
-    error?: (err: any) => void
+    error?: (err: any) => void,
+    tenantOverride?: Partial<ActiveTenantContext>
   ) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      return client.models.ServiceRequest.observeQuery().subscribe({
-        next: ({ items }) => next((items || []).map(hydrateServiceRequestSchedule)),
+      const filter: Record<string, any> = {};
+      if (tenant.organizationId) {
+        filter.organizationId = { eq: tenant.organizationId };
+      }
+      if (tenant.role === 'Technician' && tenant.userSub) {
+        filter.assignedTechnicianOwner = { eq: tenant.userSub };
+      }
+      const observeArg = Object.keys(filter).length > 0 ? ({ filter } as any) : undefined;
+      return client.models.ServiceRequest.observeQuery(observeArg).subscribe({
+        next: ({ items }) =>
+          next(filterItemsByTenant(items || [], tenant).map(hydrateServiceRequestSchedule)),
         error: error || ((err) => console.error('Error in ServiceRequest subscription:', err)),
       });
     }
@@ -668,11 +834,15 @@ export const serviceRequestAPI = {
         : undefined;
 
     if (client) {
-      const createPayload = {
+      const resolvedAssignedOwner =
+        data?.assignedTechnicianOwner ||
+        (normalizedTechId ? await resolveTechnicianCognitoSub(normalizedTechId) : undefined);
+      const createPayload = applyTenantFieldsForCreate({
         ...data,
         assignedTechnicianId: normalizedTechId,
+        ...(resolvedAssignedOwner ? { assignedTechnicianOwner: resolvedAssignedOwner } : {}),
         jobNumber: assignedJobNumber,
-      };
+      });
       if (!schemaCapabilities.serviceRequestHasVersion) {
         delete createPayload.version;
       }
@@ -844,6 +1014,16 @@ export const serviceRequestAPI = {
       }
       if (incomingTechId === null && schemaCapabilities.serviceRequestHasAssignedTechnicianOwner && updatePayload.assignedTechnicianOwner === undefined) {
         updatePayload.assignedTechnicianOwner = null;
+      } else if (
+        typeof incomingTechId === 'string' &&
+        incomingTechId &&
+        schemaCapabilities.serviceRequestHasAssignedTechnicianOwner &&
+        !updatePayload.assignedTechnicianOwner
+      ) {
+        const resolvedOwner = await resolveTechnicianCognitoSub(incomingTechId);
+        if (resolvedOwner) {
+          updatePayload.assignedTechnicianOwner = resolvedOwner;
+        }
       }
       if (!schemaCapabilities.serviceRequestHasAssignedTechnicianOwner) {
         delete updatePayload.assignedTechnicianOwner;
@@ -973,21 +1153,48 @@ export const serviceRequestAPI = {
  * TECHNICIAN OPERATIONS
  */
 export const technicianAPI = {
-  async listTechnicians() {
+  async listTechnicians(tenantOverride?: Partial<ActiveTenantContext>) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      const response = await client.models.Technician.list();
-      return response.data;
+      let items: Schema['Technician']['type'][];
+      if (
+        tenant.organizationId &&
+        typeof (client.models.Technician as any).listTechniciansByOrganizationId === 'function'
+      ) {
+        items = await collectAllPages((nextToken) =>
+          (client.models.Technician as any).listTechniciansByOrganizationId(
+            { organizationId: tenant.organizationId },
+            nextToken ? { nextToken } : undefined
+          )
+        );
+      } else {
+        const filter = tenant.organizationId
+          ? ({ organizationId: { eq: tenant.organizationId } } as any)
+          : undefined;
+        items = await collectAllPages((nextToken) =>
+          client.models.Technician.list({
+            ...(filter ? { filter } : {}),
+            ...(nextToken ? { nextToken } : {}),
+          } as any)
+        );
+      }
+      return filterItemsByTenant(items, tenant);
     }
     return getLocal('mock_technicians', MOCK_TECHNICIANS);
   },
 
   observeTechnicians(
     next: (data: Schema['Technician']['type'][]) => void,
-    error?: (err: any) => void
+    error?: (err: any) => void,
+    tenantOverride?: Partial<ActiveTenantContext>
   ) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      return client.models.Technician.observeQuery().subscribe({
-        next: ({ items }) => next(items),
+      const observeArg = tenant.organizationId
+        ? ({ filter: { organizationId: { eq: tenant.organizationId } } } as any)
+        : undefined;
+      return client.models.Technician.observeQuery(observeArg).subscribe({
+        next: ({ items }) => next(filterItemsByTenant(items || [], tenant)),
         error: error || ((err) => console.error('Error in Technician subscription:', err)),
       });
     }
@@ -1006,7 +1213,7 @@ export const technicianAPI = {
 
   async createTechnician(data: any) {
     if (client) {
-      const createPayload = { ...data };
+      const createPayload = applyTenantFieldsForCreate({ ...data });
       if (!schemaCapabilities.technicianHasDeviceFields) {
         delete createPayload.devicePushToken;
         delete createPayload.deviceType;
@@ -1089,21 +1296,56 @@ export const technicianAPI = {
  * SCHEDULED JOB OPERATIONS
  */
 export const scheduledJobAPI = {
-  async listScheduledJobs() {
+  async listScheduledJobs(tenantOverride?: Partial<ActiveTenantContext>) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      const response = await client.models.ScheduledJob.list();
-      return response.data;
+      let items: Schema['ScheduledJob']['type'][];
+      if (
+        tenant.organizationId &&
+        tenant.role === 'Admin' &&
+        typeof (client.models.ScheduledJob as any).listScheduledJobsByOrganizationId === 'function'
+      ) {
+        items = await collectAllPages((nextToken) =>
+          (client.models.ScheduledJob as any).listScheduledJobsByOrganizationId(
+            { organizationId: tenant.organizationId },
+            nextToken ? { nextToken } : undefined
+          )
+        );
+      } else {
+        const filter: Record<string, any> = {};
+        if (tenant.organizationId) filter.organizationId = { eq: tenant.organizationId };
+        if (tenant.role === 'Technician' && tenant.userSub) {
+          filter.technicianOwner = { eq: tenant.userSub };
+        }
+        items = await collectAllPages((nextToken) =>
+          client.models.ScheduledJob.list({
+            ...(Object.keys(filter).length > 0 ? { filter } : {}),
+            ...(nextToken ? { nextToken } : {}),
+          } as any)
+        );
+      }
+      return filterItemsByTenant(items, tenant);
     }
     return getLocal<Schema['ScheduledJob']['type'][]>('mock_scheduled_jobs', []);
   },
 
   observeScheduledJobs(
     next: (data: Schema['ScheduledJob']['type'][]) => void,
-    error?: (err: any) => void
+    error?: (err: any) => void,
+    tenantOverride?: Partial<ActiveTenantContext>
   ) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      return client.models.ScheduledJob.observeQuery().subscribe({
-        next: ({ items }) => next(items),
+      const filter: Record<string, any> = {};
+      if (tenant.organizationId) {
+        filter.organizationId = { eq: tenant.organizationId };
+      }
+      if (tenant.role === 'Technician' && tenant.userSub) {
+        filter.technicianOwner = { eq: tenant.userSub };
+      }
+      const observeArg = Object.keys(filter).length > 0 ? ({ filter } as any) : undefined;
+      return client.models.ScheduledJob.observeQuery(observeArg).subscribe({
+        next: ({ items }) => next(filterItemsByTenant(items || [], tenant)),
         error: error || ((err) => console.error('Error in ScheduledJob subscription:', err)),
       });
     }
@@ -1194,7 +1436,13 @@ export const scheduledJobAPI = {
     }
 
     if (client) {
-      const createPayload = { ...data };
+      const resolvedTechOwner =
+        data?.technicianOwner ||
+        (data?.techId ? await resolveTechnicianCognitoSub(data.techId) : undefined);
+      const createPayload: any = applyTenantFieldsForCreate({
+        ...data,
+        ...(resolvedTechOwner ? { technicianOwner: resolvedTechOwner } : {}),
+      });
       if (!schemaCapabilities.scheduledJobHasVersion) {
         delete createPayload.version;
       }
@@ -1320,6 +1568,17 @@ export const scheduledJobAPI = {
 
       const nextVersion = currentServer ? resolveEffectiveVersion(currentServer) + 1 : 1;
       const updatePayload: any = { id, ...data };
+      if (
+        typeof data?.techId === 'string' &&
+        data.techId.trim() &&
+        schemaCapabilities.scheduledJobHasTechnicianOwner &&
+        !updatePayload.technicianOwner
+      ) {
+        const resolvedTechOwner = await resolveTechnicianCognitoSub(data.techId);
+        if (resolvedTechOwner) {
+          updatePayload.technicianOwner = resolvedTechOwner;
+        }
+      }
       if (schemaCapabilities.scheduledJobHasVersion) {
         updatePayload.version = nextVersion;
       } else {
@@ -2024,8 +2283,11 @@ export async function uploadJobPhoto(
       if (storageModule && typeof storageModule.uploadData === 'function') {
         const fileObj = blobToUpload || (await (await fetch(url)).blob());
         const cleanName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const orgPrefix = activeTenantContext.organizationId
+          ? `orgs/${activeTenantContext.organizationId}/`
+          : '';
         const uploadRes = await storageModule.uploadData({
-          path: `jobs/${jobId}/${Date.now()}_${cleanName}`,
+          path: `${orgPrefix}jobs/${jobId}/${Date.now()}_${cleanName}`,
           data: fileObj,
           options: {
             contentType: 'image/jpeg',
@@ -2239,7 +2501,7 @@ export async function addJobComment(
   }
 
   try {
-    localStorage.setItem(`comment_job_${jobId}`, (text || '').trim());
+    localStorage.setItem(tenantStorageKey(`comment_job_${jobId}`), (text || '').trim());
   } catch {
     // ignore
   }
@@ -2316,21 +2578,48 @@ export async function updateChecklist(
  * CLIENT OPERATIONS
  */
 export const clientAPI = {
-  async listClients() {
+  async listClients(tenantOverride?: Partial<ActiveTenantContext>) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      const response = await client.models.Client.list();
-      return response.data;
+      let items: Schema['Client']['type'][];
+      if (
+        tenant.organizationId &&
+        typeof (client.models.Client as any).listClientsByOrganizationId === 'function'
+      ) {
+        items = await collectAllPages((nextToken) =>
+          (client.models.Client as any).listClientsByOrganizationId(
+            { organizationId: tenant.organizationId },
+            nextToken ? { nextToken } : undefined
+          )
+        );
+      } else {
+        const filter = tenant.organizationId
+          ? ({ organizationId: { eq: tenant.organizationId } } as any)
+          : undefined;
+        items = await collectAllPages((nextToken) =>
+          client.models.Client.list({
+            ...(filter ? { filter } : {}),
+            ...(nextToken ? { nextToken } : {}),
+          } as any)
+        );
+      }
+      return filterItemsByTenant(items, tenant);
     }
     return getLocal('mock_clients', MOCK_CLIENTS);
   },
 
   observeClients(
     next: (data: Schema['Client']['type'][]) => void,
-    error?: (err: any) => void
+    error?: (err: any) => void,
+    tenantOverride?: Partial<ActiveTenantContext>
   ) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (client) {
-      return client.models.Client.observeQuery().subscribe({
-        next: ({ items }) => next(items),
+      const observeArg = tenant.organizationId
+        ? ({ filter: { organizationId: { eq: tenant.organizationId } } } as any)
+        : undefined;
+      return client.models.Client.observeQuery(observeArg).subscribe({
+        next: ({ items }) => next(filterItemsByTenant(items || [], tenant)),
         error: error || ((err) => console.error('Error in Client subscription:', err)),
       });
     }
@@ -2362,7 +2651,7 @@ export const clientAPI = {
     }
 
     if (client) {
-      const createPayload = { ...data };
+      const createPayload = applyTenantFieldsForCreate({ ...data });
       if (!schemaCapabilities.clientHasGpsCoordinates) {
         delete createPayload.gpsCoordinates;
       }
@@ -2441,24 +2730,74 @@ export const clientAPI = {
  * USER PROFILE & ROLE OPERATIONS
  */
 export const userProfileAPI = {
-  async listUserProfiles(): Promise<Schema['UserProfile']['type'][]> {
+  async getOwnUserProfileBySub(cognitoSub: string): Promise<Schema['UserProfile']['type'] | null> {
+    if (!isAmplifyConfigured || !client || !schemaCapabilities.hasUserProfile || !cognitoSub) {
+      return null;
+    }
+    try {
+      const model = client.models.UserProfile as any;
+      if (typeof model.listUserProfilesByCognitoSub === 'function') {
+        const res = await model.listUserProfilesByCognitoSub({ cognitoSub });
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          return res.data[0];
+        }
+      }
+      const fallback = await client.models.UserProfile.list({
+        filter: { cognitoSub: { eq: cognitoSub } } as any,
+      });
+      return fallback.data?.[0] ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  async listUserProfiles(
+    tenantOverride?: Partial<ActiveTenantContext>
+  ): Promise<Schema['UserProfile']['type'][]> {
+    const tenant = resolveTenantContext(tenantOverride);
     if (isAmplifyConfigured && client) {
       if (!schemaCapabilities.hasUserProfile) {
         throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
       }
-      const response = await client.models.UserProfile.list();
-      return response.data;
+      let items: Schema['UserProfile']['type'][];
+      if (
+        tenant.organizationId &&
+        typeof (client.models.UserProfile as any).listUserProfilesByOrganizationId === 'function'
+      ) {
+        items = await collectAllPages((nextToken) =>
+          (client.models.UserProfile as any).listUserProfilesByOrganizationId(
+            { organizationId: tenant.organizationId },
+            nextToken ? { nextToken } : undefined
+          )
+        );
+      } else {
+        const filter = tenant.organizationId
+          ? ({ organizationId: { eq: tenant.organizationId } } as any)
+          : undefined;
+        items = await collectAllPages((nextToken) =>
+          client.models.UserProfile.list({
+            ...(filter ? { filter } : {}),
+            ...(nextToken ? { nextToken } : {}),
+          } as any)
+        );
+      }
+      return filterItemsByTenant(items, tenant);
     }
     return getLocal<Schema['UserProfile']['type'][]>('mock_user_profiles', []);
   },
 
   observeUserProfiles(
     next: (data: Schema['UserProfile']['type'][]) => void,
-    error?: (err: unknown) => void
+    error?: (err: unknown) => void,
+    tenantOverride?: Partial<ActiveTenantContext>
   ) {
+    const tenant = resolveTenantContext(tenantOverride);
     if (isAmplifyConfigured && client && schemaCapabilities.hasUserProfile) {
-      return client.models.UserProfile.observeQuery().subscribe({
-        next: ({ items }) => next(items),
+      const observeArg = tenant.organizationId
+        ? ({ filter: { organizationId: { eq: tenant.organizationId } } } as any)
+        : undefined;
+      return client.models.UserProfile.observeQuery(observeArg).subscribe({
+        next: ({ items }) => next(filterItemsByTenant(items || [], tenant)),
         error: error || ((err) => console.error('Error in UserProfile subscription:', err)),
       });
     }
@@ -2482,7 +2821,11 @@ export const userProfileAPI = {
       if (!schemaCapabilities.hasUserProfile) {
         throw new Error('UserProfile model is not deployed in the Amplify Data schema.');
       }
-      const response = await client.models.UserProfile.create(data as any);
+      const createPayload = applyTenantFieldsForCreate(data as any);
+      if (!schemaCapabilities.userProfileHasCognitoSub) {
+        delete createPayload.cognitoSub;
+      }
+      const response = await client.models.UserProfile.create(createPayload as any);
       if (response.errors && response.errors.length > 0) {
         const err: any = new Error(response.errors.map((e: any) => e.message).join(', '));
         err.errors = response.errors;
@@ -2558,12 +2901,23 @@ export const userProfileAPI = {
  * SERVICE HISTORY OPERATIONS
  */
 export const serviceHistoryAPI = {
-  async listServiceHistory(clientId?: string): Promise<Schema['ServiceHistory']['type'][]> {
+  async listServiceHistory(
+    clientId?: string,
+    tenantOverride?: Partial<ActiveTenantContext>
+  ): Promise<Schema['ServiceHistory']['type'][]> {
+    const tenant = resolveTenantContext(tenantOverride);
     if (isAmplifyConfigured && client && schemaCapabilities.hasServiceHistory) {
-      const response = clientId
-        ? await client.models.ServiceHistory.list({ filter: { clientId: { eq: clientId } } })
-        : await client.models.ServiceHistory.list();
-      return response.data;
+      const filter: Record<string, any> = {};
+      if (clientId) filter.clientId = { eq: clientId };
+      if (tenant.organizationId) filter.organizationId = { eq: tenant.organizationId };
+      if (tenant.role === 'Technician' && tenant.userSub) {
+        filter.technicianOwner = { eq: tenant.userSub };
+      }
+      const response =
+        Object.keys(filter).length > 0
+          ? await client.models.ServiceHistory.list({ filter } as any)
+          : await client.models.ServiceHistory.list();
+      return filterItemsByTenant(response.data || [], tenant);
     }
     const list = getLocal<Schema['ServiceHistory']['type'][]>('mock_service_history', []);
     return clientId ? list.filter((entry) => entry.clientId === clientId) : list;
@@ -2577,12 +2931,17 @@ export const serviceHistoryAPI = {
     }
   ) {
     if (isAmplifyConfigured && client && schemaCapabilities.hasServiceHistory) {
-      const createPayload: any = { ...data };
+      const resolvedTechOwner =
+        data.technicianOwner || (await resolveTechnicianCognitoSub(data.technicianId));
+      const createPayload: any = applyTenantFieldsForCreate({
+        ...data,
+        ...(resolvedTechOwner ? { technicianOwner: resolvedTechOwner } : {}),
+      });
       if (!schemaCapabilities.serviceHistoryHasJobLinks) {
         delete createPayload.serviceRequestId;
         delete createPayload.scheduledJobId;
       }
-      const response = await client.models.ServiceHistory.create(createPayload);
+      const response = await client.models.ServiceHistory.create(createPayload as any);
       return response.data;
     }
     const list = getLocal<any[]>('mock_service_history', []);
@@ -2596,5 +2955,135 @@ export const serviceHistoryAPI = {
     setLocal('mock_service_history', updated);
     notify('ServiceHistory', updated);
     return created;
+  },
+};
+
+/**
+ * ORGANIZATION & TENANT ONBOARDING / INVITE OPERATIONS
+ */
+export const organizationAPI = {
+  async getOrganization(id: string): Promise<Schema['Organization']['type'] | null> {
+    if (!id || !isAmplifyConfigured || !client || !schemaCapabilities.hasOrganization) {
+      return null;
+    }
+    try {
+      const res = await (client.models as any).Organization.get({ id });
+      return res?.data ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  async bootstrapOrganization(input: {
+    businessName: string;
+    ownerName?: string;
+    phone?: string;
+  }): Promise<{
+    success: boolean;
+    organizationId?: string | null;
+    organizationName?: string | null;
+    orgAdminGroup?: string | null;
+    orgTechGroup?: string | null;
+    userProfileId?: string | null;
+    error?: string | null;
+  }> {
+    if (!isAmplifyConfigured || !client) {
+      throw new Error('Amplify backend is not configured.');
+    }
+    const mutations = (client as any).mutations;
+    if (typeof mutations?.bootstrapOrganization === 'function') {
+      const res = await mutations.bootstrapOrganization(input);
+      if (res?.errors?.length) {
+        throw new Error(res.errors.map((e: any) => e.message).join(', '));
+      }
+      return res?.data ?? { success: false, error: 'Empty response from bootstrapOrganization' };
+    }
+    const graphqlRes = await (client as any).graphql({
+      query: /* GraphQL */ `
+        mutation BootstrapOrganization($businessName: String!, $ownerName: String, $phone: String) {
+          bootstrapOrganization(businessName: $businessName, ownerName: $ownerName, phone: $phone) {
+            success
+            organizationId
+            organizationName
+            orgAdminGroup
+            orgTechGroup
+            userProfileId
+            error
+          }
+        }
+      `,
+      variables: input,
+    });
+    return (
+      graphqlRes?.data?.bootstrapOrganization ?? {
+        success: false,
+        error: 'bootstrapOrganization mutation is not deployed yet.',
+      }
+    );
+  },
+
+  async inviteOrganizationUser(input: {
+    email: string;
+    name: string;
+    phone?: string;
+    role: 'Admin' | 'Dispatcher' | 'Technician';
+    specialty?: string;
+    permissions?: string[];
+  }): Promise<{
+    success: boolean;
+    organizationId?: string | null;
+    userProfileId?: string | null;
+    technicianId?: string | null;
+    cognitoSub?: string | null;
+    temporaryPasswordSent?: boolean | null;
+    error?: string | null;
+  }> {
+    if (!isAmplifyConfigured || !client) {
+      throw new Error('Amplify backend is not configured.');
+    }
+    const mutations = (client as any).mutations;
+    if (typeof mutations?.inviteOrganizationUser === 'function') {
+      const res = await mutations.inviteOrganizationUser(input);
+      if (res?.errors?.length) {
+        throw new Error(res.errors.map((e: any) => e.message).join(', '));
+      }
+      return res?.data ?? { success: false, error: 'Empty response from inviteOrganizationUser' };
+    }
+    const graphqlRes = await (client as any).graphql({
+      query: /* GraphQL */ `
+        mutation InviteOrganizationUser(
+          $email: String!
+          $name: String!
+          $phone: String
+          $role: String!
+          $specialty: String
+          $permissions: [String]
+        ) {
+          inviteOrganizationUser(
+            email: $email
+            name: $name
+            phone: $phone
+            role: $role
+            specialty: $specialty
+            permissions: $permissions
+          ) {
+            success
+            organizationId
+            userProfileId
+            technicianId
+            cognitoSub
+            temporaryPasswordSent
+            error
+          }
+        }
+      `,
+      variables: input,
+    });
+    return (
+      graphqlRes?.data?.inviteOrganizationUser ?? {
+        success: false,
+        error: 'inviteOrganizationUser mutation is not deployed yet.',
+      }
+    );
   },
 };

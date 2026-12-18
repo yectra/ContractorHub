@@ -7,6 +7,10 @@ export interface AuthRoleContextType {
   groups: string[];
   userEmail: string | null;
   userSub: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+  orgStatus: string | null;
+  needsOnboarding: boolean;
   isLoading: boolean;
   error: string | null;
   isAdmin: boolean;

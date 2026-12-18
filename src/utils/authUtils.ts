@@ -33,10 +33,11 @@ export async function clearAuthSessionAndRedirect(
         'mock_scheduled_jobs',
         'mock_clients',
         'mock_users',
+        'sr_scheduled_date_map',
       ];
       standardCacheKeys.forEach((key) => localStorage.removeItem(key));
 
-      // 3. Purge all Amplify, Cognito, job, and role tokens from localStorage
+      // 3. Purge all Amplify, Cognito, tenant, job, and role tokens from localStorage
       const keysToPurge: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -46,9 +47,12 @@ export async function clearAuthSessionAndRedirect(
             key.startsWith('amplify') ||
             key.startsWith('@aws-amplify') ||
             key.startsWith('auth') ||
+            key.startsWith('org_') ||
+            key.startsWith('mock_') ||
             key.startsWith('checklist_job_') ||
             key.startsWith('photos_job_') ||
             key.startsWith('upload_queue_') ||
+            key.startsWith('comments_job_') ||
             key.startsWith('comment_job_') ||
             key.startsWith('job_activity_') ||
             key.includes('role') ||

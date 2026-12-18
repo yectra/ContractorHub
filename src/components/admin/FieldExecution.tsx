@@ -182,7 +182,7 @@ export default function FieldExecution() {
   } | null>(null);
 
   // Auth role & session identity
-  const { role, groups, userEmail, userSub, isLoading: roleLoading } = useUserRole();
+  const { role, groups, userEmail, userSub, organizationId, isLoading: roleLoading } = useUserRole();
 
   // Load backend hooks
   const { serviceRequests, refetch: refetchServiceRequests } = useServiceRequests();
@@ -210,6 +210,8 @@ export default function FieldExecution() {
     const normalizedEmail = userEmail?.trim().toLowerCase() || '';
     return (
       technicians.find((t) => {
+        const techOrgId = (t as { organizationId?: string | null }).organizationId;
+        if (organizationId && techOrgId && techOrgId !== organizationId) return false;
         const cognitoSub = (t as { cognitoSub?: string | null }).cognitoSub;
         if (userSub && (t.id === userSub || cognitoSub === userSub)) return true;
         if (normalizedEmail && t.email && t.email.trim().toLowerCase() === normalizedEmail) {
@@ -218,7 +220,7 @@ export default function FieldExecution() {
         return false;
       }) || null
     );
-  }, [isAdminOrDispatcher, technicians, userEmail, userSub]);
+  }, [isAdminOrDispatcher, technicians, userEmail, userSub, organizationId]);
 
   const isTechnicianUnresolved =
     !isAdminOrDispatcher && !roleLoading && !techLoading && !resolvedTechnician;
@@ -316,16 +318,29 @@ export default function FieldExecution() {
     };
   }, []);
 
-  // Filter scheduled jobs scoped to signed-in technician (unless Admin/Dispatcher) and reconcile metadata
+  // Filter scheduled jobs scoped to signed-in technician & organization (unless Admin/Dispatcher)
   const activeJobs = useMemo(() => {
     const scopedJobs = isAdminOrDispatcher
-      ? scheduledJobs
-      : resolvedTechnician?.id
+      ? organizationId
+        ? scheduledJobs.filter((job) => {
+            const jobOrgId = (job as { organizationId?: string | null }).organizationId;
+            return !jobOrgId || jobOrgId === organizationId;
+          })
+        : scheduledJobs
+      : resolvedTechnician?.id || userSub
       ? scheduledJobs.filter((job) => {
+          const jobOrgId = (job as { organizationId?: string | null }).organizationId;
+          if (organizationId && jobOrgId && jobOrgId !== organizationId) return false;
+          const techOwner = (job as { technicianOwner?: string | null }).technicianOwner;
+          if (userSub && techOwner === userSub) return true;
           const request = serviceRequests.find((r) => r.id === job.serviceRequestId);
-          return (
-            job.techId === resolvedTechnician.id ||
-            (!job.techId && request?.assignedTechnicianId === resolvedTechnician.id)
+          const reqOwner = (request as { assignedTechnicianOwner?: string | null } | undefined)
+            ?.assignedTechnicianOwner;
+          if (userSub && reqOwner === userSub) return true;
+          return Boolean(
+            resolvedTechnician?.id &&
+              (job.techId === resolvedTechnician.id ||
+                (!job.techId && request?.assignedTechnicianId === resolvedTechnician.id))
           );
         })
       : [];

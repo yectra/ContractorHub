@@ -220,7 +220,7 @@ type DayTimelineLayout = {
 export default function TechDashboard() {
   const routerNavigate = useNavigate();
 
-  const { role, groups, userEmail, userSub, isLoading: roleLoading } = useUserRole();
+  const { role, groups, userEmail, userSub, organizationId, isLoading: roleLoading } = useUserRole();
   const { serviceRequests, loading: srLoading } = useServiceRequests();
   const { scheduledJobs, loading: jobsLoading } = useScheduledJobs();
   const { technicians, loading: techLoading } = useTechnicians();
@@ -237,12 +237,14 @@ export default function TechDashboard() {
     [role, groups]
   );
 
-  // Resolve the signed-in user's technician record from the auth session
+  // Resolve the signed-in user's technician record from the auth session within the active org
   const resolvedTechnician = useMemo(() => {
     if (isAdminOrDispatcher) return null;
     const normalizedEmail = userEmail?.trim().toLowerCase() || '';
     return (
       technicians.find((t) => {
+        const techOrgId = (t as { organizationId?: string | null }).organizationId;
+        if (organizationId && techOrgId && techOrgId !== organizationId) return false;
         const cognitoSub = (t as { cognitoSub?: string | null }).cognitoSub;
         if (userSub && (t.id === userSub || cognitoSub === userSub)) return true;
         if (normalizedEmail && t.email && t.email.trim().toLowerCase() === normalizedEmail) {
@@ -251,7 +253,7 @@ export default function TechDashboard() {
         return false;
       }) || null
     );
-  }, [isAdminOrDispatcher, technicians, userEmail, userSub]);
+  }, [isAdminOrDispatcher, technicians, userEmail, userSub, organizationId]);
 
   const isTechnicianUnresolved =
     !isAdminOrDispatcher && !roleLoading && !techLoading && !resolvedTechnician;
@@ -262,10 +264,25 @@ export default function TechDashboard() {
   }, [isAdminOrDispatcher, technicians, resolvedTechnician]);
 
   const scopedScheduledJobs = useMemo(() => {
-    if (isAdminOrDispatcher) return scheduledJobs;
-    if (!resolvedTechnician?.id) return [];
-    return scheduledJobs.filter((job) => job.techId === resolvedTechnician.id);
-  }, [isAdminOrDispatcher, scheduledJobs, resolvedTechnician]);
+    if (isAdminOrDispatcher) {
+      return organizationId
+        ? scheduledJobs.filter((job) => {
+            const jobOrgId = (job as { organizationId?: string | null }).organizationId;
+            return !jobOrgId || jobOrgId === organizationId;
+          })
+        : scheduledJobs;
+    }
+    if (!resolvedTechnician?.id && !userSub) return [];
+    return scheduledJobs.filter((job) => {
+      const jobOrgId = (job as { organizationId?: string | null }).organizationId;
+      if (organizationId && jobOrgId && jobOrgId !== organizationId) return false;
+      const techOwner = (job as { technicianOwner?: string | null }).technicianOwner;
+      return (
+        (resolvedTechnician?.id && job.techId === resolvedTechnician.id) ||
+        (userSub && techOwner === userSub)
+      );
+    });
+  }, [isAdminOrDispatcher, scheduledJobs, resolvedTechnician, organizationId, userSub]);
 
   // ── Navigation state ──────────────────────────────────────────────────────
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());

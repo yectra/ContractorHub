@@ -4,7 +4,7 @@ import {
   getAmplifyConfigStatus,
 } from './amplify-config';
 
-import { StrictMode, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   signUp,
@@ -18,9 +18,6 @@ import App from './App';
 import Providers from './app/providers';
 import AmplifyConfigFallback from './components/common/AmplifyConfigFallback';
 import { AuthRoleProvider } from './contexts/AuthRoleProvider';
-import styles from './styles/UI/RoleUI.module.scss';
-
-type UserRole = 'Admin' | 'Technician';
 
 const formFields = {
   signUp: {
@@ -39,66 +36,23 @@ const formFields = {
   },
 };
 
-const normalizeSignUpInput = (
-  input: SignUpInput,
-  role: UserRole,
-): SignUpInput => {
+const normalizeSignUpInput = (input: SignUpInput): SignUpInput => {
   return {
     ...input,
     options: {
       ...input.options,
       userAttributes: {
         ...input.options?.userAttributes,
-        'custom:role': role,
+        // Self-signups start without Admin org access until completing OrganizationOnboarding
+        'custom:role': 'Technician',
       },
     },
   };
 };
 
-const SignUpFormFields = () => {
-  const [role, setRole] = useState<UserRole>('Technician');
-
-  return (
-    <>
-      <Authenticator.SignUp.FormFields />
-
-      <div className={styles.authRoleWrapper}>
-        <label htmlFor="custom-role-select" className={styles.authRoleLabel}>
-          Role *
-        </label>
-
-        <select
-          id="custom-role-select"
-          name="custom:role"
-          value={role}
-          onChange={(event) => {
-            setRole(event.target.value as UserRole);
-          }}
-          required
-          className={styles.authRoleSelect}
-        >
-          <option value="Technician">Technician</option>
-          <option value="Admin">Admin</option>
-        </select>
-      </div>
-    </>
-  );
-};
-
-const authComponents = {
-  SignUp: {
-    FormFields: SignUpFormFields,
-  },
-};
-
 const services = {
   async handleSignUp(input: SignUpInput) {
-    const role =
-      input.options?.userAttributes?.['custom:role'] as
-        | UserRole
-        | undefined;
-
-    return signUp(normalizeSignUpInput(input, role ?? 'Technician'));
+    return signUp(normalizeSignUpInput(input));
   },
 };
 
@@ -127,7 +81,6 @@ createRoot(document.getElementById('root')!).render(
     {isAmplifyReady ? (
       <Authenticator
         formFields={formFields}
-        components={authComponents}
         services={services}
       >
         <Providers>

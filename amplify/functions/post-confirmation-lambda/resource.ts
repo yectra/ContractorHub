@@ -33,16 +33,11 @@ const roleCanonicalMap = {
 
 exports.handler = async (event) => {
   const rawRole = event.request?.userAttributes?.['custom:role'];
+  // Preserve sign-up flow while avoiding insecure domain-based privilege escalation;
+  // default unspecified sign-ups safely to Technician (tenant scope is controlled by Pre-Token).
   const canonicalRole =
-    typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined;
-
-  if (!canonicalRole) {
-    console.warn(
-      \`User \${event.userName} does not have a valid custom:role. \` +
-        \`Received: \${rawRole ?? 'undefined'}\`
-    );
-    return event;
-  }
+    (typeof rawRole === 'string' ? roleCanonicalMap[rawRole.trim().toLowerCase()] : undefined) ||
+    'Technician';
 
   await cognitoClient.send(
     new AdminAddUserToGroupCommand({

@@ -12,7 +12,7 @@ interface RoleGuardProps {
 }
 
 export default function RoleGuard({ allowedRoles, children, redirectTo }: RoleGuardProps) {
-  const { role, isLoading } = useUserRole();
+  const { role, organizationId, needsOnboarding, isLoading } = useUserRole();
 
   if (isLoading) {
     return (
@@ -21,11 +21,16 @@ export default function RoleGuard({ allowedRoles, children, redirectTo }: RoleGu
           <CircularProgress className={styles.roleLoaderSpinner} size={48} thickness={4} />
           <h2 className={styles.roleLoaderTitle}>Verifying Permissions</h2>
           <p className={styles.roleLoaderSubtext}>
-            Retrieving Cognito User Group claims and preparing your role-based dashboard...
+            Retrieving Cognito User Group claims and preparing your organization workspace...
           </p>
         </div>
       </div>
     );
+  }
+
+  // Redirect un-onboarded users to the organization setup route
+  if (needsOnboarding || !organizationId) {
+    return <Navigate to="/" replace />;
   }
 
   // If role does not match allowed roles for this route, redirect immediately to their proper dashboard

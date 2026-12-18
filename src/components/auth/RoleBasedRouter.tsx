@@ -3,10 +3,12 @@ import { CircularProgress } from '@mui/material';
 import SecurityIcon from '@mui/icons-material/Security';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { useUserRole } from '../../hooks/useUserRole';
+import OrganizationOnboarding from './OrganizationOnboarding';
 import styles from '../../styles/UI/RoleUI.module.scss';
 
 export default function RoleBasedRouter() {
-  const { role, isLoading, error, setRole, refreshRole } = useUserRole();
+  const { role, organizationId, needsOnboarding, isLoading, error, refreshRole, logout } =
+    useUserRole();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,11 +23,11 @@ export default function RoleBasedRouter() {
       : null;
 
   useEffect(() => {
-    if (!isLoading && role) {
+    if (!isLoading && organizationId && !needsOnboarding && role) {
       const defaultDestination = role === 'Admin' ? '/admin' : '/tech-dashboard';
       navigate(returnTo ?? defaultDestination, { replace: true });
     }
-  }, [role, isLoading, navigate, returnTo]);
+  }, [role, organizationId, needsOnboarding, isLoading, navigate, returnTo]);
 
   if (isLoading) {
     return (
@@ -34,11 +36,16 @@ export default function RoleBasedRouter() {
           <CircularProgress className={styles.roleLoaderSpinner} size={48} thickness={4} />
           <h2 className={styles.roleLoaderTitle}>Verifying Permissions</h2>
           <p className={styles.roleLoaderSubtext}>
-            Retrieving Cognito User Group claims and preparing your role-based dashboard...
+            Retrieving Cognito User Group claims and preparing your organization workspace...
           </p>
         </div>
       </div>
     );
+  }
+
+  // Signed-in users without an organization must create or join one before accessing dashboards
+  if (needsOnboarding || !organizationId) {
+    return <OrganizationOnboarding />;
   }
 
   // Admin / Dispatcher Role View Redirection
@@ -51,7 +58,7 @@ export default function RoleBasedRouter() {
     return <Navigate to={returnTo ?? '/tech-dashboard'} replace />;
   }
 
-  // Fallback state if user doesn't have an assigned Cognito group yet
+  // Fallback state if organization exists but role claim is pending refresh
   return (
     <div className={styles.roleNoticeContainer}>
       <div className={styles.roleNoticeCard}>
@@ -62,7 +69,7 @@ export default function RoleBasedRouter() {
         <p className={styles.roleNoticeDescription}>
           {error
             ? `Notice: ${error}`
-            : 'Your account does not currently have an assigned Cognito User Group (Admin or Technician). Please select a dashboard to proceed or refresh your session.'}
+            : 'Your organization membership is still synchronizing. Refresh your session or sign out and back in.'}
         </p>
         <div className={styles.roleButtonGroup}>
           <button
@@ -75,22 +82,9 @@ export default function RoleBasedRouter() {
           <button
             type="button"
             className={styles.roleSecondaryBtn}
-            onClick={() => {
-              setRole('Admin');
-              navigate('/admin');
-            }}
+            onClick={() => void logout()}
           >
-            Admin View
-          </button>
-          <button
-            type="button"
-            className={styles.roleSecondaryBtn}
-            onClick={() => {
-              setRole('Technician');
-              navigate('/tech-dashboard');
-            }}
-          >
-            Technician View
+            Sign Out
           </button>
         </div>
       </div>

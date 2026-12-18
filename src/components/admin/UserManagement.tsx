@@ -55,7 +55,15 @@ import SmartphoneIcon from '@mui/icons-material/Smartphone';
 
 import styles from '../../styles/UI/UserManagement.module.scss';
 
-import { technicianAPI, scheduledJobAPI, userProfileAPI, isAmplifyConfigured, schemaCapabilities } from '../../services/api';
+import {
+  technicianAPI,
+  scheduledJobAPI,
+  userProfileAPI,
+  organizationAPI,
+  isAmplifyConfigured,
+  schemaCapabilities,
+} from '../../services/api';
+import { useUserRole } from '../../hooks/useUserRole';
 import type { Schema } from '../../../amplify/data/resource';
 import {
   validateRequiredText,
@@ -160,6 +168,8 @@ const getAvatarColor = (role: string, name?: string): string => {
 };
 
 export default function UserManagement() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
+
   // Database States
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -230,6 +240,15 @@ export default function UserManagement() {
   const canPersistDispatchers = !isAmplifyConfigured || schemaCapabilities.hasUserProfile;
 
   useEffect(() => {
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setUsers([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
     // Live subscription to active AWS Amplify Sandbox Technician collection
     const techSubscription = technicianAPI.observeTechnicians(
       (techRecords) => {
@@ -283,7 +302,8 @@ export default function UserManagement() {
         console.error('Failed to observe live AWS Amplify Sandbox records:', err);
         showSnackbar('Error reading live database records', 'error');
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
     const profileSubscription = canPersistDispatchers
@@ -334,7 +354,8 @@ export default function UserManagement() {
           },
           (err) => {
             console.error('Failed to observe live UserProfile records:', err);
-          }
+          },
+          { organizationId, userSub, role }
         )
       : { unsubscribe: () => {} };
 
@@ -342,7 +363,7 @@ export default function UserManagement() {
       techSubscription.unsubscribe();
       profileSubscription.unsubscribe();
     };
-  }, [canPersistDispatchers, showSnackbar]);
+  }, [canPersistDispatchers, showSnackbar, roleLoading, organizationId, userSub, role]);
 
   // 2. DYNAMIC COUNTER METRICS CARDS:
   // Dynamically bound directly to fetched sandbox data
@@ -557,9 +578,43 @@ export default function UserManagement() {
         ]);
         showSnackbar(`User account for ${cleanName} updated successfully`, 'success');
       } else {
-        // CREATE MUTATION
+        // CREATE / INVITE MUTATION
         let createdId = '';
-        if (formRole === 'Technician') {
+        let invitedViaCognito = false;
+
+        if (isAmplifyConfigured && organizationId && schemaCapabilities.hasTenantOnboardingMutations) {
+          const inviteRes = await organizationAPI.inviteOrganizationUser({
+            email: cleanEmail,
+            name: cleanName,
+            phone: cleanPhone,
+            role: formRole,
+            specialty: formRole === 'Technician' ? formSpecialty : undefined,
+            permissions: formPermissions,
+          });
+          if (!inviteRes?.success) {
+            throw new Error(inviteRes?.error || 'Failed to invite user into organization.');
+          }
+          invitedViaCognito = Boolean(inviteRes.temporaryPasswordSent);
+          if (formRole === 'Technician') {
+            if (!inviteRes.technicianId) {
+              throw new Error('Organization invite did not return a technician ID.');
+            }
+            createdId = inviteRes.technicianId;
+            await technicianAPI.updateTechnician(createdId, {
+              avatar,
+              color,
+              isAvailable: formStatus === 'Active',
+            });
+          } else {
+            if (!inviteRes.userProfileId) {
+              throw new Error('Organization invite did not return a user profile ID.');
+            }
+            createdId = inviteRes.userProfileId;
+            if (formStatus === 'Inactive') {
+              await userProfileAPI.updateUserProfile(createdId, { status: formStatus });
+            }
+          }
+        } else if (formRole === 'Technician') {
           const createdTech = await technicianAPI.createTechnician(technicianPayload);
           if (!createdTech?.id) {
             throw new Error('Failed to create technician record in backend.');
@@ -590,7 +645,12 @@ export default function UserManagement() {
         };
 
         setUsers((prev) => [...prev.filter((u) => u.id !== createdId), newUser]);
-        showSnackbar(`New user registered successfully: ${cleanName}`, 'success');
+        showSnackbar(
+          invitedViaCognito
+            ? `Invited ${cleanName} to your organization (temporary password emailed).`
+            : `New user registered successfully: ${cleanName}`,
+          'success'
+        );
       }
 
       // Close modal on success

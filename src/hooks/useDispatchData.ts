@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Schema } from '../../amplify/data/resource';
-import { serviceRequestAPI, technicianAPI, scheduledJobAPI, clientAPI } from '../services/api';
+import {
+  serviceRequestAPI,
+  technicianAPI,
+  scheduledJobAPI,
+  clientAPI,
+  organizationAPI,
+  isAmplifyConfigured,
+  schemaCapabilities,
+} from '../services/api';
+import { useUserRole } from './useUserRole';
 import type { ActorRole } from '../utils/jobStateMachine';
 import {
   sendJobCreatedNotification,
@@ -16,13 +25,18 @@ import {
  * Hook to fetch service requests with real-time updates
  */
 export function useServiceRequests() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
   const [serviceRequests, setServiceRequests] = useState<Schema['ServiceRequest']['type'][]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
+    if (isAmplifyConfigured && !organizationId) {
+      setServiceRequests([]);
+      return [];
+    }
     try {
-      const fresh = await serviceRequestAPI.listServiceRequests();
+      const fresh = await serviceRequestAPI.listServiceRequests({ organizationId, userSub, role });
       if (Array.isArray(fresh)) {
         setServiceRequests(fresh);
       }
@@ -31,11 +45,22 @@ export function useServiceRequests() {
       console.warn('[useServiceRequests] Focus/manual refetch failed:', err);
       return null;
     }
-  }, []);
+  }, [organizationId, userSub, role]);
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setServiceRequests([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const startTimer = setTimeout(() => {
+      setLoading(true);
+      setError(null);
+    }, 0);
     const sub = serviceRequestAPI.observeServiceRequests(
       (data) => {
         setServiceRequests(data || []);
@@ -46,7 +71,8 @@ export function useServiceRequests() {
         setError(message);
         console.error(message);
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
     const handleFocus = () => {
@@ -70,6 +96,7 @@ export function useServiceRequests() {
     }
 
     return () => {
+      clearTimeout(startTimer);
       sub.unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus);
@@ -79,7 +106,7 @@ export function useServiceRequests() {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [refetch]);
+  }, [refetch, roleLoading, organizationId, userSub, role]);
 
   const deleteServiceRequest = async (
     id: string,
@@ -334,13 +361,25 @@ export function useServiceRequests() {
  * Hook to fetch technicians
  */
 export function useTechnicians() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
   const [technicians, setTechnicians] = useState<Schema['Technician']['type'][]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setTechnicians([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const startTimer = setTimeout(() => {
+      setLoading(true);
+      setError(null);
+    }, 0);
     const sub = technicianAPI.observeTechnicians(
       (data) => {
         setTechnicians(data || []);
@@ -351,17 +390,46 @@ export function useTechnicians() {
         setError(message);
         console.error(message);
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
-    return () => sub.unsubscribe();
-  }, []);
+    return () => {
+      clearTimeout(startTimer);
+      sub.unsubscribe();
+    };
+  }, [roleLoading, organizationId, userSub, role]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const createTechnician = async (data: any) => {
     try {
-      const created = await technicianAPI.createTechnician(data);
-      setTechnicians((prev) => [...prev, created]);
+      let created: Schema['Technician']['type'] | null = null;
+      if (isAmplifyConfigured && organizationId && schemaCapabilities.hasTenantOnboardingMutations) {
+        const inviteRes = await organizationAPI.inviteOrganizationUser({
+          email: String(data.email || '').trim().toLowerCase(),
+          name: String(data.name || '').trim(),
+          phone: data.phone ? String(data.phone).trim() : undefined,
+          role: 'Technician',
+          specialty: data.specialty || 'General',
+        });
+        if (!inviteRes?.success || !inviteRes.technicianId) {
+          throw new Error(inviteRes?.error || 'Failed to invite technician into organization.');
+        }
+        if (data.color || data.isAvailable === false || data.avatar) {
+          created = await technicianAPI.updateTechnician(inviteRes.technicianId, {
+            ...(data.color ? { color: data.color } : {}),
+            ...(data.avatar ? { avatar: data.avatar } : {}),
+            ...(data.isAvailable !== undefined ? { isAvailable: Boolean(data.isAvailable) } : {}),
+          });
+        } else {
+          created = await technicianAPI.getTechnician(inviteRes.technicianId);
+        }
+      } else {
+        created = await technicianAPI.createTechnician(data);
+      }
+      if (created) {
+        setTechnicians((prev) => [...prev.filter((t) => t.id !== created.id), created]);
+      }
       return created;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create technician';
@@ -409,13 +477,18 @@ export function useTechnicians() {
  * Hook to fetch scheduled jobs
  */
 export function useScheduledJobs() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
   const [scheduledJobs, setScheduledJobs] = useState<Schema['ScheduledJob']['type'][]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
+    if (isAmplifyConfigured && !organizationId) {
+      setScheduledJobs([]);
+      return [];
+    }
     try {
-      const fresh = await scheduledJobAPI.listScheduledJobs();
+      const fresh = await scheduledJobAPI.listScheduledJobs({ organizationId, userSub, role });
       if (Array.isArray(fresh)) {
         setScheduledJobs(fresh);
       }
@@ -424,11 +497,22 @@ export function useScheduledJobs() {
       console.warn('[useScheduledJobs] Focus/manual refetch failed:', err);
       return null;
     }
-  }, []);
+  }, [organizationId, userSub, role]);
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setScheduledJobs([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const startTimer = setTimeout(() => {
+      setLoading(true);
+      setError(null);
+    }, 0);
     const sub = scheduledJobAPI.observeScheduledJobs(
       (data) => {
         setScheduledJobs(data || []);
@@ -439,7 +523,8 @@ export function useScheduledJobs() {
         setError(message);
         console.error(message);
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
     const handleFocus = () => {
@@ -463,6 +548,7 @@ export function useScheduledJobs() {
     }
 
     return () => {
+      clearTimeout(startTimer);
       sub.unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', handleFocus);
@@ -472,7 +558,7 @@ export function useScheduledJobs() {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [refetch]);
+  }, [refetch, roleLoading, organizationId, userSub, role]);
 
   const deleteScheduledJob = async (
     id: string,
@@ -777,13 +863,25 @@ export function useScheduledJobs() {
  * Hook to fetch clients
  */
 export function useClients() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
   const [clients, setClients] = useState<Schema['Client']['type'][]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setClients([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
+
+    const startTimer = setTimeout(() => {
+      setLoading(true);
+      setError(null);
+    }, 0);
     const sub = clientAPI.observeClients(
       (data) => {
         setClients(data || []);
@@ -794,11 +892,15 @@ export function useClients() {
         setError(message);
         console.error(message);
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
-    return () => sub.unsubscribe();
-  }, []);
+    return () => {
+      clearTimeout(startTimer);
+      sub.unsubscribe();
+    };
+  }, [roleLoading, organizationId, userSub, role]);
 
   const deleteClient = async (id: string) => {
     try {

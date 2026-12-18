@@ -115,17 +115,61 @@ async function findScheduledJob(tableName, id) {
   return scan.Items && scan.Items.length > 0 ? fromAttr(scan.Items[0]) : null;
 }
 
+function extractTenantContext(identity) {
+  const groups = Array.isArray(identity && identity.groups) ? identity.groups : [];
+  const claims = (identity && identity.claims) || {};
+  const sub = (identity && identity.sub) || claims.sub || null;
+
+  let orgIdFromGroup = null;
+  let isOrgAdmin = false;
+  let isOrgTech = false;
+
+  for (const rawGroup of groups) {
+    const g = String(rawGroup || '').trim();
+    const adminMatch = g.match(/^org:([^:]+):admin$/);
+    if (adminMatch) {
+      orgIdFromGroup = adminMatch[1];
+      isOrgAdmin = true;
+    }
+    const techMatch = g.match(/^org:([^:]+):tech$/);
+    if (techMatch) {
+      if (!orgIdFromGroup) orgIdFromGroup = techMatch[1];
+      isOrgTech = true;
+    }
+  }
+
+  const claimOrgId =
+    (typeof claims.organizationId === 'string' && claims.organizationId.trim()) ||
+    (typeof claims['custom:organizationId'] === 'string' && claims['custom:organizationId'].trim()) ||
+    null;
+
+  const organizationId = orgIdFromGroup || claimOrgId;
+  // Never trust client-supplied args.userRole to escalate privileges
+  const role = isOrgAdmin ? 'Admin' : isOrgTech ? 'Technician' : null;
+
+  return { organizationId, role, sub, isOrgAdmin, isOrgTech };
+}
+
 exports.handler = async (event) => {
   const scheduledTable = process.env.SCHEDULED_JOB_TABLE;
   const srTable = process.env.SERVICE_REQUEST_TABLE;
   const args = event && event.arguments ? event.arguments : {};
   const fieldName = (event && event.info && event.info.fieldName) || (event && event.fieldName);
-  const groups = (event && event.identity && event.identity.groups) || [];
-  const role = groups.some((g) => ['admin', 'dispatcher'].includes(String(g).toLowerCase()))
-    ? 'Admin'
-    : (args.userRole || 'Technician');
+  const tenant = extractTenantContext(event && event.identity);
+  const role = tenant.role || 'Technician';
 
   try {
+    if (!tenant.organizationId || !tenant.role) {
+      return {
+        success: false,
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        error: 'Missing organization claim. Please refresh your session.',
+        jobJson: null,
+        latestJobJson: null,
+      };
+    }
+
     const jobId = String(args.jobId || '');
     const existingJob = await findScheduledJob(scheduledTable, jobId);
     const existingSr = await getItemById(srTable, (existingJob && existingJob.serviceRequestId) || jobId);
@@ -133,6 +177,38 @@ exports.handler = async (event) => {
 
     if (!primary) {
       return { success: false, statusCode: 404, code: 'NOT_FOUND', error: 'Job not found', jobJson: null, latestJobJson: null };
+    }
+
+    // Cross-tenant enforcement: reject if record belongs to another organization or lacks organizationId
+    if (
+      (existingJob && existingJob.organizationId !== tenant.organizationId) ||
+      (existingSr && existingSr.organizationId !== tenant.organizationId)
+    ) {
+      return {
+        success: false,
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        error: 'You are not authorized to access or modify jobs outside your organization.',
+        jobJson: null,
+        latestJobJson: null,
+      };
+    }
+
+    // Technician-only ownership enforcement within the organization
+    if (role === 'Technician') {
+      const ownsJob =
+        (existingJob && existingJob.technicianOwner && existingJob.technicianOwner === tenant.sub) ||
+        (existingSr && existingSr.assignedTechnicianOwner && existingSr.assignedTechnicianOwner === tenant.sub);
+      if (!ownsJob) {
+        return {
+          success: false,
+          statusCode: 403,
+          code: 'FORBIDDEN',
+          error: 'Technicians may only update jobs assigned to them.',
+          jobJson: null,
+          latestJobJson: null,
+        };
+      }
     }
 
     const latestMerged = { ...(existingSr || {}), ...(existingJob || {}), version: (primary.version || 1) };

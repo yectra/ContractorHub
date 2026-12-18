@@ -1,6 +1,7 @@
 import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 import { sendNotification } from '../functions/send-notification/resource';
 import { jobLifecycle } from '../functions/job-lifecycle/resource';
+import { tenantOnboarding } from '../functions/tenant-onboarding/resource';
 
 const schema = a.schema({
   // Organizations - tenant boundaries for multi-business data isolation (Phase 1 additive)
@@ -21,10 +22,9 @@ const schema = a.schema({
       index('ownerSub').name('organizationsByOwnerSub').queryField('listOrganizationsByOwnerSub'),
     ])
     .authorization((allow) => [
-      // Phase 1: keep group/owner rules active until Pre-Token Generation claims are enabled
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
-      allow.group('Technician').to(['read']),
+      // Phase 3: Tenant-scoped via Pre-Token Generation virtual groups; creation happens via bootstrapOrganization
+      allow.groupDefinedIn('orgAdminGroup').to(['read', 'update']),
+      allow.groupDefinedIn('orgTechGroup').to(['read']),
     ]),
 
   // User Profiles - Dispatchers, Admins, and Technicians metadata
@@ -61,9 +61,9 @@ const schema = a.schema({
         .queryField('listUserProfilesByCognitoSub'),
     ])
     .authorization((allow) => [
-      allow.groups(['Admin', 'Dispatcher']),
-      allow.group('Technician').to(['read']),
-      allow.owner().to(['read', 'update']),
+      allow.groupDefinedIn('orgAdminGroup'),
+      allow.groupDefinedIn('orgTechGroup').to(['read']),
+      allow.ownerDefinedIn('cognitoSub').to(['read', 'update']),
     ]),
 
   // Service Requests - jobs that need to be dispatched
@@ -98,8 +98,7 @@ const schema = a.schema({
         .queryField('listServiceRequestsByOrganizationId'),
     ])
     .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
+      allow.groupDefinedIn('orgAdminGroup'),
       allow.ownerDefinedIn('assignedTechnicianOwner').to(['read', 'update']),
     ]),
 
@@ -128,10 +127,9 @@ const schema = a.schema({
         .queryField('listTechniciansByOrganizationId'),
     ])
     .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
+      allow.groupDefinedIn('orgAdminGroup'),
+      allow.groupDefinedIn('orgTechGroup').to(['read']),
       allow.ownerDefinedIn('cognitoSub').to(['read']),
-      allow.group('Technician').to(['read']),
     ]),
 
   // Scheduled Jobs - dispatch assignments
@@ -162,8 +160,7 @@ const schema = a.schema({
         .queryField('listScheduledJobsByOrganizationId'),
     ])
     .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
+      allow.groupDefinedIn('orgAdminGroup'),
       allow.ownerDefinedIn('technicianOwner').to(['read', 'update']),
     ]),
 
@@ -194,9 +191,8 @@ const schema = a.schema({
         .queryField('listClientsByOrganizationId'),
     ])
     .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
-      allow.group('Technician').to(['read']),
+      allow.groupDefinedIn('orgAdminGroup'),
+      allow.groupDefinedIn('orgTechGroup').to(['read']),
     ]),
 
   // Service History - past work records
@@ -223,8 +219,7 @@ const schema = a.schema({
         .queryField('listServiceHistoriesByOrganizationId'),
     ])
     .authorization((allow) => [
-      allow.owner(),
-      allow.groups(['Admin', 'Dispatcher']),
+      allow.groupDefinedIn('orgAdminGroup'),
       allow.ownerDefinedIn('technicianOwner').to(['read']),
     ]),
 
@@ -249,7 +244,7 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(sendNotification))
-    .authorization((allow) => [allow.authenticated(), allow.guest()]),
+    .authorization((allow) => [allow.authenticated()]),
 
   // Function-name aligned mutation
   sendNotification: a
@@ -272,7 +267,54 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(sendNotification))
-    .authorization((allow) => [allow.authenticated(), allow.guest()]),
+    .authorization((allow) => [allow.authenticated()]),
+
+  // Bootstrap a new business organization and assign caller as Admin
+  bootstrapOrganization: a
+    .mutation()
+    .arguments({
+      businessName: a.string().required(),
+      ownerName: a.string(),
+      phone: a.string(),
+    })
+    .returns(
+      a.customType({
+        success: a.boolean().required(),
+        organizationId: a.string(),
+        organizationName: a.string(),
+        orgAdminGroup: a.string(),
+        orgTechGroup: a.string(),
+        userProfileId: a.string(),
+        error: a.string(),
+      })
+    )
+    .handler(a.handler.function(tenantOnboarding))
+    .authorization((allow) => [allow.authenticated()]),
+
+  // Invite or provision a Dispatcher/Technician directly inside the caller's organization
+  inviteOrganizationUser: a
+    .mutation()
+    .arguments({
+      email: a.string().required(),
+      name: a.string().required(),
+      phone: a.string(),
+      role: a.string().required(),
+      specialty: a.string(),
+      permissions: a.string().array(),
+    })
+    .returns(
+      a.customType({
+        success: a.boolean().required(),
+        organizationId: a.string(),
+        userProfileId: a.string(),
+        technicianId: a.string(),
+        cognitoSub: a.string(),
+        temporaryPasswordSent: a.boolean(),
+        error: a.string(),
+      })
+    )
+    .handler(a.handler.function(tenantOnboarding))
+    .authorization((allow) => [allow.authenticated()]),
 
   // Guarded job status transition mutation (FSM + Optimistic Locking)
   transitionJobStatus: a

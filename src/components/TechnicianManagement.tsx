@@ -46,7 +46,14 @@ import CloseIcon from '@mui/icons-material/Close';
 import CheckIcon from '@mui/icons-material/Check';
 
 import styles from '../styles/UI/TechnicianManagement.module.scss';
-import { technicianAPI, scheduledJobAPI } from '../services/api';
+import {
+  technicianAPI,
+  scheduledJobAPI,
+  organizationAPI,
+  isAmplifyConfigured,
+  schemaCapabilities,
+} from '../services/api';
+import { useUserRole } from '../hooks/useUserRole';
 import type { Schema } from '../../amplify/data/resource';
 import {
   validateRequiredText,
@@ -99,6 +106,8 @@ const INITIAL_FORM_STATE: {
 };
 
 export default function TechnicianManagement() {
+  const { organizationId, userSub, role, isLoading: roleLoading } = useUserRole();
+
   // Live Data States
   const [technicians, setTechnicians] = useState<TechnicianRecord[]>([]);
   const [scheduledJobs, setScheduledJobs] = useState<Schema['ScheduledJob']['type'][]>([]);
@@ -148,6 +157,15 @@ export default function TechnicianManagement() {
 
   // Real-time Subscriptions for live AWS Amplify data binding
   useEffect(() => {
+    if (roleLoading) return;
+    if (isAmplifyConfigured && !organizationId) {
+      const resetTimer = setTimeout(() => {
+        setTechnicians([]);
+        setScheduledJobs([]);
+        setLoading(false);
+      }, 0);
+      return () => clearTimeout(resetTimer);
+    }
 
     // Observe Technicians
     const unsubTechs = technicianAPI.observeTechnicians(
@@ -171,7 +189,8 @@ export default function TechnicianManagement() {
         console.error('Failed to subscribe to technicians:', err);
         showSnackbar('Error reading live technician records', 'error');
         setLoading(false);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
     // Observe Scheduled Jobs
@@ -181,14 +200,15 @@ export default function TechnicianManagement() {
       },
       (err) => {
         console.error('Failed to subscribe to scheduled jobs:', err);
-      }
+      },
+      { organizationId, userSub, role }
     );
 
     return () => {
       unsubTechs.unsubscribe();
       unsubJobs.unsubscribe();
     };
-  }, [showSnackbar]);
+  }, [showSnackbar, roleLoading, organizationId, userSub, role]);
 
   // Dynamic Statistics Calculations for Summary Stat Tiles
   const stats = useMemo(() => {
@@ -362,16 +382,37 @@ export default function TechnicianManagement() {
         );
         showSnackbar(`Technician ${formData.name} updated successfully`, 'success');
       } else {
-        // Live Create
-        const created = await technicianAPI.createTechnician({
-          name: formData.name.trim(),
-          email: formData.email.trim(),
-          phone: formData.phone.trim(),
-          specialty: formData.specialty,
-          isAvailable: formData.isAvailable,
-          color: formData.color,
-          avatar,
-        });
+        // Live Create / Invite Technician within caller's organization
+        let created: Schema['Technician']['type'] | null = null;
+        let invitedViaCognito = false;
+        if (isAmplifyConfigured && organizationId && schemaCapabilities.hasTenantOnboardingMutations) {
+          const inviteRes = await organizationAPI.inviteOrganizationUser({
+            email: formData.email.trim().toLowerCase(),
+            name: formData.name.trim(),
+            phone: formData.phone.trim(),
+            role: 'Technician',
+            specialty: formData.specialty,
+          });
+          if (!inviteRes?.success || !inviteRes.technicianId) {
+            throw new Error(inviteRes?.error || 'Failed to invite technician into organization.');
+          }
+          invitedViaCognito = Boolean(inviteRes.temporaryPasswordSent);
+          created = await technicianAPI.updateTechnician(inviteRes.technicianId, {
+            color: formData.color,
+            avatar,
+            isAvailable: formData.isAvailable,
+          });
+        } else {
+          created = await technicianAPI.createTechnician({
+            name: formData.name.trim(),
+            email: formData.email.trim(),
+            phone: formData.phone.trim(),
+            specialty: formData.specialty,
+            isAvailable: formData.isAvailable,
+            color: formData.color,
+            avatar,
+          });
+        }
 
         const newRecord: TechnicianRecord = {
           id: created.id!,
@@ -387,7 +428,12 @@ export default function TechnicianManagement() {
         };
 
         setTechnicians((prev) => [...prev.filter((t) => t.id !== newRecord.id), newRecord]);
-        showSnackbar(`New field technician ${formData.name} registered`, 'success');
+        showSnackbar(
+          invitedViaCognito
+            ? `Technician ${formData.name} invited to your organization (temporary password emailed).`
+            : `New field technician ${formData.name} registered`,
+          'success'
+        );
       }
 
       handleCloseModal();
