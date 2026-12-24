@@ -2,6 +2,7 @@ import { type ClientSchema, a, defineData } from '@aws-amplify/backend';
 import { sendNotification } from '../functions/send-notification/resource';
 import { jobLifecycle } from '../functions/job-lifecycle/resource';
 import { tenantOnboarding } from '../functions/tenant-onboarding/resource';
+import { sendClientPaymentLink } from '../functions/send-client-payment-link/resource';
 
 const schema = a.schema({
   // Organizations - tenant boundaries for multi-business data isolation (Phase 1 additive)
@@ -89,6 +90,13 @@ const schema = a.schema({
       notes: a.string(),
       statusReason: a.string(),
       version: a.integer().default(1),
+      clientPaymentAmountCents: a.integer(),
+      clientPaymentCurrency: a.string().default('usd'),
+      clientPaymentStatus: a.enum(['PENDING', 'LINK_SENT', 'PAID', 'FAILED']),
+      stripePaymentLinkId: a.string(),
+      stripePaymentLinkUrl: a.string(),
+      stripeCheckoutSessionId: a.string(),
+      clientPaidAt: a.datetime(),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
@@ -151,6 +159,13 @@ const schema = a.schema({
       statusReason: a.string(),
       scheduledDate: a.string(),
       version: a.integer().default(1),
+      clientPaymentAmountCents: a.integer(),
+      clientPaymentCurrency: a.string().default('usd'),
+      clientPaymentStatus: a.enum(['PENDING', 'LINK_SENT', 'PAID', 'FAILED']),
+      stripePaymentLinkId: a.string(),
+      stripePaymentLinkUrl: a.string(),
+      stripeCheckoutSessionId: a.string(),
+      clientPaidAt: a.datetime(),
       createdAt: a.datetime(),
       updatedAt: a.datetime(),
     })
@@ -221,6 +236,22 @@ const schema = a.schema({
     .authorization((allow) => [
       allow.groupDefinedIn('orgAdminGroup'),
       allow.ownerDefinedIn('technicianOwner').to(['read']),
+    ]),
+
+  // Idempotency log for processed Stripe webhook events
+  StripeWebhookEvent: a
+    .model({
+      eventId: a.string().required(),
+      eventType: a.string(),
+      organizationId: a.string(),
+      orgAdminGroup: a.string(),
+      jobId: a.string(),
+      status: a.string(),
+      processedAt: a.datetime(),
+    })
+    .identifier(['eventId'])
+    .authorization((allow) => [
+      allow.groupDefinedIn('orgAdminGroup').to(['read']),
     ]),
 
   // Secure backend email notification mutation connected to Lambda
@@ -362,6 +393,38 @@ const schema = a.schema({
       })
     )
     .handler(a.handler.function(jobLifecycle))
+    .authorization((allow) => [allow.authenticated()]),
+
+  // Admin/Dispatcher-only mutation to create a Stripe Payment Link and email it via SES
+  sendClientPaymentLink: a
+    .mutation()
+    .arguments({
+      jobId: a.string().required(),
+      amountCents: a.integer().required(),
+      currency: a.string(),
+      clientEmail: a.string(),
+      clientName: a.string(),
+      successUrl: a.string(),
+      cancelUrl: a.string(),
+    })
+    .returns(
+      a.customType({
+        success: a.boolean().required(),
+        statusCode: a.integer().required(),
+        code: a.string(),
+        error: a.string(),
+        paymentLinkId: a.string(),
+        paymentLinkUrl: a.string(),
+        clientPaymentStatus: a.string(),
+        clientPaymentAmountCents: a.integer(),
+        clientPaymentCurrency: a.string(),
+        messageId: a.string(),
+        maskedRecipient: a.string(),
+        recipientSource: a.string(),
+        sesRegion: a.string(),
+      })
+    )
+    .handler(a.handler.function(sendClientPaymentLink))
     .authorization((allow) => [allow.authenticated()]),
 });
 

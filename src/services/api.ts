@@ -92,6 +92,13 @@ export const schemaCapabilities = {
     introspectionModels?.ScheduledJob?.fields?.technicianOwner
   ),
   serviceHistoryHasJobLinks: Boolean(introspectionModels?.ServiceHistory?.fields?.scheduledJobId),
+  hasClientPaymentFields: Boolean(
+    introspectionModels?.ScheduledJob?.fields?.clientPaymentStatus ||
+      introspectionModels?.ServiceRequest?.fields?.clientPaymentStatus
+  ),
+  hasSendClientPaymentLinkMutation: Boolean(
+    introspectionMutations?.sendClientPaymentLink
+  ),
 };
 
 // Track client-side monotonic versions when backend schema hasn't deployed `version` yet
@@ -3154,5 +3161,174 @@ export const organizationAPI = {
         error: 'inviteOrganizationUser mutation is not deployed yet.',
       }
     );
+  },
+};
+
+export interface SendClientPaymentLinkInput {
+  jobId: string;
+  amountCents: number;
+  currency?: string;
+  clientEmail?: string;
+  clientName?: string;
+  successUrl?: string;
+  cancelUrl?: string;
+}
+
+export interface SendClientPaymentLinkResult {
+  success: boolean;
+  statusCode: number;
+  code?: string | null;
+  error?: string | null;
+  paymentLinkId?: string | null;
+  paymentLinkUrl?: string | null;
+  clientPaymentStatus?: string | null;
+  clientPaymentAmountCents?: number | null;
+  clientPaymentCurrency?: string | null;
+  messageId?: string | null;
+  maskedRecipient?: string | null;
+  recipientSource?: string | null;
+  sesRegion?: string | null;
+}
+
+function describeRawResponse(value: unknown): string {
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function extractMutationFailure(err: unknown): SendClientPaymentLinkResult {
+  const errObj = err as Record<string, any> | null | undefined;
+  const response = errObj?.response ?? errObj?.underlyingError?.response;
+  const statusCode =
+    typeof response?.status === 'number'
+      ? response.status
+      : typeof errObj?.statusCode === 'number'
+      ? errObj.statusCode
+      : 500;
+  const rawBody = response?.body ?? response?.data ?? errObj?.errors ?? errObj?.message ?? err;
+  console.error('[paymentAPI] sendClientPaymentLink failed', {
+    statusCode,
+    rawResponse: describeRawResponse(rawBody).slice(0, 1000),
+  });
+  const firstGraphQlMsg = Array.isArray(errObj?.errors) ? errObj.errors[0]?.message : undefined;
+  const message =
+    firstGraphQlMsg ||
+    (err instanceof Error ? err.message : describeRawResponse(rawBody).slice(0, 300));
+  return {
+    success: false,
+    statusCode,
+    code: statusCode === 502 ? 'BAD_GATEWAY' : 'REQUEST_ERROR',
+    error: message || 'Failed to call sendClientPaymentLink.',
+  };
+}
+
+export const paymentAPI = {
+  async sendClientPaymentLink(
+    input: SendClientPaymentLinkInput
+  ): Promise<SendClientPaymentLinkResult> {
+    if (!isAmplifyConfigured || !client) {
+      return {
+        success: false,
+        statusCode: 503,
+        code: 'BACKEND_UNAVAILABLE',
+        error: 'Amplify backend is not configured.',
+      };
+    }
+
+    try {
+      const mutations = (client as any).mutations;
+      if (typeof mutations?.sendClientPaymentLink === 'function') {
+        const res = await mutations.sendClientPaymentLink(input);
+        if (res?.errors?.length) {
+          console.error('[paymentAPI] sendClientPaymentLink GraphQL errors', {
+            rawResponse: describeRawResponse(res).slice(0, 1000),
+          });
+          return {
+            success: false,
+            statusCode: 500,
+            code: 'GRAPHQL_ERROR',
+            error: res.errors.map((e: any) => e.message).join(', '),
+          };
+        }
+        if (res?.data) {
+          broadcastJobSync({ jobId: input.jobId, source: 'sendClientPaymentLink' });
+          return res.data as SendClientPaymentLinkResult;
+        }
+        console.warn('[paymentAPI] sendClientPaymentLink empty response', {
+          rawResponse: describeRawResponse(res).slice(0, 1000),
+        });
+      }
+
+      const graphqlRes = await (client as any).graphql({
+        query: /* GraphQL */ `
+          mutation SendClientPaymentLink(
+            $jobId: String!
+            $amountCents: Int!
+            $currency: String
+            $clientEmail: String
+            $clientName: String
+            $successUrl: String
+            $cancelUrl: String
+          ) {
+            sendClientPaymentLink(
+              jobId: $jobId
+              amountCents: $amountCents
+              currency: $currency
+              clientEmail: $clientEmail
+              clientName: $clientName
+              successUrl: $successUrl
+              cancelUrl: $cancelUrl
+            ) {
+              success
+              statusCode
+              code
+              error
+              paymentLinkId
+              paymentLinkUrl
+              clientPaymentStatus
+              clientPaymentAmountCents
+              clientPaymentCurrency
+              messageId
+              maskedRecipient
+              recipientSource
+              sesRegion
+            }
+          }
+        `,
+        variables: input,
+      });
+
+      if (graphqlRes?.errors?.length) {
+        console.error('[paymentAPI] sendClientPaymentLink GraphQL errors', {
+          rawResponse: describeRawResponse(graphqlRes).slice(0, 1000),
+        });
+        return {
+          success: false,
+          statusCode: 500,
+          code: 'GRAPHQL_ERROR',
+          error: graphqlRes.errors.map((e: any) => e.message).join(', '),
+        };
+      }
+
+      const result = graphqlRes?.data?.sendClientPaymentLink as
+        | SendClientPaymentLinkResult
+        | undefined;
+      if (result?.success) {
+        broadcastJobSync({ jobId: input.jobId, source: 'sendClientPaymentLink' });
+      }
+      return (
+        result ?? {
+          success: false,
+          statusCode: 501,
+          code: 'NOT_DEPLOYED',
+          error: 'sendClientPaymentLink mutation is not deployed yet.',
+        }
+      );
+    } catch (err) {
+      return extractMutationFailure(err);
+    }
   },
 };

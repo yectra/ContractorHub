@@ -50,6 +50,12 @@
     "amplifyApiModelSchemaS3Uri",
     "awsAppsyncAdditionalAuthenticationTypes"
    ]
+  },
+  "AWS::Amplify::Custom": {
+   "version": "1",
+   "stackOutputs": [
+    "customOutputs"
+   ]
   }
  },
  "Outputs": {
@@ -186,6 +192,20 @@
         "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef"
        ]
       },
+      "\",\"",
+      {
+       "Fn::GetAtt": [
+        "data7552DF31",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFRef"
+       ]
+      },
+      "\",\"",
+      {
+       "Fn::GetAtt": [
+        "data7552DF31",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaE2D7A871Ref"
+       ]
+      },
       "\"]"
      ]
     ]
@@ -254,6 +274,23 @@
   },
   "awsAppsyncAdditionalAuthenticationTypes": {
    "Value": "AWS_IAM"
+  },
+  "customOutputs": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "{\"custom\":{\"stripeWebhookUrl\":\"",
+      {
+       "Fn::GetAtt": [
+        "data7552DF31",
+        "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaFunctionUrlBE9A1635FunctionUrl"
+       ]
+      },
+      "\"},\"version\":\"1.4\"}"
+     ]
+    ]
+   }
   }
  },
  "Resources": {
@@ -360,7 +397,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/791e87a8f320028a2110f7bf78da60ae83f8b10d4129951a1d8255d878623166.json"
+       "/1b54db8881a650c466062bb5930d407d78249fff5106ded65b8b331b3feee2e1.json"
       ]
      ]
     }

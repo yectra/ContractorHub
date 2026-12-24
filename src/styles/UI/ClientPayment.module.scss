@@ -1,0 +1,168 @@
+.paymentCard {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.paymentHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.paymentTitle {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #475569;
+}
+
+.paymentMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.paymentAmount {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.paymentSubtext {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.paymentLinkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.paymentExternalLink {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #2563eb;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.paymentExternalLink:hover {
+  text-decoration: underline;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.statusPending {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.statusLinkSent {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+
+.statusPaid {
+  background-color: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.statusFailed {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.compactWrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sendButton {
+  text-transform: none;
+  font-weight: 700;
+  border-radius: 8px;
+}
+
+.compactButton {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #2563eb;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.compactButton:hover {
+  background-color: #dbeafe;
+}
+
+.dialogStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.dialogSummary {
+  font-size: 0.84rem;
+  color: #475569;
+  margin: 0;
+}
+
+.dialogRow {
+  display: flex;
+  gap: 12px;
+}
+
+.dialogAmountField {
+  flex: 2;
+}
+
+.dialogCurrencyField {
+  flex: 1;
+}
+
+.dialogActions {
+  padding: 12px 24px 18px;
+  gap: 8px;
+}
+
+.copyConfirm {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.toastAlert {
+  font-weight: 600;
+}

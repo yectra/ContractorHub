@@ -11,6 +11,8 @@ import ClientCRMRecord from './components/admin/ClientCRMRecord';
 import UserManagement from './components/admin/UserManagement';
 import TechnicianManagement from './components/TechnicianManagement';
 import AppLayout from './components/layout/AppLayout';
+import PaymentSuccessPage from './app/PaymentSuccessPage';
+import PaymentCancelPage from './app/PaymentCancelPage';
 
 export const router = createBrowserRouter([
   {
@@ -25,6 +27,16 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: <RoleBasedRouter />,
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    path: '/payment/success',
+    element: <PaymentSuccessPage />,
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    path: '/payment/cancel',
+    element: <PaymentCancelPage />,
     errorElement: <RouteErrorBoundary />,
   },
   {

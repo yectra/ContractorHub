@@ -1,0 +1,328 @@
+type Organization @model @auth(rules: [{allow: groups, operations: [read, update], groupsField: "orgAdminGroup"},
+  {allow: groups, operations: [read], groupsField: "orgTechGroup"}])
+{
+  id: ID! @primaryKey
+  name: String!
+  slug: String @index(name: "organizationsBySlug", queryField: "listOrganizationsBySlug")
+  ownerSub: String! @index(name: "organizationsByOwnerSub", queryField: "listOrganizationsByOwnerSub")
+  orgAdminGroup: String!
+  orgTechGroup: String!
+  status: OrganizationStatus
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type UserProfile @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: groups, operations: [read], groupsField: "orgTechGroup"},
+  {allow: owner, operations: [read, update], ownerField: "cognitoSub"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "userProfilesByOrganizationId", queryField: "listUserProfilesByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  cognitoSub: String @index(name: "userProfilesByCognitoSub", queryField: "listUserProfilesByCognitoSub")
+  email: AWSEmail! @index(name: "userProfilesByEmail", queryField: "listUserProfileByEmail")
+  name: String!
+  phone: AWSPhone
+  role: UserProfileRole @index(name: "userProfilesByRole", queryField: "listUserProfileByRole")
+  status: UserProfileStatus
+  specialty: UserProfileSpecialty
+  permissions: [String]
+  technicianId: String
+  devicePushToken: String
+  deviceType: UserProfileDeviceType
+  deviceRegisteredAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ServiceRequest @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: owner, operations: [read, update], ownerField: "assignedTechnicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "serviceRequestsByOrganizationId", queryField: "listServiceRequestsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  jobNumber: String
+  type: ServiceRequestType
+  priority: ServiceRequestPriority
+  client: String!
+  service: String!
+  location: String!
+  requestTime: String!
+  estimatedDuration: String!
+  scheduledDate: String
+  status: ServiceRequestStatus
+  assignedTechnicianId: String
+  assignedTechnicianOwner: String
+  notes: String
+  statusReason: String
+  version: Int @default(value: "1")
+  clientPaymentAmountCents: Int
+  clientPaymentCurrency: String @default(value: "usd")
+  clientPaymentStatus: ServiceRequestClientPaymentStatus
+  stripePaymentLinkId: String
+  stripePaymentLinkUrl: String
+  stripeCheckoutSessionId: String
+  clientPaidAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type Technician @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: groups, operations: [read], groupsField: "orgTechGroup"},
+  {allow: owner, operations: [read], ownerField: "cognitoSub"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "techniciansByOrganizationId", queryField: "listTechniciansByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  cognitoSub: String
+  name: String!
+  specialty: TechnicianSpecialty
+  email: AWSEmail
+  phone: AWSPhone
+  avatar: String
+  color: String
+  isAvailable: Boolean @default(value: "true")
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ScheduledJob @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: owner, operations: [read, update], ownerField: "technicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "scheduledJobsByOrganizationId", queryField: "listScheduledJobsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  jobNumber: String
+  techId: String!
+  technicianOwner: String
+  serviceRequestId: String!
+  startHour: Int!
+  duration: Int!
+  status: ScheduledJobStatus
+  notes: String
+  statusReason: String
+  scheduledDate: String
+  version: Int @default(value: "1")
+  clientPaymentAmountCents: Int
+  clientPaymentCurrency: String @default(value: "usd")
+  clientPaymentStatus: ScheduledJobClientPaymentStatus
+  stripePaymentLinkId: String
+  stripePaymentLinkUrl: String
+  stripeCheckoutSessionId: String
+  clientPaidAt: AWSDateTime
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type Client @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: groups, operations: [read], groupsField: "orgTechGroup"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "clientsByOrganizationId", queryField: "listClientsByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  name: String!
+  email: AWSEmail
+  phone: AWSPhone
+  address: String
+  city: String
+  state: String
+  zipCode: String
+  outstandingBalance: String
+  notes: String
+  preferenceNotes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type ServiceHistory @model @auth(rules: [{allow: groups, groupsField: "orgAdminGroup"},
+  {allow: owner, operations: [read], ownerField: "technicianOwner"}])
+{
+  id: ID! @primaryKey
+  organizationId: ID @index(name: "serviceHistoriesByOrganizationId", queryField: "listServiceHistoriesByOrganizationId")
+  orgAdminGroup: String
+  orgTechGroup: String
+  clientId: String!
+  technicianId: String!
+  technicianOwner: String
+  service: String!
+  cost: String
+  date: AWSDate
+  notes: String
+  createdAt: AWSDateTime
+  updatedAt: AWSDateTime
+}
+
+type StripeWebhookEvent @model @auth(rules: [{allow: groups, operations: [read], groupsField: "orgAdminGroup"}])
+{
+  eventId: String! @primaryKey
+  eventType: String
+  organizationId: String
+  orgAdminGroup: String
+  jobId: String
+  status: String
+  processedAt: AWSDateTime
+}
+
+enum OrganizationStatus {
+  Active
+  Suspended
+}
+
+enum UserProfileRole {
+  Admin
+  Dispatcher
+  Technician
+}
+
+enum UserProfileStatus {
+  Active
+  Inactive
+}
+
+enum UserProfileSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum UserProfileDeviceType {
+  iOS
+  Android
+  Web
+}
+
+enum ServiceRequestType {
+  Emergency
+  WebRequest
+  Scheduled
+}
+
+enum ServiceRequestPriority {
+  high
+  medium
+  low
+}
+
+enum ServiceRequestStatus {
+  Unassigned
+  Assigned
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+enum ServiceRequestClientPaymentStatus {
+  PENDING
+  LINK_SENT
+  PAID
+  FAILED
+}
+
+enum TechnicianSpecialty {
+  Plumbing
+  HVAC
+  Electrical
+  General
+}
+
+enum ScheduledJobStatus {
+  Scheduled
+  InProgress
+  Completed
+  Cancelled
+  Reopened
+}
+
+enum ScheduledJobClientPaymentStatus {
+  PENDING
+  LINK_SENT
+  PAID
+  FAILED
+}
+
+type SendEmailNotificationReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type SendNotificationReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  messageId: String
+  error: String
+}
+
+type BootstrapOrganizationReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  organizationId: String
+  organizationName: String
+  orgAdminGroup: String
+  orgTechGroup: String
+  userProfileId: String
+  error: String
+}
+
+type InviteOrganizationUserReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  organizationId: String
+  userProfileId: String
+  technicianId: String
+  cognitoSub: String
+  temporaryPasswordSent: Boolean
+  error: String
+}
+
+type TransitionJobStatusReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type UpdateJobWithLockReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  jobJson: String
+  latestJobJson: String
+}
+
+type SendClientPaymentLinkReturnType @aws_cognito_user_pools
+{
+  success: Boolean!
+  statusCode: Int!
+  code: String
+  error: String
+  paymentLinkId: String
+  paymentLinkUrl: String
+  clientPaymentStatus: String
+  clientPaymentAmountCents: Int
+  clientPaymentCurrency: String
+  messageId: String
+}
+
+type Mutation {
+  sendEmailNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendEmailNotificationReturnType @function(name: "FnSendEmailNotification") @auth(rules: [{allow: private}])
+  sendNotification(to: String!, subject: String!, html: String, body: String, text: String, from: String, senderName: String, fromName: String): SendNotificationReturnType @function(name: "FnSendNotification") @auth(rules: [{allow: private}])
+  bootstrapOrganization(businessName: String!, ownerName: String, phone: String): BootstrapOrganizationReturnType @function(name: "FnBootstrapOrganization") @auth(rules: [{allow: private}])
+  inviteOrganizationUser(email: String!, name: String!, phone: String, role: String!, specialty: String, permissions: [String]): InviteOrganizationUserReturnType @function(name: "FnInviteOrganizationUser") @auth(rules: [{allow: private}])
+  transitionJobStatus(jobId: String!, targetStatus: String!, expectedVersion: Int, expectedUpdatedAt: String, reason: String, userRole: String, confirmed: Boolean): TransitionJobStatusReturnType @function(name: "FnTransitionJobStatus") @auth(rules: [{allow: private}])
+  updateJobWithLock(jobId: String!, patchJson: String!, expectedVersion: Int, expectedUpdatedAt: String, userRole: String): UpdateJobWithLockReturnType @function(name: "FnUpdateJobWithLock") @auth(rules: [{allow: private}])
+  sendClientPaymentLink(jobId: String!, amountCents: Int!, currency: String, clientEmail: String, clientName: String, successUrl: String, cancelUrl: String): SendClientPaymentLinkReturnType @function(name: "FnSendClientPaymentLink") @auth(rules: [{allow: private}])
+}

@@ -1,7 +1,7 @@
-import { defineBackend } from '@aws-amplify/backend';
-import { Stack } from 'aws-cdk-lib';
+import { defineBackend, secret } from '@aws-amplify/backend';
+import { CfnOutput, Stack } from 'aws-cdk-lib';
 import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import type { Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
+import { FunctionUrlAuthType, HttpMethod, type Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
 import { CfnParameter as SsmCfnParameter } from 'aws-cdk-lib/aws-ssm';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
@@ -9,6 +9,8 @@ import { sendNotification } from './functions/send-notification/resource';
 import { jobLifecycle } from './functions/job-lifecycle/resource';
 import { preTokenGeneration } from './functions/pre-token-generation/resource';
 import { tenantOnboarding } from './functions/tenant-onboarding/resource';
+import { sendClientPaymentLink } from './functions/send-client-payment-link/resource';
+import { stripeWebhook } from './functions/stripe-webhook/resource';
 
 export const backend = defineBackend({
   auth,
@@ -17,21 +19,23 @@ export const backend = defineBackend({
   jobLifecycle,
   preTokenGeneration,
   tenantOnboarding,
+  sendClientPaymentLink,
+  stripeWebhook,
 });
 
-// Explicit IAM permissions policy allowing ses:SendEmail and ses:SendRawEmail
-backend.sendNotification.resources.lambda.addToRolePolicy(
-  new PolicyStatement({
-    effect: Effect.ALLOW,
-    actions: [
-      'ses:SendEmail',
-      'ses:SendRawEmail',
-      'ses:SendTemplatedEmail',
-      'ses:SendBulkTemplatedEmail',
-    ],
-    resources: ['*'],
-  })
-);
+// Shared IAM permissions policy allowing SES email delivery
+const sesSendPolicy = new PolicyStatement({
+  effect: Effect.ALLOW,
+  actions: [
+    'ses:SendEmail',
+    'ses:SendRawEmail',
+    'ses:SendTemplatedEmail',
+    'ses:SendBulkTemplatedEmail',
+  ],
+  resources: ['*'],
+});
+backend.sendNotification.resources.lambda.addToRolePolicy(sesSendPolicy);
+backend.sendClientPaymentLink.resources.lambda.addToRolePolicy(sesSendPolicy);
 
 // Grant jobLifecycle Lambda read/write access to ScheduledJob and ServiceRequest DynamoDB tables
 const scheduledJobTable = backend.data.resources.tables['ScheduledJob'];
@@ -130,3 +134,59 @@ backend.tenantOnboarding.resources.lambda.addToRolePolicy(
     resources: [backend.auth.resources.userPool.userPoolArn],
   })
 );
+
+// Phase 1 Stripe Payments: secrets, table grants, and public webhook Function URL
+const clientTable = backend.data.resources.tables['Client'];
+const stripeWebhookEventTable = backend.data.resources.tables['StripeWebhookEvent'];
+const paymentLinkFn = backend.sendClientPaymentLink.resources.lambda as LambdaFunction;
+const stripeWebhookFn = backend.stripeWebhook.resources.lambda as LambdaFunction;
+
+backend.sendClientPaymentLink.addEnvironment('STRIPE_SECRET_KEY', secret('STRIPE_SECRET_KEY'));
+backend.stripeWebhook.addEnvironment('STRIPE_WEBHOOK_SECRET', secret('STRIPE_WEBHOOK_SECRET'));
+
+if (scheduledJobTable && serviceRequestTable) {
+  scheduledJobTable.grantReadWriteData(paymentLinkFn);
+  serviceRequestTable.grantReadWriteData(paymentLinkFn);
+  paymentLinkFn.addEnvironment('SCHEDULED_JOB_TABLE', scheduledJobTable.tableName);
+  paymentLinkFn.addEnvironment('SERVICE_REQUEST_TABLE', serviceRequestTable.tableName);
+
+  scheduledJobTable.grantReadWriteData(stripeWebhookFn);
+  serviceRequestTable.grantReadWriteData(stripeWebhookFn);
+  stripeWebhookFn.addEnvironment('SCHEDULED_JOB_TABLE', scheduledJobTable.tableName);
+  stripeWebhookFn.addEnvironment('SERVICE_REQUEST_TABLE', serviceRequestTable.tableName);
+}
+
+if (clientTable) {
+  clientTable.grantReadData(paymentLinkFn);
+  paymentLinkFn.addEnvironment('CLIENT_TABLE', clientTable.tableName);
+}
+
+if (organizationTable) {
+  organizationTable.grantReadData(paymentLinkFn);
+  paymentLinkFn.addEnvironment('ORGANIZATION_TABLE', organizationTable.tableName);
+}
+
+if (stripeWebhookEventTable) {
+  stripeWebhookEventTable.grantReadWriteData(stripeWebhookFn);
+  stripeWebhookFn.addEnvironment('WEBHOOK_EVENT_TABLE', stripeWebhookEventTable.tableName);
+}
+
+const stripeWebhookUrl = stripeWebhookFn.addFunctionUrl({
+  authType: FunctionUrlAuthType.NONE,
+  cors: {
+    allowedOrigins: ['*'],
+    allowedMethods: [HttpMethod.POST],
+    allowedHeaders: ['content-type', 'stripe-signature'],
+  },
+});
+
+new CfnOutput(Stack.of(stripeWebhookFn), 'StripeWebhookUrl', {
+  value: stripeWebhookUrl.url,
+  description: 'Public Lambda Function URL for Stripe webhooks',
+});
+
+backend.addOutput({
+  custom: {
+    stripeWebhookUrl: stripeWebhookUrl.url,
+  },
+});

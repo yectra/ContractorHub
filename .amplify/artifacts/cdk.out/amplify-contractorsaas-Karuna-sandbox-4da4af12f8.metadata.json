@@ -4,7 +4,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     },
@@ -33,7 +33,7 @@
         "...<anonymous> in @aws-amplify\\backend-output-storage...",
         "Array.forEach (:)",
         "...@aws-amplify\\backend-output-storage, defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }
@@ -49,7 +49,7 @@
         "...<anonymous> in @aws-amplify\\backend-output-storage...",
         "Array.forEach (:)",
         "...@aws-amplify\\backend-output-storage, defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }
@@ -61,7 +61,7 @@
         "...<anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals..."
       ]
     }
@@ -403,7 +403,7 @@
         "...<anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals..."
       ]
     }
@@ -495,6 +495,22 @@
         "Array.forEach (:)",
         "...@aws-amplify\\backend-output-storage, @aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, <anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/customOutputs": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "customOutputs"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\backend-output-storage...",
+        "Array.forEach (:)",
+        "...@aws-amplify\\backend-output-storage, Object.addOutput in @aws-amplify\\backend...",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:188:9)",
+        "...node internals, @aws-amplify/sandbox..."
       ]
     }
   ],
@@ -639,7 +655,7 @@
         "...aws-cdk-lib, <anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals..."
       ]
     }
@@ -746,7 +762,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:109:3)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:113:3)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib, @aws-amplify/sandbox..."
       ]
     }
@@ -759,7 +775,20 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:114:3)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:118:3)",
+        "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib, @aws-amplify/sandbox..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/StripeWebhookUrl": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "StripeWebhookUrl"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:183:1)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib, @aws-amplify/sandbox..."
       ]
     }
@@ -794,6 +823,32 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFRef": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFRef"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaE2D7A871Ref": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaE2D7A871Ref"
     },
     {
       "type": "aws:cdk:creationStack",
@@ -907,6 +962,19 @@
       ]
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaFunctionUrlBE9A1635FunctionUrl": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaFunctionUrlBE9A1635FunctionUrl"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data.NestedStack/data.NestedStackResource": [
     {
       "type": "aws:cdk:logicalId",
@@ -918,7 +986,7 @@
         "...aws-cdk-lib, <anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)",
         "...node internals..."
       ]
     }
@@ -960,7 +1028,7 @@
         "...@aws-amplify\\auth-construct, @aws-amplify\\backend-auth, <anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)"
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)"
       ]
     }
   ],
@@ -975,7 +1043,7 @@
         "...@aws-amplify\\auth-construct, @aws-amplify\\backend-auth, <anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)",
         "...defineBackend in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:13:24)"
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:15:24)"
       ]
     }
   ],
@@ -1162,6 +1230,22 @@
       ]
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "sendclientpaymentlinklambdaF0284F57"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...new Function2 in aws-cdk-lib...",
+        "ProvidedFunctionGenerator.defineFunction.resourceGroupName (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\functions\\send-client-payment-link\\resource.ts:11:5)",
+        "...@aws-amplify\\backend-function, <anonymous> in @aws-amplify\\backend...",
+        "Array.map (:)",
+        "...@aws-amplify\\backend-data..."
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/AmplifyTableManager": [
     {
       "type": "aws:cdk:creationStack",
@@ -1245,6 +1329,18 @@
     }
   ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/ServiceHistory": [
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent": [
     {
       "type": "aws:cdk:creationStack",
       "data": [
@@ -1381,6 +1477,50 @@
         "Array.map (:)",
         "...<anonymous> in @aws-amplify\\backend...",
         "Array.forEach (:)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdaF97E31A6"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...new Function2 in aws-cdk-lib...",
+        "ProvidedFunctionGenerator.defineFunction.resourceGroupName (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\functions\\stripe-webhook\\resource.ts:12:5)",
+        "...@aws-amplify\\backend-function, <anonymous> in @aws-amplify\\backend...",
+        "Array.forEach (:)",
+        "...@aws-amplify\\backend..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/invoke-function-url": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdainvokefunctionurl8EDC785B"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/invoke-function": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdainvokefunctionF2142DA4"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }
   ],
@@ -1604,6 +1744,21 @@
       "data": [
         "...new Function2 in aws-cdk-lib...",
         "ProvidedFunctionGenerator.defineFunction.resourceGroupName (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\functions\\job-lifecycle\\resource.ts:13:5)",
+        "...@aws-amplify\\backend-function, <anonymous> in @aws-amplify\\backend...",
+        "Array.map (:)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/ServiceRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "sendclientpaymentlinklambdaServiceRoleD6B1909C"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...new Function2 in aws-cdk-lib...",
+        "ProvidedFunctionGenerator.defineFunction.resourceGroupName (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\functions\\send-client-payment-link\\resource.ts:11:5)",
         "...@aws-amplify\\backend-function, <anonymous> in @aws-amplify\\backend...",
         "Array.map (:)"
       ]
@@ -4374,6 +4529,19 @@
       "data": "Query.listClientsByOrganizationId"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/Client/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn": [
     {
       "type": "aws:cdk:logicalId",
@@ -4916,6 +5084,433 @@
       ]
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/DynamoDBModelTableReadIOPS": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DynamoDBModelTableReadIOPS"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/DynamoDBModelTableWriteIOPS": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DynamoDBModelTableWriteIOPS"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/DynamoDBBillingMode": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DynamoDBBillingMode"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/DynamoDBEnablePointInTimeRecovery": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DynamoDBEnablePointInTimeRecovery"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/DynamoDBEnableServerSideEncryption": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DynamoDBEnableServerSideEncryption"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/HasEnvironmentParameter": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "HasEnvironmentParameter"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/ShouldUsePayPerRequestBilling": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "ShouldUsePayPerRequestBilling"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/ShouldUsePointInTimeRecovery": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "ShouldUsePointInTimeRecovery"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventTable": [
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/CustomTableStripeWebhookEventTable": [
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/GetAttStripeWebhookEventTableStreamArn": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "GetAttStripeWebhookEventTableStreamArn"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/GetAttStripeWebhookEventTableName": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "GetAttStripeWebhookEventTableName"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventIAMRole": [
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEventIAMRole"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventDataSource": [
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEventTable"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/queryGetStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "GetStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Query.getStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/queryListStripeWebhookEventsResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "ListStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Query.listStripeWebhookEvents"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/mutationCreateStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CreateStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Mutation.createStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/mutationUpdateStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "UpdateStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Mutation.updateStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/mutationDeleteStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "DeleteStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Mutation.deleteStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/subscriptionOnCreateStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononCreateStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Subscription.onCreateStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/subscriptionOnUpdateStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononUpdateStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Subscription.onUpdateStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/subscriptionOnDeleteStripeWebhookEventResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononDeleteStripeWebhookEventResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Subscription.onDeleteStripeWebhookEvent"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348Outputs.amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348Outputs.amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348Outputs.amplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEventStripeWebhookEventTable15E0F6D7TableArn": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEventStripeWebhookEventTable15E0F6D7TableArn"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent.NestedStack/StripeWebhookEvent.NestedStackResource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "amplifyDataStripeWebhookEventNestedStackStripeWebhookEventNestedStackResourceE922BB92"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/HasEnvironmentParameter": [
     {
       "type": "aws:cdk:logicalId",
@@ -5086,6 +5681,32 @@
       "data": "Mutation.updateJobWithLock"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendClientPaymentLinkLambdaDataSource": [
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "FnSendClientPaymentLinkLambdaDataSource"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/mutationSendClientPaymentLinkResolver": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationsendClientPaymentLinkResolver"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "Mutation.sendClientPaymentLink"
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Arn": [
     {
       "type": "aws:cdk:logicalId",
@@ -5168,6 +5789,19 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DArn"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, @aws-amplify\\backend, node internals...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/reference-to-amplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFArn": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFArn"
     },
     {
       "type": "aws:cdk:creationStack",
@@ -5274,6 +5908,35 @@
       ]
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/ServiceRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdaServiceRole81EC8172"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...new Function2 in aws-cdk-lib...",
+        "ProvidedFunctionGenerator.defineFunction.resourceGroupName (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\functions\\stripe-webhook\\resource.ts:12:5)",
+        "...@aws-amplify\\backend-function, <anonymous> in @aws-amplify\\backend...",
+        "Array.forEach (:)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/FunctionUrl/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdaFunctionUrl3C926117"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/auth/pre-token-generation-lambda/ServiceRole/DefaultPolicy/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -5283,7 +5946,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...WrappedClass.addToRolePolicy in aws-cdk-lib...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:51:45)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:55:45)",
         "...node internals, @aws-amplify/sandbox..."
       ]
     }
@@ -5297,7 +5960,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...WrappedClass.addToRolePolicy in aws-cdk-lib...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:23:43)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:37:43)",
         "...node internals, @aws-amplify/sandbox..."
       ]
     }
@@ -5325,6 +5988,20 @@
       "data": [
         "...aws-cdk-lib...",
         "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/ServiceRole/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "sendclientpaymentlinklambdaServiceRoleDefaultPolicy2FF82A60"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...WrappedClass.addToRolePolicy in aws-cdk-lib...",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:38:48)",
+        "...node internals, @aws-amplify/sandbox..."
       ]
     }
   ],
@@ -10241,6 +10918,596 @@
       ]
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventIAMRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "StripeWebhookEventIAMRole2903F10C"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEventIAMRole"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventDataSource/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "StripeWebhookEventDataSource"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEventTable"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerygetStripeWebhookEventpreAuth0Function/QuerygetStripeWebhookEventpreAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerygetStripeWebhookEventpreAuth0FunctionQuerygetStripeWebhookEventpreAuth0FunctionAppSyncFunctionD88EA211"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerygetStripeWebhookEventpreAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerygetStripeWebhookEventauth0Function/QuerygetStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerygetStripeWebhookEventauth0FunctionQuerygetStripeWebhookEventauth0FunctionAppSyncFunctionD6287D3F"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerygetStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerygetStripeWebhookEventpostAuth0Function/QuerygetStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerygetStripeWebhookEventpostAuth0FunctionQuerygetStripeWebhookEventpostAuth0FunctionAppSyncFunctionBC6168CB"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerygetStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QueryGetStripeWebhookEventDataResolverFn/QueryGetStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QueryGetStripeWebhookEventDataResolverFnQueryGetStripeWebhookEventDataResolverFnAppSyncFunction596766F1"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QueryGetStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerylistStripeWebhookEventspreAuth0Function/QuerylistStripeWebhookEventspreAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistStripeWebhookEventspreAuth0FunctionQuerylistStripeWebhookEventspreAuth0FunctionAppSyncFunctionEC8774D9"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerylistStripeWebhookEventspreAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerylistStripeWebhookEventsauth0Function/QuerylistStripeWebhookEventsauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistStripeWebhookEventsauth0FunctionQuerylistStripeWebhookEventsauth0FunctionAppSyncFunction40EB8A77"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerylistStripeWebhookEventsauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QuerylistStripeWebhookEventspostAuth0Function/QuerylistStripeWebhookEventspostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QuerylistStripeWebhookEventspostAuth0FunctionQuerylistStripeWebhookEventspostAuth0FunctionAppSyncFunction7DC49295"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QuerylistStripeWebhookEventspostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/QueryListStripeWebhookEventsDataResolverFn/QueryListStripeWebhookEventsDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "QueryListStripeWebhookEventsDataResolverFnQueryListStripeWebhookEventsDataResolverFnAppSyncFunction7C3D7C29"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "QueryListStripeWebhookEventsDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationcreateStripeWebhookEventinit0Function/MutationcreateStripeWebhookEventinit0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationcreateStripeWebhookEventinit0FunctionMutationcreateStripeWebhookEventinit0FunctionAppSyncFunction07CFB7C4"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationcreateStripeWebhookEventinit0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationcreateStripeWebhookEventpreAuth0Function/MutationcreateStripeWebhookEventpreAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationcreateStripeWebhookEventpreAuth0FunctionMutationcreateStripeWebhookEventpreAuth0FunctionAppSyncFunction8B2961B2"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationcreateStripeWebhookEventpreAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationcreateStripeWebhookEventauth0Function/MutationcreateStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationcreateStripeWebhookEventauth0FunctionMutationcreateStripeWebhookEventauth0FunctionAppSyncFunction9BCF3FF6"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationcreateStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationcreateStripeWebhookEventpostAuth0Function/MutationcreateStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationcreateStripeWebhookEventpostAuth0FunctionMutationcreateStripeWebhookEventpostAuth0FunctionAppSyncFunction48D210F2"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationcreateStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationCreateStripeWebhookEventDataResolverFn/MutationCreateStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationCreateStripeWebhookEventDataResolverFnMutationCreateStripeWebhookEventDataResolverFnAppSyncFunctionB9F52E9B"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationCreateStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationupdateStripeWebhookEventinit0Function/MutationupdateStripeWebhookEventinit0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationupdateStripeWebhookEventinit0FunctionMutationupdateStripeWebhookEventinit0FunctionAppSyncFunctionDBB10B4F"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationupdateStripeWebhookEventinit0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationupdateStripeWebhookEventpreAuth0Function/MutationupdateStripeWebhookEventpreAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationupdateStripeWebhookEventpreAuth0FunctionMutationupdateStripeWebhookEventpreAuth0FunctionAppSyncFunction6C66AE43"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationupdateStripeWebhookEventpreAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationupdateStripeWebhookEventauth0Function/MutationupdateStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationupdateStripeWebhookEventauth0FunctionMutationupdateStripeWebhookEventauth0FunctionAppSyncFunctionBD1A36D8"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationupdateStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationupdateStripeWebhookEventpostAuth0Function/MutationupdateStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationupdateStripeWebhookEventpostAuth0FunctionMutationupdateStripeWebhookEventpostAuth0FunctionAppSyncFunction861079DC"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationupdateStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationUpdateStripeWebhookEventDataResolverFn/MutationUpdateStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationUpdateStripeWebhookEventDataResolverFnMutationUpdateStripeWebhookEventDataResolverFnAppSyncFunctionA67A964E"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationUpdateStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationdeleteStripeWebhookEventpreAuth0Function/MutationdeleteStripeWebhookEventpreAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationdeleteStripeWebhookEventpreAuth0FunctionMutationdeleteStripeWebhookEventpreAuth0FunctionAppSyncFunctionD6A29399"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationdeleteStripeWebhookEventpreAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationdeleteStripeWebhookEventauth0Function/MutationdeleteStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationdeleteStripeWebhookEventauth0FunctionMutationdeleteStripeWebhookEventauth0FunctionAppSyncFunction1D79F131"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationdeleteStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationdeleteStripeWebhookEventpostAuth0Function/MutationdeleteStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationdeleteStripeWebhookEventpostAuth0FunctionMutationdeleteStripeWebhookEventpostAuth0FunctionAppSyncFunctionCEC54472"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationdeleteStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/MutationDeleteStripeWebhookEventDataResolverFn/MutationDeleteStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationDeleteStripeWebhookEventDataResolverFnMutationDeleteStripeWebhookEventDataResolverFnAppSyncFunction4A4D6F2E"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationDeleteStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononCreateStripeWebhookEventauth0Function/SubscriptiononCreateStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononCreateStripeWebhookEventauth0FunctionSubscriptiononCreateStripeWebhookEventauth0FunctionAppSyncFunction16692024"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononCreateStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononCreateStripeWebhookEventpostAuth0Function/SubscriptiononCreateStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononCreateStripeWebhookEventpostAuth0FunctionSubscriptiononCreateStripeWebhookEventpostAuth0FunctionAppSyncFunction395D873D"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononCreateStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptionOnCreateStripeWebhookEventDataResolverFn/SubscriptionOnCreateStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptionOnCreateStripeWebhookEventDataResolverFnSubscriptionOnCreateStripeWebhookEventDataResolverFnAppSyncFunction34466C6B"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptionOnCreateStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononUpdateStripeWebhookEventauth0Function/SubscriptiononUpdateStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononUpdateStripeWebhookEventauth0FunctionSubscriptiononUpdateStripeWebhookEventauth0FunctionAppSyncFunction8A3A1926"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononUpdateStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononUpdateStripeWebhookEventpostAuth0Function/SubscriptiononUpdateStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononUpdateStripeWebhookEventpostAuth0FunctionSubscriptiononUpdateStripeWebhookEventpostAuth0FunctionAppSyncFunction80824793"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononUpdateStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptionOnUpdateStripeWebhookEventDataResolverFn/SubscriptionOnUpdateStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptionOnUpdateStripeWebhookEventDataResolverFnSubscriptionOnUpdateStripeWebhookEventDataResolverFnAppSyncFunction75C5F397"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptionOnUpdateStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononDeleteStripeWebhookEventauth0Function/SubscriptiononDeleteStripeWebhookEventauth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononDeleteStripeWebhookEventauth0FunctionSubscriptiononDeleteStripeWebhookEventauth0FunctionAppSyncFunctionE0A4A41D"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononDeleteStripeWebhookEventauth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptiononDeleteStripeWebhookEventpostAuth0Function/SubscriptiononDeleteStripeWebhookEventpostAuth0Function.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptiononDeleteStripeWebhookEventpostAuth0FunctionSubscriptiononDeleteStripeWebhookEventpostAuth0FunctionAppSyncFunctionEC876AE5"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptiononDeleteStripeWebhookEventpostAuth0Function"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/SubscriptionOnDeleteStripeWebhookEventDataResolverFn/SubscriptionOnDeleteStripeWebhookEventDataResolverFn.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "SubscriptionOnDeleteStripeWebhookEventDataResolverFnSubscriptionOnDeleteStripeWebhookEventDataResolverFnAppSyncFunction8E89971A"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...@aws-amplify\\graphql-api-construct, @aws-amplify\\backend-data, @aws-amplify\\backend...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "SubscriptionOnDeleteStripeWebhookEventDataResolverFn"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/CDKMetadata/Default": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CDKMetadata"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/CDKMetadata/Condition": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "CDKMetadataAvailable"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendEmailNotificationLambdaDataSource/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -10475,6 +11742,45 @@
       "data": "InvokeFnUpdateJobWithLockLambdaDataSource"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendClientPaymentLinkLambdaDataSource/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "FnSendClientPaymentLinkLambdaDataSource"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "FnSendClientPaymentLinkLambdaDataSource"
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/InvokeFnSendClientPaymentLinkLambdaDataSource/InvokeFnSendClientPaymentLinkLambdaDataSource.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "InvokeFnSendClientPaymentLinkLambdaDataSourceInvokeFnSendClientPaymentLinkLambdaDataSourceAppSyncFunction69F13D6E"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "InvokeFnSendClientPaymentLinkLambdaDataSource"
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/MutationSendEmailNotificationAuthFN/MutationSendEmailNotificationAuthFN.AppSyncFunction": [
     {
       "type": "aws:cdk:logicalId",
@@ -10583,6 +11889,24 @@
       "data": "MutationUpdateJobWithLockAuthFN"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/MutationSendClientPaymentLinkAuthFN/MutationSendClientPaymentLinkAuthFN.AppSyncFunction": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "MutationSendClientPaymentLinkAuthFNMutationSendClientPaymentLinkAuthFNAppSyncFunctionCCBF50A3"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)",
+        "...@aws-amplify\\graphql-api-construct..."
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "MutationSendClientPaymentLinkAuthFN"
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/CDKMetadata/Default": [
     {
       "type": "aws:cdk:logicalId",
@@ -10632,6 +11956,19 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C1536MiBServiceRoleDefaultPolicyFF1C635B"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/ServiceRole/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "stripewebhooklambdaServiceRoleDefaultPolicyFADFAB76"
     },
     {
       "type": "aws:cdk:creationStack",
@@ -10829,6 +12166,25 @@
       "data": "ServiceHistory"
     }
   ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent/StripeWebhookEventTable/Default/Default": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "StripeWebhookEventTable"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)",
+        "...<anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Map.forEach (:)"
+      ]
+    },
+    {
+      "type": "graphqltransformer:resourceName",
+      "data": "StripeWebhookEvent"
+    }
+  ],
   "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendEmailNotificationLambdaDataSource/ServiceRole/Resource": [
     {
       "type": "aws:cdk:logicalId",
@@ -10898,6 +12254,19 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "FnUpdateJobWithLockLambdaDataSourceServiceRole9EFC082A"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib, <anonymous> in @aws-amplify\\graphql-api-construct...",
+        "Array.forEach (:)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendClientPaymentLinkLambdaDataSource/ServiceRole/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "FnSendClientPaymentLinkLambdaDataSourceServiceRole19C2EEEA"
     },
     {
       "type": "aws:cdk:creationStack",
@@ -11047,6 +12416,19 @@
     {
       "type": "aws:cdk:logicalId",
       "data": "FnUpdateJobWithLockLambdaDataSourceServiceRoleDefaultPolicyF71627A5"
+    },
+    {
+      "type": "aws:cdk:creationStack",
+      "data": [
+        "...aws-cdk-lib...",
+        "(no user code in 10 frames, use --stack-trace-limit to capture more)"
+      ]
+    }
+  ],
+  "/amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/FunctionDirectiveStack/FnSendClientPaymentLinkLambdaDataSource/ServiceRole/DefaultPolicy/Resource": [
+    {
+      "type": "aws:cdk:logicalId",
+      "data": "FnSendClientPaymentLinkLambdaDataSourceServiceRoleDefaultPolicy4BAF332E"
     },
     {
       "type": "aws:cdk:creationStack",

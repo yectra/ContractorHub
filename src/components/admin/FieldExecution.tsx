@@ -50,6 +50,7 @@ import {
 import JobStatusConfirmModal from '../common/JobStatusConfirmModal';
 import JobConflictModal from '../common/JobConflictModal';
 import JobStatusControls from '../common/JobStatusControls';
+import ClientPaymentAction from '../common/ClientPaymentAction';
 
 // Zero-dependency SVG Icons matching CRM design system
 const PhoneIcon = () => (
@@ -1722,6 +1723,50 @@ export default function FieldExecution() {
                 />
               </div>
             </div>
+
+            {isAdminOrDispatcher && (() => {
+              const rawSched = scheduledJobs.find((j) => j.id === selectedJob.id);
+              const rawSr = serviceRequests.find(
+                (r) => r.id === selectedJob.serviceRequestId || r.id === selectedJob.id
+              );
+              const matchedClient = clients.find(
+                (c) =>
+                  c.name &&
+                  selectedJob.clientName &&
+                  c.name.trim().toLowerCase() === selectedJob.clientName.trim().toLowerCase()
+              );
+              const paymentStatus =
+                rawSched?.clientPaymentStatus ?? rawSr?.clientPaymentStatus;
+              if (normalizedConfirmedStatus !== 'Completed' && !paymentStatus) {
+                return null;
+              }
+              return (
+                <div className={styles.card}>
+                  <ClientPaymentAction
+                    jobId={rawSched?.id || rawSr?.id || selectedJob.id || ''}
+                    jobLabel={jobIdString}
+                    jobStatus={normalizedConfirmedStatus}
+                    clientName={selectedJob.clientName}
+                    clientEmail={matchedClient?.email}
+                    defaultAmountCents={
+                      rawSched?.clientPaymentAmountCents ?? rawSr?.clientPaymentAmountCents
+                    }
+                    defaultCurrency={
+                      rawSched?.clientPaymentCurrency ?? rawSr?.clientPaymentCurrency
+                    }
+                    paymentStatus={paymentStatus}
+                    paymentLinkUrl={
+                      rawSched?.stripePaymentLinkUrl ?? rawSr?.stripePaymentLinkUrl
+                    }
+                    paidAt={rawSched?.clientPaidAt ?? rawSr?.clientPaidAt}
+                    isAdmin={isAdminOrDispatcher}
+                    onSent={async () => {
+                      await Promise.allSettled([refetchScheduledJobs(), refetchServiceRequests()]);
+                    }}
+                  />
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

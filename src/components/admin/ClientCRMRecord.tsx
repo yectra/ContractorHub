@@ -33,6 +33,7 @@ import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import PaymentIcon from '@mui/icons-material/Payment';
 import ClientModal, { type ClientFormData } from './modals/ClientModal';
 import JobModal, { type JobFormData } from './modals/JobModal';
+import ClientPaymentAction from '../common/ClientPaymentAction';
 import DeleteConfirmModal from './modals/DeleteConfirmModal';
 import DeleteClientModal from './modals/DeleteClientModal';
 import {
@@ -1074,6 +1075,7 @@ export default function ClientCRMRecord(): React.JSX.Element {
                         <th className={styles.th}>Technician</th>
                         <th className={styles.th}>Priority</th>
                         <th className={styles.th}>Status</th>
+                        <th className={styles.th}>Payment</th>
                         <th className={styles.th}>Total Amount</th>
                         <th className={styles.th}>Actions</th>
                       </tr>
@@ -1174,6 +1176,30 @@ export default function ClientCRMRecord(): React.JSX.Element {
                               ) : (
                                 <span className={styles.pillUnassigned}>UNASSIGNED</span>
                               )}
+                            </td>
+                            <td className={styles.td}>
+                              <ClientPaymentAction
+                                jobId={sched?.id || job.id || ''}
+                                jobLabel={formatJobNumber(job)}
+                                jobStatus={sched?.status || job.status}
+                                clientName={selectedClient?.name || job.client}
+                                clientEmail={selectedClient?.email}
+                                defaultAmountCents={
+                                  sched?.clientPaymentAmountCents ?? job.clientPaymentAmountCents
+                                }
+                                defaultCurrency={
+                                  sched?.clientPaymentCurrency ?? job.clientPaymentCurrency
+                                }
+                                paymentStatus={
+                                  sched?.clientPaymentStatus ?? job.clientPaymentStatus
+                                }
+                                paymentLinkUrl={
+                                  sched?.stripePaymentLinkUrl ?? job.stripePaymentLinkUrl
+                                }
+                                paidAt={sched?.clientPaidAt ?? job.clientPaidAt}
+                                isAdmin
+                                compact
+                              />
                             </td>
                             <td className={`${styles.td} ${styles.amount}`}>
                               {getJobAmount(job.id || '', job.service)}

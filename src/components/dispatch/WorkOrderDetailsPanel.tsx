@@ -38,6 +38,7 @@ import {
   type CanonicalJobStatus,
 } from '../../utils/jobStateMachine';
 import JobStatusControls from '../common/JobStatusControls';
+import ClientPaymentAction from '../common/ClientPaymentAction';
 import { parseChecklistFromNotes } from '../../utils/checklistHelpers';
 import {
   DispatcherWorkChecklistModule,
@@ -690,6 +691,43 @@ export const WorkOrderDetailsPanel: React.FC<WorkOrderDetailsPanelProps> = ({
                     </>
                   );
                 })()}
+
+                {selectedServiceReq && (
+                  <>
+                    <ClientPaymentAction
+                      jobId={rightPanelJob?.id || selectedServiceReq.id || ''}
+                      jobLabel={
+                        formatJobNumber(selectedServiceReq || rightPanelJob || selectedRequest, scheduledJobs) ||
+                        selectedServiceReq.service
+                      }
+                      jobStatus={rightPanelJob?.status || selectedServiceReq.status}
+                      clientName={selectedClient?.name || selectedServiceReq.client}
+                      clientEmail={selectedClient?.email}
+                      defaultAmountCents={
+                        rightPanelJob?.clientPaymentAmountCents ??
+                        selectedServiceReq.clientPaymentAmountCents
+                      }
+                      defaultCurrency={
+                        rightPanelJob?.clientPaymentCurrency ??
+                        selectedServiceReq.clientPaymentCurrency
+                      }
+                      paymentStatus={
+                        rightPanelJob?.clientPaymentStatus ??
+                        selectedServiceReq.clientPaymentStatus
+                      }
+                      paymentLinkUrl={
+                        rightPanelJob?.stripePaymentLinkUrl ??
+                        selectedServiceReq.stripePaymentLinkUrl
+                      }
+                      paidAt={
+                        rightPanelJob?.clientPaidAt ??
+                        selectedServiceReq.clientPaidAt
+                      }
+                      isAdmin={role === 'Admin'}
+                    />
+                    <Divider className={styles.dashboardDividerLg} />
+                  </>
+                )}
 
                 <Box className={styles.dashboardRoutePreview}>
                   <Typography variant="subtitle2" className={styles.dashboardSectionTitle}>

@@ -2429,6 +2429,14 @@
      ]
     }
    }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn": {
+   "Value": {
+    "Fn::GetAtt": [
+     "ClientTable",
+     "TableArn"
+    ]
+   }
   }
  }
 }

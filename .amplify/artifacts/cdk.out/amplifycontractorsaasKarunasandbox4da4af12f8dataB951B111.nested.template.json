@@ -684,6 +684,427 @@
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/job-lifecycle-lambda/Resource"
    }
   },
+  "sendclientpaymentlinklambdaServiceRoleD6B1909C": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/ServiceRole/Resource"
+   }
+  },
+  "sendclientpaymentlinklambdaServiceRoleDefaultPolicy2FF82A60": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "ses:SendEmail",
+        "ses:SendRawEmail",
+        "ses:SendTemplatedEmail",
+        "ses:SendBulkTemplatedEmail"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataClientNestedStackClientNestedStackResource5C7F65E1",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataClientNestedStackClientNestedStackResource5C7F65E1",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": "ssm:GetParameters",
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":ssm:",
+           {
+            "Ref": "AWS::Region"
+           },
+           ":",
+           {
+            "Ref": "AWS::AccountId"
+           },
+           ":parameter/amplify/contractorsaas/Karuna-sandbox-4da4af12f8/STRIPE_SECRET_KEY"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":ssm:",
+           {
+            "Ref": "AWS::Region"
+           },
+           ":",
+           {
+            "Ref": "AWS::AccountId"
+           },
+           ":parameter/amplify/shared/contractor-saas/STRIPE_SECRET_KEY"
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "sendclientpaymentlinklambdaServiceRoleDefaultPolicy2FF82A60",
+    "Roles": [
+     {
+      "Ref": "sendclientpaymentlinklambdaServiceRoleD6B1909C"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "sendclientpaymentlinklambdaF0284F57": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "\nconst { DynamoDBClient, GetItemCommand, UpdateItemCommand, ScanCommand, QueryCommand } = require('@aws-sdk/client-dynamodb');\nconst { SESClient, SendEmailCommand } = require('@aws-sdk/client-ses');\nconst { SSMClient, GetParametersCommand } = require('@aws-sdk/client-ssm');\n\nconst VERIFIED_SYSTEM_FROM_EMAIL = 'kumar@yectra.com';\nconst SSM_PLACEHOLDER = '<value will be resolved during runtime>';\nconst EMAIL_REGEX = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nconst SES_REGION = process.env.SES_REGION || process.env.AWS_REGION || 'us-east-1';\n\nconst ddb = new DynamoDBClient({});\nconst ses = new SESClient({\n  region: SES_REGION,\n});\nconst ssm = new SSMClient({});\nconst secretCache = new Map();\n\nfunction isValidEmail(value) {\n  if (typeof value !== 'string') return false;\n  const trimmed = value.trim();\n  if (!trimmed || trimmed.length > 254) return false;\n  if (/[\\r\\n]/.test(trimmed)) return false;\n  if (!EMAIL_REGEX.test(trimmed)) return false;\n  const parts = trimmed.split('@');\n  if (parts.length !== 2) return false;\n  const local = parts[0];\n  const domain = parts[1];\n  if (!local || !domain || local.length > 64) return false;\n  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;\n  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return false;\n  return true;\n}\n\nfunction maskEmail(value) {\n  if (typeof value !== 'string') return '(invalid)';\n  const trimmed = value.trim();\n  const atIdx = trimmed.indexOf('@');\n  if (atIdx <= 0) return '(invalid)';\n  const local = trimmed.slice(0, atIdx);\n  const domain = trimmed.slice(atIdx + 1);\n  if (!domain) return '(invalid)';\n  return local.charAt(0) + '***@' + domain;\n}\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction escapeHtml(value) {\n  return String(value || '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n}\n\nfunction sanitizeHeaderDisplayName(value) {\n  return String(value || '')\n    .replace(/[\"<>\\r\\n\\t]/g, '')\n    .replace(/\\s{2,}/g, ' ')\n    .trim()\n    .slice(0, 100);\n}\n\nfunction resolveVerifiedSenderEmail() {\n  const configured = (process.env.FROM_EMAIL || VERIFIED_SYSTEM_FROM_EMAIL).trim();\n  const match = configured.match(/<([^>]+)>/);\n  const extracted = (match ? match[1] : configured).trim().toLowerCase();\n  // Always enforce the verified system sender address for SES Source\n  return extracted === VERIFIED_SYSTEM_FROM_EMAIL ? VERIFIED_SYSTEM_FROM_EMAIL : VERIFIED_SYSTEM_FROM_EMAIL;\n}\n\nfunction formatSenderAddress(displayName) {\n  const cleanVerifiedEmail = resolveVerifiedSenderEmail();\n  const fallbackName = sanitizeHeaderDisplayName(process.env.FROM_NAME) || 'ContractorHub Dispatch';\n  const sanitizedName = sanitizeHeaderDisplayName(displayName) || fallbackName;\n  return {\n    source: '\"' + sanitizedName + '\" <' + cleanVerifiedEmail + '>',\n    displayName: sanitizedName,\n  };\n}\n\nasync function resolveOrganizationMeta(orgTable, orgId) {\n  if (!orgTable || !orgId) return { name: '', replyToEmail: '' };\n  try {\n    const org = await getItemById(orgTable, orgId);\n    if (!org) return { name: '', replyToEmail: '' };\n    const name = typeof org.name === 'string' ? org.name.trim() : '';\n    const rawReplyTo = [org.replyToEmail, org.contactEmail, org.email]\n      .find((candidate) => typeof candidate === 'string' && isValidEmail(candidate));\n    return {\n      name,\n      replyToEmail: rawReplyTo ? rawReplyTo.trim() : '',\n    };\n  } catch (err) {\n    console.warn('[sendClientPaymentLink] Organization lookup warning:', err && err.message ? err.message : err);\n    return { name: '', replyToEmail: '' };\n  }\n}\n\nasync function resolveSecret(name) {\n  if (secretCache.has(name)) return secretCache.get(name);\n  const direct = process.env[name];\n  if (direct && direct !== SSM_PLACEHOLDER) {\n    secretCache.set(name, direct);\n    return direct;\n  }\n  const rawConfig = process.env.AMPLIFY_SSM_ENV_CONFIG;\n  if (!rawConfig) return '';\n  let config;\n  try {\n    config = JSON.parse(rawConfig);\n  } catch {\n    return '';\n  }\n  const entry = config && config[name];\n  if (!entry) return '';\n  const candidates = [entry.path, entry.sharedPath].filter(Boolean);\n  if (candidates.length === 0) return '';\n  const res = await ssm.send(new GetParametersCommand({\n    Names: candidates,\n    WithDecryption: true,\n  }));\n  const params = res.Parameters || [];\n  const primary = params.find((p) => p.Name === entry.path && p.Value);\n  const fallback = params.find((p) => p.Name === entry.sharedPath && p.Value);\n  const value = (primary && primary.Value) || (fallback && fallback.Value) || '';\n  if (value) secretCache.set(name, value);\n  return value;\n}\n\nfunction extractTenantContext(identity) {\n  const groups = Array.isArray(identity && identity.groups) ? identity.groups : [];\n  const claims = (identity && identity.claims) || {};\n  let orgIdFromGroup = null;\n  let isOrgAdmin = false;\n  let isOrgTech = false;\n\n  for (const rawGroup of groups) {\n    const g = String(rawGroup || '').trim();\n    const adminMatch = g.match(/^org:([^:]+):admin$/);\n    if (adminMatch) {\n      orgIdFromGroup = adminMatch[1];\n      isOrgAdmin = true;\n    }\n    const techMatch = g.match(/^org:([^:]+):tech$/);\n    if (techMatch) {\n      if (!orgIdFromGroup) orgIdFromGroup = techMatch[1];\n      isOrgTech = true;\n    }\n  }\n\n  const claimOrgId =\n    (typeof claims.organizationId === 'string' && claims.organizationId.trim()) ||\n    (typeof claims['custom:organizationId'] === 'string' && claims['custom:organizationId'].trim()) ||\n    null;\n\n  return {\n    organizationId: orgIdFromGroup || claimOrgId,\n    isOrgAdmin,\n    isOrgTech,\n  };\n}\n\nfunction formatMoney(amountCents, currency) {\n  const code = String(currency || 'usd').toUpperCase();\n  try {\n    return new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).format(amountCents / 100);\n  } catch {\n    return code + ' ' + (amountCents / 100).toFixed(2);\n  }\n}\n\nfunction isSafeRedirectUrl(url) {\n  if (!url || typeof url !== 'string') return false;\n  try {\n    const parsed = new URL(url);\n    if (parsed.protocol === 'https:') return true;\n    if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {\n      return true;\n    }\n    return false;\n  } catch {\n    return false;\n  }\n}\n\nasync function getItemById(tableName, id) {\n  if (!tableName || !id) return null;\n  const res = await ddb.send(new GetItemCommand({ TableName: tableName, Key: { id: { S: id } } }));\n  return fromAttr(res.Item);\n}\n\nasync function findScheduledJob(tableName, id) {\n  const direct = await getItemById(tableName, id);\n  if (direct) return direct;\n  if (!tableName) return null;\n  let lastKey;\n  do {\n    const scan = await ddb.send(new ScanCommand({\n      TableName: tableName,\n      FilterExpression: 'serviceRequestId = :srId',\n      ExpressionAttributeValues: { ':srId': { S: id } },\n      ...(lastKey ? { ExclusiveStartKey: lastKey } : {}),\n    }));\n    if (scan.Items && scan.Items.length > 0) return fromAttr(scan.Items[0]);\n    lastKey = scan.LastEvaluatedKey;\n  } while (lastKey);\n  return null;\n}\n\nasync function resolveClientEmail(clientTable, orgId, clientName, providedEmail) {\n  const hasProvided = providedEmail !== undefined && providedEmail !== null && String(providedEmail).trim() !== '';\n  if (hasProvided) {\n    const direct = String(providedEmail).trim();\n    if (!isValidEmail(direct)) {\n      return { email: '', name: clientName || '', source: 'request_arg', invalidProvided: true };\n    }\n    return { email: direct, name: clientName || '', source: 'request_arg', invalidProvided: false };\n  }\n  if (!clientTable || !orgId || !clientName) {\n    return { email: '', name: clientName || '', source: 'none', invalidProvided: false };\n  }\n\n  const targetLower = String(clientName).trim().toLowerCase();\n  try {\n    let lastKey;\n    do {\n      const res = await ddb.send(new QueryCommand({\n        TableName: clientTable,\n        IndexName: 'clientsByOrganizationId',\n        KeyConditionExpression: 'organizationId = :orgId',\n        ExpressionAttributeValues: { ':orgId': { S: orgId } },\n        ...(lastKey ? { ExclusiveStartKey: lastKey } : {}),\n      }));\n      for (const raw of res.Items || []) {\n        const c = fromAttr(raw);\n        if (!c || !c.name) continue;\n        if (String(c.name).trim().toLowerCase() === targetLower && c.email) {\n          if (isValidEmail(c.email)) {\n            return { email: c.email.trim(), name: c.name, source: 'client_record', invalidProvided: false };\n          }\n          return { email: '', name: c.name, source: 'client_record', invalidProvided: true };\n        }\n      }\n      lastKey = res.LastEvaluatedKey;\n    } while (lastKey);\n  } catch (err) {\n    console.warn('[sendClientPaymentLink] Client lookup warning:', err && err.message ? err.message : err);\n  }\n  return { email: '', name: clientName || '', source: 'none', invalidProvided: false };\n}\n\nasync function createStripePaymentLink({ secretKey, amountCents, currency, jobTitle, jobSummary, organizationId, jobId, scheduledJobId, serviceRequestId, successUrl }) {\n  const body = new URLSearchParams();\n  body.set('line_items[0][price_data][currency]', currency);\n  body.set('line_items[0][price_data][unit_amount]', String(amountCents));\n  body.set('line_items[0][price_data][product_data][name]', jobTitle.slice(0, 120));\n  if (jobSummary) {\n    body.set('line_items[0][price_data][product_data][description]', jobSummary.slice(0, 300));\n  }\n  body.set('line_items[0][quantity]', '1');\n  body.set('metadata[organizationId]', organizationId);\n  body.set('metadata[jobId]', jobId);\n  body.set('metadata[type]', 'client_payment');\n  body.set('payment_intent_data[metadata][organizationId]', organizationId);\n  body.set('payment_intent_data[metadata][jobId]', jobId);\n  body.set('payment_intent_data[metadata][type]', 'client_payment');\n  if (scheduledJobId) {\n    body.set('metadata[scheduledJobId]', scheduledJobId);\n    body.set('payment_intent_data[metadata][scheduledJobId]', scheduledJobId);\n  }\n  if (serviceRequestId) {\n    body.set('metadata[serviceRequestId]', serviceRequestId);\n    body.set('payment_intent_data[metadata][serviceRequestId]', serviceRequestId);\n  }\n  if (isSafeRedirectUrl(successUrl)) {\n    body.set('after_completion[type]', 'redirect');\n    body.set('after_completion[redirect][url]', successUrl);\n  }\n\n  const response = await fetch('https://api.stripe.com/v1/payment_links', {\n    method: 'POST',\n    headers: {\n      Authorization: 'Bearer ' + secretKey,\n      'Content-Type': 'application/x-www-form-urlencoded',\n    },\n    body: body.toString(),\n  });\n  const rawText = await response.text();\n  let payload = null;\n  try {\n    payload = rawText ? JSON.parse(rawText) : null;\n  } catch {\n    console.error('[sendClientPaymentLink] Non-JSON Stripe response:', { status: response.status, body: rawText.slice(0, 500) });\n    throw new Error('Stripe returned a non-JSON response (HTTP ' + response.status + ').');\n  }\n  if (!response.ok) {\n    const errMsg = (payload && payload.error && payload.error.message) || ('Stripe API error (' + response.status + ')');\n    throw new Error(errMsg);\n  }\n  if (!payload || !payload.id || !payload.url) {\n    throw new Error('Stripe did not return a valid payment link URL.');\n  }\n  return payload;\n}\n\nasync function updateJobPaymentRecord(tableName, id, fields) {\n  if (!tableName || !id) return;\n  await ddb.send(new UpdateItemCommand({\n    TableName: tableName,\n    Key: { id: { S: id } },\n    UpdateExpression:\n      'SET clientPaymentAmountCents = :amt, clientPaymentCurrency = :cur, clientPaymentStatus = :st, ' +\n      'stripePaymentLinkId = :plId, stripePaymentLinkUrl = :plUrl, updatedAt = :ua',\n    ConditionExpression: 'attribute_exists(id)',\n    ExpressionAttributeValues: {\n      ':amt': { N: String(fields.amountCents) },\n      ':cur': { S: fields.currency },\n      ':st': { S: 'LINK_SENT' },\n      ':plId': { S: fields.paymentLinkId },\n      ':plUrl': { S: fields.paymentLinkUrl },\n      ':ua': { S: fields.updatedAt },\n    },\n  }));\n}\n\nfunction fail(statusCode, code, error, extra) {\n  return {\n    success: false,\n    statusCode,\n    code,\n    error,\n    paymentLinkId: (extra && extra.paymentLinkId) || null,\n    paymentLinkUrl: (extra && extra.paymentLinkUrl) || null,\n    clientPaymentStatus: null,\n    clientPaymentAmountCents: null,\n    clientPaymentCurrency: null,\n    messageId: null,\n    maskedRecipient: (extra && extra.maskedRecipient) || null,\n    recipientSource: (extra && extra.recipientSource) || null,\n    sesRegion: SES_REGION,\n  };\n}\n\nexports.handler = async (event) => {\n  const scheduledTable = process.env.SCHEDULED_JOB_TABLE;\n  const srTable = process.env.SERVICE_REQUEST_TABLE;\n  const clientTable = process.env.CLIENT_TABLE;\n  const orgTable = process.env.ORGANIZATION_TABLE;\n  const args = event && event.arguments ? event.arguments : {};\n  const tenant = extractTenantContext(event && event.identity);\n\n  if (!tenant.organizationId || !tenant.isOrgAdmin) {\n    return fail(403, 'FORBIDDEN', 'Only organization Admins/Dispatchers can send payment links.');\n  }\n\n  const jobIdInput = String(args.jobId || '').trim();\n  const amountCents = Number(args.amountCents);\n  const currency = String(args.currency || 'usd').trim().toLowerCase();\n\n  if (!jobIdInput) {\n    return fail(400, 'INVALID_JOB_ID', 'Job ID is required.');\n  }\n  if (!Number.isInteger(amountCents) || amountCents <= 0) {\n    return fail(400, 'INVALID_AMOUNT', 'Payment amount must be a positive integer in cents.');\n  }\n  if (!/^[a-z]{3}$/.test(currency)) {\n    return fail(400, 'INVALID_CURRENCY', 'Currency must be a 3-letter ISO code (e.g., usd).');\n  }\n\n  try {\n    const existingJob = await findScheduledJob(scheduledTable, jobIdInput);\n    const existingSr = await getItemById(srTable, (existingJob && existingJob.serviceRequestId) || jobIdInput);\n    const primary = existingJob || existingSr;\n\n    if (!primary) {\n      return fail(404, 'NOT_FOUND', 'Job not found.');\n    }\n\n    if (\n      (existingJob && existingJob.organizationId !== tenant.organizationId) ||\n      (existingSr && existingSr.organizationId !== tenant.organizationId)\n    ) {\n      return fail(403, 'FORBIDDEN', 'You are not authorized to bill jobs outside your organization.');\n    }\n\n    const effectiveStatus = (existingJob && existingJob.status) || (existingSr && existingSr.status) || '';\n    if (effectiveStatus !== 'Completed') {\n      return fail(422, 'JOB_NOT_COMPLETED', 'Payment links can only be sent for completed jobs.');\n    }\n\n    const currentPaymentStatus = (existingJob && existingJob.clientPaymentStatus) || (existingSr && existingSr.clientPaymentStatus);\n    if (currentPaymentStatus === 'PAID') {\n      return fail(409, 'ALREADY_PAID', 'This job has already been paid.');\n    }\n\n    const clientName = String(args.clientName || (existingSr && existingSr.client) || '').trim() || 'Valued Client';\n    const resolvedClient = await resolveClientEmail(clientTable, tenant.organizationId, clientName, args.clientEmail);\n    if (!resolvedClient.email || !isValidEmail(resolvedClient.email)) {\n      const canonicalForLog = (existingJob && existingJob.id) || (existingSr && existingSr.id) || jobIdInput;\n      console.warn('[sendClientPaymentLink] Rejected invalid or missing client email', {\n        jobId: canonicalForLog,\n        recipientSource: resolvedClient.source,\n        invalidProvided: resolvedClient.invalidProvided,\n        sesRegion: SES_REGION,\n      });\n      const reasonMsg = resolvedClient.invalidProvided\n        ? 'The provided client email address is invalid. Please correct it and try again.'\n        : 'A valid client email address is required before creating a payment link.';\n      return fail(400, 'INVALID_CLIENT_EMAIL', reasonMsg, {\n        recipientSource: resolvedClient.source,\n      });\n    }\n    const maskedRecipient = maskEmail(resolvedClient.email);\n\n    let stripeSecretKey = '';\n    try {\n      stripeSecretKey = await resolveSecret('STRIPE_SECRET_KEY');\n    } catch (secretErr) {\n      console.error('[sendClientPaymentLink] Failed to resolve STRIPE_SECRET_KEY:', secretErr);\n      return fail(500, 'STRIPE_SECRET_ERROR', 'Unable to load STRIPE_SECRET_KEY from secret store.');\n    }\n    if (!stripeSecretKey || stripeSecretKey === SSM_PLACEHOLDER) {\n      return fail(500, 'STRIPE_NOT_CONFIGURED', 'STRIPE_SECRET_KEY secret is not configured.');\n    }\n\n    const canonicalJobId = (existingJob && existingJob.id) || (existingSr && existingSr.id) || jobIdInput;\n    const jobRef = (existingSr && existingSr.jobNumber) || (existingJob && existingJob.jobNumber) || canonicalJobId;\n    const serviceName = (existingSr && existingSr.service) || 'Completed Field Service';\n    const serviceLocation = (existingSr && existingSr.location) || '';\n    const jobTitle = serviceName + ' (' + jobRef + ')';\n    const jobSummary = serviceLocation ? ('Service completed at ' + serviceLocation) : ('Completed work order ' + jobRef);\n\n    const paymentLink = await createStripePaymentLink({\n      secretKey: stripeSecretKey,\n      amountCents,\n      currency,\n      jobTitle,\n      jobSummary,\n      organizationId: tenant.organizationId,\n      jobId: canonicalJobId,\n      scheduledJobId: existingJob && existingJob.id,\n      serviceRequestId: existingSr && existingSr.id,\n      successUrl: args.successUrl,\n    });\n\n    const formattedAmount = formatMoney(amountCents, currency);\n    const subject = 'Payment Request: ' + serviceName + ' (' + jobRef + ') - ' + formattedAmount;\n    const safeName = escapeHtml(resolvedClient.name || clientName);\n    const safeService = escapeHtml(serviceName);\n    const safeRef = escapeHtml(jobRef);\n    const safeLoc = escapeHtml(serviceLocation);\n    const safeUrl = escapeHtml(paymentLink.url);\n    const safeAmount = escapeHtml(formattedAmount);\n\n    const html =\n      '<!DOCTYPE html><html lang=\"en\"><body style=\"margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;color:#1e293b;\">' +\n      '<div style=\"max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;\">' +\n      '<div style=\"background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 55%,#2563eb 100%);padding:24px 28px;\">' +\n      '<h1 style=\"margin:0;color:#ffffff;font-size:20px;font-weight:800;\">ContractorHub</h1>' +\n      '<p style=\"margin:4px 0 0;color:#bfdbfe;font-size:13px;\">Secure Service Invoice Payment</p>' +\n      '</div>' +\n      '<div style=\"padding:28px;\">' +\n      '<p style=\"margin:0 0 14px;font-size:15px;\">Hello <strong>' + safeName + '</strong>,</p>' +\n      '<p style=\"margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;\">Your service job has been completed. Please use the secure Stripe payment link below to submit your payment.</p>' +\n      '<div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:0 0 22px;font-size:14px;line-height:1.7;\">' +\n      '<div><strong>Job Reference:</strong> ' + safeRef + '</div>' +\n      '<div><strong>Service:</strong> ' + safeService + '</div>' +\n      (safeLoc ? '<div><strong>Location:</strong> ' + safeLoc + '</div>' : '') +\n      '<div><strong>Amount Due:</strong> <span style=\"color:#0f172a;font-weight:700;\">' + safeAmount + '</span></div>' +\n      '</div>' +\n      '<p style=\"margin:0 0 22px;text-align:center;\">' +\n      '<a href=\"' + safeUrl + '\" style=\"display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;\">Pay ' + safeAmount + ' Securely</a>' +\n      '</p>' +\n      '<p style=\"margin:0;font-size:12px;color:#64748b;word-break:break-all;\">Direct link: <a href=\"' + safeUrl + '\" style=\"color:#2563eb;\">' + safeUrl + '</a></p>' +\n      '</div>' +\n      '<div style=\"background:#f8fafc;border-top:1px solid #e2e8f0;padding:16px 28px;font-size:12px;color:#94a3b8;text-align:center;\">Thank you for your business. Payments are securely processed by Stripe.</div>' +\n      '</div></body></html>';\n\n    const text = [\n      'Hello ' + (resolvedClient.name || clientName) + ',',\n      '',\n      'Your service job is complete. Please pay securely via Stripe:',\n      'Job Reference: ' + jobRef,\n      'Service: ' + serviceName,\n      ...(serviceLocation ? ['Location: ' + serviceLocation] : []),\n      'Amount Due: ' + formattedAmount,\n      '',\n      'Pay Now: ' + paymentLink.url,\n    ].join('\\n');\n\n    const orgMeta = await resolveOrganizationMeta(orgTable, tenant.organizationId);\n    const orgDisplayLabel = orgMeta.name ? (orgMeta.name + ' via ContractorHub') : '';\n    const sender = formatSenderAddress(orgDisplayLabel);\n\n    let sesResult;\n    try {\n      const emailParams = {\n        Source: sender.source,\n        Destination: { ToAddresses: [resolvedClient.email] },\n        Message: {\n          Subject: { Data: subject, Charset: 'UTF-8' },\n          Body: {\n            Html: { Data: html, Charset: 'UTF-8' },\n            Text: { Data: text, Charset: 'UTF-8' },\n          },\n        },\n      };\n      if (orgMeta.replyToEmail) {\n        emailParams.ReplyToAddresses = [orgMeta.replyToEmail];\n      }\n      sesResult = await ses.send(new SendEmailCommand(emailParams));\n    } catch (sesErr) {\n      const errName = (sesErr && sesErr.name) || 'SES_ERROR';\n      const errMsg = (sesErr && sesErr.message) || 'AWS SES rejected the payment email.';\n      console.error('[sendClientPaymentLink] SES send failed', {\n        jobId: canonicalJobId,\n        paymentLinkId: paymentLink.id,\n        senderSource: sender.source,\n        fromDisplayName: sender.displayName,\n        maskedRecipient,\n        recipientSource: resolvedClient.source,\n        sesRegion: SES_REGION,\n        errorName: errName,\n      });\n      const hint = errName === 'MessageRejected'\n        ? ' Verify the sender and recipient identities if your SES account is in sandbox mode.'\n        : '';\n      return fail(502, errName, errMsg + hint, {\n        paymentLinkId: paymentLink.id,\n        paymentLinkUrl: paymentLink.url,\n        maskedRecipient,\n        recipientSource: resolvedClient.source,\n      });\n    }\n\n    const messageId = sesResult && sesResult.MessageId ? String(sesResult.MessageId) : '';\n    if (!messageId) {\n      console.error('[sendClientPaymentLink] SES returned no MessageId', {\n        jobId: canonicalJobId,\n        paymentLinkId: paymentLink.id,\n        senderSource: sender.source,\n        fromDisplayName: sender.displayName,\n        maskedRecipient,\n        recipientSource: resolvedClient.source,\n        sesRegion: SES_REGION,\n      });\n      return fail(502, 'SES_NO_MESSAGE_ID', 'AWS SES did not return a messageId; job was not marked LINK_SENT.', {\n        paymentLinkId: paymentLink.id,\n        paymentLinkUrl: paymentLink.url,\n        maskedRecipient,\n        recipientSource: resolvedClient.source,\n      });\n    }\n\n    console.info('[sendClientPaymentLink] Email queued via SES', {\n      senderSource: sender.source,\n      fromDisplayName: sender.displayName,\n      sesRegion: SES_REGION,\n      maskedRecipient,\n      recipientSource: resolvedClient.source,\n      jobId: canonicalJobId,\n      paymentLinkId: paymentLink.id,\n      messageId,\n      hasReplyTo: Boolean(orgMeta.replyToEmail),\n    });\n\n    const nowIso = new Date().toISOString();\n    const updatePayload = {\n      amountCents,\n      currency,\n      paymentLinkId: paymentLink.id,\n      paymentLinkUrl: paymentLink.url,\n      updatedAt: nowIso,\n    };\n\n    if (existingJob && scheduledTable) {\n      await updateJobPaymentRecord(scheduledTable, existingJob.id, updatePayload);\n    }\n    if (existingSr && srTable) {\n      await updateJobPaymentRecord(srTable, existingSr.id, updatePayload);\n    }\n\n    return {\n      success: true,\n      statusCode: 200,\n      code: null,\n      error: null,\n      paymentLinkId: paymentLink.id,\n      paymentLinkUrl: paymentLink.url,\n      clientPaymentStatus: 'LINK_SENT',\n      clientPaymentAmountCents: amountCents,\n      clientPaymentCurrency: currency,\n      messageId,\n      maskedRecipient,\n      recipientSource: resolvedClient.source,\n      sesRegion: SES_REGION,\n    };\n  } catch (err) {\n    console.error('[sendClientPaymentLink] Error:', err);\n    return fail(500, 'SERVER_ERROR', err && err.message ? err.message : 'Failed to send payment link.');\n  }\n};\n"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_NODEJS_CONNECTION_REUSE_ENABLED": "1",
+      "FROM_EMAIL": "kumar@yectra.com",
+      "FROM_NAME": "ContractorHub Dispatch",
+      "SES_REGION": "us-east-1",
+      "SCHEDULED_JOB_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "SERVICE_REQUEST_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "CLIENT_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataClientNestedStackClientNestedStackResource5C7F65E1",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataClientClientTable4DA30C11TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "ORGANIZATION_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataOrganizationNestedStackOrganizationNestedStackResource458A453D",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataOrganizationOrganizationTable32DFCA83TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "STRIPE_SECRET_KEY": "<value will be resolved during runtime>",
+      "AMPLIFY_SSM_ENV_CONFIG": "{\"STRIPE_SECRET_KEY\":{\"path\":\"/amplify/contractorsaas/Karuna-sandbox-4da4af12f8/STRIPE_SECRET_KEY\",\"sharedPath\":\"/amplify/shared/contractor-saas/STRIPE_SECRET_KEY\"}}"
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "sendclientpaymentlinklambdaServiceRoleD6B1909C",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs20.x",
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "send-client-payment-link-lambda"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "sendclientpaymentlinklambdaServiceRoleDefaultPolicy2FF82A60",
+    "sendclientpaymentlinklambdaServiceRoleD6B1909C"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/send-client-payment-link-lambda/Resource"
+   }
+  },
   "amplifyDataGraphQLAPI42A6FA33": {
    "Type": "AWS::AppSync::GraphQLApi",
    "Properties": {
@@ -734,7 +1155,7 @@
      ]
     },
     "DefinitionS3Location": {
-     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/4f62bbd3e2538d3b66dcf9c49c065b1634b8cf4b75493c5c47e8bbf46bdbb325.graphql"
+     "Fn::Sub": "s3://cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}/f72d19cdb499ea68b567567c1317252b9df389516512a9e83cafb915c1b31bb3.graphql"
     }
    },
    "UpdateReplacePolicy": "Delete",
@@ -1078,7 +1499,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/2210d1baca1da1d769aa06d0e198afa97810ae30c5eb77f74a3fe7c1cf217354.json"
+       "/556d4c6eaceefd2311652a5eca962c7c8d8bb21d15633390a5e5aac550ab4835.json"
       ]
      ]
     }
@@ -1264,7 +1685,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/b5a3260456dfe9022631756e9db3ab0c17f45a7b42307fb91e6f9c8e2cfdec96.json"
+       "/88a79f90742f6a76245bd0213fb3e416cfb5382c8a34c7ba0ce91bdc513d1a40.json"
       ]
      ]
     }
@@ -1357,7 +1778,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/3cad3ba34fe7ea3adeae2770fbbde4c99bfe4f6ebd387f3fe75aa242a13f4c62.json"
+       "/b376c4df54096ed3f79edf487dea8343f4646895a8a1ee8f4c5963f1d72ca87a.json"
       ]
      ]
     }
@@ -1466,6 +1887,99 @@
     "aws:asset:property": "TemplateURL"
    }
   },
+  "amplifyDataStripeWebhookEventNestedStackStripeWebhookEventNestedStackResourceE922BB92": {
+   "Type": "AWS::CloudFormation::Stack",
+   "Properties": {
+    "Parameters": {
+     "DynamoDBModelTableReadIOPS": {
+      "Ref": "DynamoDBModelTableReadIOPS"
+     },
+     "DynamoDBModelTableWriteIOPS": {
+      "Ref": "DynamoDBModelTableWriteIOPS"
+     },
+     "DynamoDBBillingMode": {
+      "Ref": "DynamoDBBillingMode"
+     },
+     "DynamoDBEnablePointInTimeRecovery": {
+      "Ref": "DynamoDBEnablePointInTimeRecovery"
+     },
+     "DynamoDBEnableServerSideEncryption": {
+      "Ref": "DynamoDBEnableServerSideEncryption"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResourceF9EBBEF4OutputsamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableMana9C16A1CD": {
+      "Fn::GetAtt": [
+       "amplifyDataAmplifyTableManagerNestedStackAmplifyTableManagerNestedStackResource86290833",
+       "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyTableManagerTableManagerCustomProviderframeworkonEventE3F5DCEBArn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPI42A6FA33",
+       "ApiId"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPINONEDS17C9969EName": {
+      "Fn::GetAtt": [
+       "amplifyDataGraphQLAPINONEDS684BF699",
+       "Name"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthauthenticatedUserRoleE464807CRef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthunauthenticatedUserRole027D4C3ARef"
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
+      "Ref": "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef"
+     }
+    },
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "amplifyData"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "TemplateURL": {
+     "Fn::Join": [
+      "",
+      [
+       "https://s3.",
+       {
+        "Ref": "AWS::Region"
+       },
+       ".",
+       {
+        "Ref": "AWS::URLSuffix"
+       },
+       "/",
+       {
+        "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+       },
+       "/0c2a03fd0e6ea4deff433c4ce15fe21e52ee24467d620d93dac6a41dbbbc6736.json"
+      ]
+     ]
+    }
+   },
+   "DependsOn": [
+    "amplifyDataGraphQLAPITransformerSchemaFF50A789"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/amplifyData/StripeWebhookEvent.NestedStack/StripeWebhookEvent.NestedStackResource",
+    "aws:asset:path": "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEvent2AD1B83B.nested.template.json",
+    "aws:asset:property": "TemplateURL"
+   }
+  },
   "amplifyDataFunctionDirectiveStackNestedStackFunctionDirectiveStackNestedStackResource1246A302": {
    "Type": "AWS::CloudFormation::Stack",
    "Properties": {
@@ -1500,6 +2014,12 @@
      "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DArn": {
       "Fn::GetAtt": [
        "joblifecyclelambda2D65FAC6",
+       "Arn"
+      ]
+     },
+     "referencetoamplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFArn": {
+      "Fn::GetAtt": [
+       "sendclientpaymentlinklambdaF0284F57",
        "Arn"
       ]
      },
@@ -1540,7 +2060,7 @@
        {
         "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
        },
-       "/411daeb4cf3941451a8153da09887ded95627a523cac78fd669085ffe0142012.json"
+       "/f7e09c6fd2e2a5c0bbee341a848a2c1951649a548d5cd06796c277a7eea29d46.json"
       ]
      ]
     }
@@ -1729,7 +2249,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "6ceb038dce10d5ae9cf250691a60521d5bffdbcc8d9472accafb7d6c75cac7c3.zip"
+     "0ca2746c6a9abda26dda94513941e366144bbd4105bc126753bda2c6aa1d8f92.zip"
     ],
     "SourceMarkers": [
      {}
@@ -2237,7 +2757,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "4920f19ff4ef94b5ae6de63785d5df53da13d65e56cf72b88412ab167bc6df86.zip"
+     "090cca092190a4b4ce9aaf98899093244a54b3b90027541261fe3192fae7201a.zip"
     ],
     "SourceMarkers": [
      {}
@@ -2328,6 +2848,425 @@
    "DeletionPolicy": "Delete",
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/AMPLIFY_DATA_DEFAULT_NAMEParameter/Resource"
+   }
+  },
+  "stripewebhooklambdaServiceRole81EC8172": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/ServiceRole/Resource"
+   }
+  },
+  "stripewebhooklambdaServiceRoleDefaultPolicyFADFAB76": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:BatchGetItem",
+        "dynamodb:Query",
+        "dynamodb:GetItem",
+        "dynamodb:Scan",
+        "dynamodb:ConditionCheckItem",
+        "dynamodb:BatchWriteItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataStripeWebhookEventNestedStackStripeWebhookEventNestedStackResourceE922BB92",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEventStripeWebhookEventTable15E0F6D7TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "dynamodb:GetRecords",
+        "dynamodb:GetShardIterator"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "amplifyDataStripeWebhookEventNestedStackStripeWebhookEventNestedStackResourceE922BB92",
+          "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEventStripeWebhookEventTable15E0F6D7TableArn"
+         ]
+        }
+       ]
+      },
+      {
+       "Action": "ssm:GetParameters",
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":ssm:",
+           {
+            "Ref": "AWS::Region"
+           },
+           ":",
+           {
+            "Ref": "AWS::AccountId"
+           },
+           ":parameter/amplify/contractorsaas/Karuna-sandbox-4da4af12f8/STRIPE_WEBHOOK_SECRET"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":ssm:",
+           {
+            "Ref": "AWS::Region"
+           },
+           ":",
+           {
+            "Ref": "AWS::AccountId"
+           },
+           ":parameter/amplify/shared/contractor-saas/STRIPE_WEBHOOK_SECRET"
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "stripewebhooklambdaServiceRoleDefaultPolicyFADFAB76",
+    "Roles": [
+     {
+      "Ref": "stripewebhooklambdaServiceRole81EC8172"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "stripewebhooklambdaF97E31A6": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "ZipFile": "\nconst crypto = require('node:crypto');\nconst {\n  DynamoDBClient,\n  GetItemCommand,\n  PutItemCommand,\n  DeleteItemCommand,\n  UpdateItemCommand,\n  ScanCommand,\n} = require('@aws-sdk/client-dynamodb');\nconst { SSMClient, GetParametersCommand } = require('@aws-sdk/client-ssm');\n\nconst SSM_PLACEHOLDER = '<value will be resolved during runtime>';\nconst SIGNATURE_TOLERANCE_SECONDS = 300;\nconst HANDLED_EVENTS = new Set([\n  'checkout.session.completed',\n  'checkout.session.async_payment_succeeded',\n  'checkout.session.async_payment_failed',\n]);\n\nconst ddb = new DynamoDBClient({});\nconst ssm = new SSMClient({});\nconst secretCache = new Map();\n\nfunction fromAttr(item) {\n  if (!item) return null;\n  const out = {};\n  for (const [k, v] of Object.entries(item)) {\n    if (v.S !== undefined) out[k] = v.S;\n    else if (v.N !== undefined) out[k] = Number(v.N);\n    else if (v.BOOL !== undefined) out[k] = v.BOOL;\n    else if (v.NULL) out[k] = null;\n  }\n  return out;\n}\n\nfunction jsonResponse(statusCode, body) {\n  return {\n    statusCode,\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify(body),\n  };\n}\n\nfunction getHeader(headers, name) {\n  if (!headers || typeof headers !== 'object') return '';\n  const target = name.toLowerCase();\n  for (const [k, v] of Object.entries(headers)) {\n    if (k.toLowerCase() === target && typeof v === 'string') return v;\n  }\n  return '';\n}\n\nasync function resolveSecret(name) {\n  if (secretCache.has(name)) return secretCache.get(name);\n  const direct = process.env[name];\n  if (direct && direct !== SSM_PLACEHOLDER) {\n    secretCache.set(name, direct);\n    return direct;\n  }\n  const rawConfig = process.env.AMPLIFY_SSM_ENV_CONFIG;\n  if (!rawConfig) return '';\n  let config;\n  try {\n    config = JSON.parse(rawConfig);\n  } catch {\n    return '';\n  }\n  const entry = config && config[name];\n  if (!entry) return '';\n  const candidates = [entry.path, entry.sharedPath].filter(Boolean);\n  if (candidates.length === 0) return '';\n  const res = await ssm.send(new GetParametersCommand({\n    Names: candidates,\n    WithDecryption: true,\n  }));\n  const params = res.Parameters || [];\n  const primary = params.find((p) => p.Name === entry.path && p.Value);\n  const fallback = params.find((p) => p.Name === entry.sharedPath && p.Value);\n  const value = (primary && primary.Value) || (fallback && fallback.Value) || '';\n  if (value) secretCache.set(name, value);\n  return value;\n}\n\nfunction verifyStripeSignature(rawBody, sigHeader, secret) {\n  if (!sigHeader || !secret) return false;\n  const parts = sigHeader.split(',');\n  let timestamp = '';\n  const signatures = [];\n  for (const part of parts) {\n    const idx = part.indexOf('=');\n    if (idx === -1) continue;\n    const key = part.slice(0, idx).trim();\n    const val = part.slice(idx + 1).trim();\n    if (key === 't') timestamp = val;\n    else if (key === 'v1' && val) signatures.push(val);\n  }\n  const tsNum = Number(timestamp);\n  if (!Number.isFinite(tsNum) || signatures.length === 0) return false;\n  const nowSec = Math.floor(Date.now() / 1000);\n  if (Math.abs(nowSec - tsNum) > SIGNATURE_TOLERANCE_SECONDS) return false;\n\n  const expectedHex = crypto\n    .createHmac('sha256', secret)\n    .update(timestamp + '.' + rawBody, 'utf8')\n    .digest('hex');\n  const expectedBuf = Buffer.from(expectedHex, 'hex');\n\n  for (const sigHex of signatures) {\n    try {\n      const candidateBuf = Buffer.from(sigHex, 'hex');\n      if (candidateBuf.length === expectedBuf.length && crypto.timingSafeEqual(candidateBuf, expectedBuf)) {\n        return true;\n      }\n    } catch {\n      // Ignore malformed candidate signature\n    }\n  }\n  return false;\n}\n\nasync function getItemById(tableName, id) {\n  if (!tableName || !id) return null;\n  const res = await ddb.send(new GetItemCommand({ TableName: tableName, Key: { id: { S: id } } }));\n  return fromAttr(res.Item);\n}\n\nasync function findScheduledJob(tableName, id) {\n  const direct = await getItemById(tableName, id);\n  if (direct) return direct;\n  if (!tableName) return null;\n  let lastKey;\n  do {\n    const scan = await ddb.send(new ScanCommand({\n      TableName: tableName,\n      FilterExpression: 'serviceRequestId = :srId',\n      ExpressionAttributeValues: { ':srId': { S: id } },\n      ...(lastKey ? { ExclusiveStartKey: lastKey } : {}),\n    }));\n    if (scan.Items && scan.Items.length > 0) return fromAttr(scan.Items[0]);\n    lastKey = scan.LastEvaluatedKey;\n  } while (lastKey);\n  return null;\n}\n\nasync function applyPaymentStatus(tableName, record, nextStatus, sessionId, paidAtIso) {\n  if (!tableName || !record || !record.id) return;\n  const nowIso = new Date().toISOString();\n  const sets = [\n    'clientPaymentStatus = :st',\n    'stripeCheckoutSessionId = :cs',\n    'updatedAt = :ua',\n  ];\n  const values = {\n    ':st': { S: nextStatus },\n    ':cs': { S: sessionId || '' },\n    ':ua': { S: nowIso },\n  };\n  let condition = 'attribute_exists(id)';\n  if (nextStatus === 'PAID') {\n    sets.push('clientPaidAt = :pa');\n    values[':pa'] = { S: paidAtIso };\n  } else {\n    // Do not regress an already PAID job to FAILED\n    condition = 'attribute_exists(id) AND (attribute_not_exists(clientPaymentStatus) OR clientPaymentStatus <> :paidStatus)';\n    values[':paidStatus'] = { S: 'PAID' };\n  }\n  try {\n    await ddb.send(new UpdateItemCommand({\n      TableName: tableName,\n      Key: { id: { S: record.id } },\n      UpdateExpression: 'SET ' + sets.join(', '),\n      ConditionExpression: condition,\n      ExpressionAttributeValues: values,\n    }));\n  } catch (err) {\n    if (err && err.name === 'ConditionalCheckFailedException' && nextStatus === 'FAILED') {\n      return;\n    }\n    throw err;\n  }\n}\n\nexports.handler = async (event) => {\n  const scheduledTable = process.env.SCHEDULED_JOB_TABLE;\n  const srTable = process.env.SERVICE_REQUEST_TABLE;\n  const webhookTable = process.env.WEBHOOK_EVENT_TABLE;\n\n  const method = (event && event.requestContext && event.requestContext.http && event.requestContext.http.method)\n    || (event && event.httpMethod)\n    || 'POST';\n  if (method !== 'POST') {\n    return jsonResponse(405, { error: 'Method not allowed' });\n  }\n\n  const rawBody = event && event.isBase64Encoded\n    ? Buffer.from(event.body || '', 'base64').toString('utf8')\n    : String((event && event.body) || '');\n\n  const sigHeader = getHeader(event && event.headers, 'stripe-signature');\n  let webhookSecret;\n  try {\n    webhookSecret = await resolveSecret('STRIPE_WEBHOOK_SECRET');\n  } catch (err) {\n    console.error('[stripeWebhook] Failed to load webhook secret:', err);\n    return jsonResponse(500, { error: 'Webhook secret unavailable' });\n  }\n\n  if (!verifyStripeSignature(rawBody, sigHeader, webhookSecret)) {\n    return jsonResponse(400, { error: 'Invalid stripe-signature header' });\n  }\n\n  let stripeEvent;\n  try {\n    stripeEvent = JSON.parse(rawBody);\n  } catch {\n    return jsonResponse(400, { error: 'Malformed JSON body' });\n  }\n\n  const eventId = stripeEvent && stripeEvent.id ? String(stripeEvent.id) : '';\n  const eventType = stripeEvent && stripeEvent.type ? String(stripeEvent.type) : '';\n  if (!eventId || !eventType) {\n    return jsonResponse(400, { error: 'Missing event id or type' });\n  }\n\n  if (!HANDLED_EVENTS.has(eventType)) {\n    return jsonResponse(200, { received: true, ignored: true, type: eventType });\n  }\n\n  const session = (stripeEvent.data && stripeEvent.data.object) || {};\n  const metadata = session.metadata || {};\n  const orgId = String(metadata.organizationId || '').trim();\n  const jobId = String(metadata.jobId || '').trim();\n  const scheduledJobIdMeta = String(metadata.scheduledJobId || '').trim();\n  const serviceRequestIdMeta = String(metadata.serviceRequestId || '').trim();\n\n  // Atomically claim eventId for idempotency\n  const nowIso = new Date().toISOString();\n  if (webhookTable) {\n    try {\n      const item = {\n        eventId: { S: eventId },\n        eventType: { S: eventType },\n        status: { S: 'PROCESSED' },\n        processedAt: { S: nowIso },\n        __typename: { S: 'StripeWebhookEvent' },\n      };\n      if (orgId) {\n        item.organizationId = { S: orgId };\n        item.orgAdminGroup = { S: 'org:' + orgId + ':admin' };\n      }\n      if (jobId) item.jobId = { S: jobId };\n\n      await ddb.send(new PutItemCommand({\n        TableName: webhookTable,\n        Item: item,\n        ConditionExpression: 'attribute_not_exists(eventId)',\n      }));\n    } catch (err) {\n      if (err && err.name === 'ConditionalCheckFailedException') {\n        return jsonResponse(200, { received: true, duplicate: true, eventId });\n      }\n      console.error('[stripeWebhook] Idempotency write failed:', err);\n      return jsonResponse(500, { error: 'Failed to record webhook event' });\n    }\n  }\n\n  try {\n    if (!orgId || !jobId) {\n      return jsonResponse(200, { received: true, ignored: true, reason: 'missing_metadata' });\n    }\n\n    if (eventType === 'checkout.session.completed' && session.payment_status && session.payment_status !== 'paid') {\n      return jsonResponse(200, { received: true, awaitingAsyncPayment: true, eventId });\n    }\n\n    const nextStatus = eventType === 'checkout.session.async_payment_failed' ? 'FAILED' : 'PAID';\n    const existingJob = await findScheduledJob(scheduledTable, scheduledJobIdMeta || jobId);\n    const existingSr = await getItemById(\n      srTable,\n      serviceRequestIdMeta || (existingJob && existingJob.serviceRequestId) || jobId\n    );\n\n    if (!existingJob && !existingSr) {\n      console.warn('[stripeWebhook] Job not found for event:', { eventId, orgId, jobId });\n      return jsonResponse(404, { error: 'Job record not found' });\n    }\n\n    if (\n      (existingJob && existingJob.organizationId !== orgId) ||\n      (existingSr && existingSr.organizationId !== orgId)\n    ) {\n      console.warn('[stripeWebhook] Organization mismatch for event:', { eventId, orgId, jobId });\n      return jsonResponse(403, { error: 'Organization mismatch' });\n    }\n\n    const sessionId = session.id ? String(session.id) : '';\n    const paidAtIso = new Date().toISOString();\n\n    if (existingJob && scheduledTable) {\n      await applyPaymentStatus(scheduledTable, existingJob, nextStatus, sessionId, paidAtIso);\n    }\n    if (existingSr && srTable) {\n      await applyPaymentStatus(srTable, existingSr, nextStatus, sessionId, paidAtIso);\n    }\n\n    return jsonResponse(200, {\n      received: true,\n      eventId,\n      jobId,\n      clientPaymentStatus: nextStatus,\n    });\n  } catch (err) {\n    console.error('[stripeWebhook] Processing error:', err);\n    if (webhookTable) {\n      try {\n        await ddb.send(new DeleteItemCommand({\n          TableName: webhookTable,\n          Key: { eventId: { S: eventId } },\n        }));\n      } catch (cleanupErr) {\n        console.warn('[stripeWebhook] Failed to release event lock:', cleanupErr);\n      }\n    }\n    return jsonResponse(500, { error: 'Webhook processing failed' });\n  }\n};\n"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_NODEJS_CONNECTION_REUSE_ENABLED": "1",
+      "SCHEDULED_JOB_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataScheduledJobNestedStackScheduledJobNestedStackResource2297AB48",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataScheduledJobScheduledJobTable0261C3D3TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "SERVICE_REQUEST_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataServiceRequestNestedStackServiceRequestNestedStackResource224776BC",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataServiceRequestServiceRequestTableB23D6A78TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "WEBHOOK_EVENT_TABLE": {
+       "Fn::Select": [
+        1,
+        {
+         "Fn::Split": [
+          "/",
+          {
+           "Fn::Select": [
+            5,
+            {
+             "Fn::Split": [
+              ":",
+              {
+               "Fn::GetAtt": [
+                "amplifyDataStripeWebhookEventNestedStackStripeWebhookEventNestedStackResourceE922BB92",
+                "Outputs.amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataStripeWebhookEventStripeWebhookEventTable15E0F6D7TableArn"
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "STRIPE_WEBHOOK_SECRET": "<value will be resolved during runtime>",
+      "AMPLIFY_SSM_ENV_CONFIG": "{\"STRIPE_WEBHOOK_SECRET\":{\"path\":\"/amplify/contractorsaas/Karuna-sandbox-4da4af12f8/STRIPE_WEBHOOK_SECRET\",\"sharedPath\":\"/amplify/shared/contractor-saas/STRIPE_WEBHOOK_SECRET\"}}"
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "stripewebhooklambdaServiceRole81EC8172",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs20.x",
+    "Tags": [
+     {
+      "Key": "amplify:deployment-type",
+      "Value": "sandbox"
+     },
+     {
+      "Key": "amplify:friendly-name",
+      "Value": "stripe-webhook-lambda"
+     },
+     {
+      "Key": "created-by",
+      "Value": "amplify"
+     }
+    ],
+    "Timeout": 20
+   },
+   "DependsOn": [
+    "stripewebhooklambdaServiceRoleDefaultPolicyFADFAB76",
+    "stripewebhooklambdaServiceRole81EC8172"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/Resource"
+   }
+  },
+  "stripewebhooklambdaFunctionUrl3C926117": {
+   "Type": "AWS::Lambda::Url",
+   "Properties": {
+    "AuthType": "NONE",
+    "Cors": {
+     "AllowHeaders": [
+      "content-type",
+      "stripe-signature"
+     ],
+     "AllowMethods": [
+      "POST"
+     ],
+     "AllowOrigins": [
+      "*"
+     ]
+    },
+    "TargetFunctionArn": {
+     "Fn::GetAtt": [
+      "stripewebhooklambdaF97E31A6",
+      "Arn"
+     ]
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/FunctionUrl/Resource"
+   }
+  },
+  "stripewebhooklambdainvokefunctionurl8EDC785B": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunctionUrl",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "stripewebhooklambdaF97E31A6",
+      "Arn"
+     ]
+    },
+    "FunctionUrlAuthType": "NONE",
+    "Principal": "*"
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/invoke-function-url"
+   }
+  },
+  "stripewebhooklambdainvokefunctionF2142DA4": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "stripewebhooklambdaF97E31A6",
+      "Arn"
+     ]
+    },
+    "InvokedViaFunctionUrl": true,
+    "Principal": "*"
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/stripe-webhook-lambda/invoke-function"
    }
   },
   "PreTokenUserProfileTableParam": {
@@ -2439,7 +3378,7 @@
   "CDKMetadata": {
    "Type": "AWS::CDK::Metadata",
    "Properties": {
-    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTW8TQQz9Lc15MoQUgcRtmwguVQlZiQuqImfWpE7mYxl7G6LR/nc0M20a4FRx8nveZ4/XfnM9/zDTsys48tR0h6mlrU53yIJdK2AOCo68SRbctgOdPg3eCAWvFj/8Jb6FE8ZvGDnzlvzOooSzYlQETqd1sJjFJa6CJXPKtKJRQd/zyRudPkfoH37apqcb4FJRMl9vm54uWGse0IG6Cx6XINCGIZqifmGj4utNAmYU1k0OqsPehpNDL/pmMAeU5TmR1TrVbHm5wtyyou9p4ugX+cnHyeW68ob4WpdP/NS1GSQs0aLgl+0ejfBkVP9Vff80zcveLvkrJqsFrYBg/unXDfZv8f2omJ1OrUTyuxVEcCgYy2GfyTiqNXK9T7lCK7Ajv8uiarLFwBLcWZRN8oyr9TY2O2wDRzaWdHPkhaViuj8e+qvPKoZH6jDmY47Khw71nt88zt/pt+/17GrPRNM4eCGHel3jb+b0kocPAwAA"
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6VSTW8aQQz9LeE8TCmpWqm3DSi5RAll1V6qCJlZlxjmYzv2hqLR/vdqZiHQ9hT15GfP88fYb6qnnyZ6cgV7HptmN7a01ukBWbCpBcxOwZ5XyYJbN6DTbeeNUPBq9sNf4ns4YPyGkbNfk99YlHBmnMDXaDP7aBYYHXFO6RWB02kZLOaHYhfBkjkUXkG9grblgzc63UVon3/aqqUb4JJRIl/uq5YuvNo8owP1EDzOQaAOXTSFffZ6xderBMworKtsVIOtDQeHXvRNZ3Yo89dAZus0REvnAeaSA/qeRo5+kR99Hl3uM6+Qr3V54mPVqpMwR4uCj+stGuFRr/4r++k4zXlvl/4bJhsSagHB/Om3DfZv8lOvmJ1OtUTymwVEcCgYy2FPTt+rJfJwn3KFWmBDfpNJgwpnHUtwr6QskhMetLmyWYIr2LOxpKs9zywVVf7R6K86ixheqMF4ktFjJ20nvfKhQb3ldy/TD/r9Rz252jLROHZeyKFeDvY3euarNjoDAAA="
    },
    "Metadata": {
     "aws:cdk:path": "amplify-contractorsaas-Karuna-sandbox-4da4af12f8/data/CDKMetadata/Default"
@@ -2499,6 +3438,74 @@
   },
   "referencetoamplifycontractorsaasKarunasandbox4da4af12f8authNestedStackauthNestedStackResourceD74CB348OutputsamplifycontractorsaasKarunasandbox4da4af12f8authamplifyAuthIdentityPoolDBE1984BRef": {
    "Type": "String"
+  }
+ },
+ "Outputs": {
+  "StripeWebhookUrl": {
+   "Description": "Public Lambda Function URL for Stripe webhooks",
+   "Value": {
+    "Fn::GetAtt": [
+     "stripewebhooklambdaFunctionUrl3C926117",
+     "FunctionUrl"
+    ]
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref": {
+   "Value": {
+    "Ref": "sendnotificationlambdaD10EB6D8"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datatenantonboardinglambdaD4261260Ref": {
+   "Value": {
+    "Ref": "tenantonboardinglambdaBB0800D2"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef": {
+   "Value": {
+    "Ref": "joblifecyclelambda2D65FAC6"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datasendclientpaymentlinklambdaEA7D41DFRef": {
+   "Value": {
+    "Ref": "sendclientpaymentlinklambdaF0284F57"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaE2D7A871Ref": {
+   "Value": {
+    "Ref": "stripewebhooklambdaF97E31A6"
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
+   "Value": {
+    "Fn::GetAtt": [
+     "amplifyDataGraphQLAPI42A6FA33",
+     "ApiId"
+    ]
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDGraphQLUrl": {
+   "Value": {
+    "Fn::GetAtt": [
+     "amplifyDataGraphQLAPI42A6FA33",
+     "GraphQLUrl"
+    ]
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsDeploymentCustomResource1536MiB5BC12C06DestinationBucketArn": {
+   "Value": {
+    "Fn::GetAtt": [
+     "amplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsDeploymentCustomResource1536MiB21775929",
+     "DestinationBucketArn"
+    ]
+   }
+  },
+  "amplifycontractorsaasKarunasandbox4da4af12f8datastripewebhooklambdaFunctionUrlBE9A1635FunctionUrl": {
+   "Value": {
+    "Fn::GetAtt": [
+     "stripewebhooklambdaFunctionUrl3C926117",
+     "FunctionUrl"
+    ]
+   }
   }
  },
  "Conditions": {
@@ -2765,47 +3772,6 @@
      ]
     }
    ]
-  }
- },
- "Outputs": {
-  "amplifycontractorsaasKarunasandbox4da4af12f8datasendnotificationlambdaBB461425Ref": {
-   "Value": {
-    "Ref": "sendnotificationlambdaD10EB6D8"
-   }
-  },
-  "amplifycontractorsaasKarunasandbox4da4af12f8datatenantonboardinglambdaD4261260Ref": {
-   "Value": {
-    "Ref": "tenantonboardinglambdaBB0800D2"
-   }
-  },
-  "amplifycontractorsaasKarunasandbox4da4af12f8datajoblifecyclelambda5A9C501DRef": {
-   "Value": {
-    "Ref": "joblifecyclelambda2D65FAC6"
-   }
-  },
-  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDApiId": {
-   "Value": {
-    "Fn::GetAtt": [
-     "amplifyDataGraphQLAPI42A6FA33",
-     "ApiId"
-    ]
-   }
-  },
-  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataGraphQLAPI30B378BDGraphQLUrl": {
-   "Value": {
-    "Fn::GetAtt": [
-     "amplifyDataGraphQLAPI42A6FA33",
-     "GraphQLUrl"
-    ]
-   }
-  },
-  "amplifycontractorsaasKarunasandbox4da4af12f8dataamplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsDeploymentCustomResource1536MiB5BC12C06DestinationBucketArn": {
-   "Value": {
-    "Fn::GetAtt": [
-     "amplifyDataAmplifyCodegenAssetsAmplifyCodegenAssetsDeploymentCustomResource1536MiB21775929",
-     "DestinationBucketArn"
-    ]
-   }
   }
  }
 }
