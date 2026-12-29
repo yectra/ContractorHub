@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import type { Schema } from '../../../amplify/data/resource';
 import { formatJobNumber, getCanonicalJobId } from '../../utils/formatters';
 import { getTodayString, isPastDateTime } from '../../utils/jobHelpers';
@@ -49,6 +49,8 @@ export interface DispatchTimelinePanelProps {
   onStepDate: (delta: number) => void;
   onDateChange: (date: string) => void;
   onOpenCreateTechModal: () => void;
+  onRetryTechnicians: () => void;
+  onNavigateToCrm: () => void;
   onDrop: (
     event: React.DragEvent<HTMLDivElement>,
     techId: string,
@@ -81,6 +83,8 @@ export const DispatchTimelinePanel: React.FC<DispatchTimelinePanelProps> = ({
   onStepDate,
   onDateChange,
   onOpenCreateTechModal,
+  onRetryTechnicians,
+  onNavigateToCrm,
   onDrop,
   onDragStart,
   onDragEnd,
@@ -176,28 +180,55 @@ export const DispatchTimelinePanel: React.FC<DispatchTimelinePanelProps> = ({
               <CircularProgress size={40} />
             </Box>
           ) : techError ? (
-            <Alert severity="error" className={styles.dashboardErrorAlertSpaced}>
+            <Alert
+              severity="error"
+              className={styles.dashboardErrorAlertSpaced}
+              action={
+                <Button color="inherit" size="small" onClick={onRetryTechnicians}>
+                  Retry
+                </Button>
+              }
+            >
               Failed to load technicians: {techError}
             </Alert>
           ) : technicians.length === 0 ? (
-            <Box className={styles.dashboardEmptyTechState}>
-              <PersonAddIcon className={styles.dashboardEmptyTechIcon} />
-              <Typography variant="h6" className={styles.dashboardEmptyTechTitle}>
-                No Technicians on Duty
+            <Box className={styles.dashboardOnboardingCard}>
+              <Box className={styles.dashboardOnboardingIconWrap}>
+                <EngineeringOutlinedIcon className={styles.dashboardOnboardingIcon} />
+              </Box>
+              <Typography variant="h6" className={styles.dashboardOnboardingTitle}>
+                Welcome to your Dispatch Workspace
               </Typography>
-              <Typography variant="body2" className={styles.dashboardEmptyTechCopy}>
-                You don't have any technicians available for dispatch. Add staff to your system to
-                start scheduling jobs.
+              <Typography variant="body2" className={styles.dashboardOnboardingSubtitle}>
+                Get started by adding your field technicians, creating your first client, and
+                scheduling a service request.
               </Typography>
-              <Button
-                id="dashboard-empty-add-tech-btn"
-                variant="contained"
-                startIcon={<PersonAddIcon />}
-                className={`${styles.dashboardPrimaryButton} ${styles.dashboardAddTechButton}`}
-                onClick={onOpenCreateTechModal}
-              >
-                Add Technicians
-              </Button>
+              <Box className={styles.dashboardOnboardingActions}>
+                <Button
+                  id="dashboard-empty-add-tech-btn"
+                  variant="contained"
+                  className={`${styles.dashboardPrimaryButton} ${styles.dashboardAddTechButton}`}
+                  onClick={onOpenCreateTechModal}
+                >
+                  + Add Technician
+                </Button>
+                <Button
+                  id="dashboard-empty-add-client-btn"
+                  variant="outlined"
+                  className={styles.dashboardOnboardingSecondaryBtn}
+                  onClick={onNavigateToCrm}
+                >
+                  + Add Client
+                </Button>
+                <Button
+                  id="dashboard-empty-create-job-btn"
+                  variant="outlined"
+                  className={styles.dashboardOnboardingSecondaryBtn}
+                  onClick={onNavigateToCrm}
+                >
+                  + Create Job
+                </Button>
+              </Box>
             </Box>
           ) : (
             technicians.map((tech) => (

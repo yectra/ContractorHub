@@ -2,10 +2,12 @@ import React from 'react';
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
   CircularProgress,
+  Link,
   TextField,
   Typography,
 } from '@mui/material';
@@ -38,6 +40,8 @@ export interface ServiceQueuePanelProps {
   ) => void;
   onDragEnd: () => void;
   onJobSelect: (reqId: string) => void;
+  onRetryServiceRequests: () => void;
+  onNavigateToCrm: () => void;
   getPriorityColor: (priority?: string | null) => string;
 }
 
@@ -55,6 +59,8 @@ export const ServiceQueuePanel: React.FC<ServiceQueuePanelProps> = ({
   onDragStart,
   onDragEnd,
   onJobSelect,
+  onRetryServiceRequests,
+  onNavigateToCrm,
   getPriorityColor,
 }) => {
   return (
@@ -103,7 +109,15 @@ export const ServiceQueuePanel: React.FC<ServiceQueuePanelProps> = ({
               </Alert>
             )}
             {srError && (
-              <Alert severity="error" className={styles.dashboardAlertError}>
+              <Alert
+                severity="error"
+                className={styles.dashboardAlertError}
+                action={
+                  <Button color="inherit" size="small" onClick={onRetryServiceRequests}>
+                    Retry
+                  </Button>
+                }
+              >
                 {srError}
               </Alert>
             )}
@@ -115,9 +129,25 @@ export const ServiceQueuePanel: React.FC<ServiceQueuePanelProps> = ({
                 <CircularProgress size={40} />
               </Box>
             ) : pendingRequests.length === 0 ? (
-              <Typography variant="body2" className={styles.dashboardEmptyText}>
-                No pending requests
-              </Typography>
+              <Box className={styles.dashboardQueueEmptyState}>
+                <Typography variant="body2" className={styles.dashboardEmptyText}>
+                  No pending requests
+                </Typography>
+                {!srError && (
+                  <Typography variant="caption" className={styles.dashboardQueueEmptyHint}>
+                    <Link
+                      component="button"
+                      type="button"
+                      variant="caption"
+                      onClick={onNavigateToCrm}
+                      className={styles.dashboardQueueEmptyLink}
+                    >
+                      Create a client and service request
+                    </Link>{' '}
+                    to populate your queue.
+                  </Typography>
+                )}
+              </Box>
             ) : (
               pendingRequests.map((request) => (
                 <Card

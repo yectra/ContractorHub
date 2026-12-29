@@ -747,19 +747,101 @@ async function resolveTechnicianCognitoSub(techId?: string | null): Promise<stri
   }
 }
 
+const excludedModelFields: Record<string, Set<string>> = {};
+
+function extractUndefinedFields(err: unknown): string[] {
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+      ? err
+      : '';
+  const fields: string[] = [];
+  const regex = /Field '([^']+)' in type '[^']+' is undefined/g;
+  let match: RegExpExecArray | null = regex.exec(message);
+  while (match) {
+    if (match[1]) fields.push(match[1]);
+    match = regex.exec(message);
+  }
+  return fields;
+}
+
+function getScalarModelFields(modelName: string): string[] {
+  const models = introspectionModels as Record<
+    string,
+    { fields?: Record<string, { association?: unknown }> }
+  >;
+  const modelFields = models[modelName]?.fields;
+  if (!modelFields) return ['id'];
+  const excluded = excludedModelFields[modelName] || new Set<string>();
+  const fields = Object.entries(modelFields)
+    .filter(([name, def]) => !def?.association && !excluded.has(name))
+    .map(([name]) => name);
+  return fields.length > 0 ? fields : ['id'];
+}
+
 async function collectAllPages<T>(
-  fetchPage: (nextToken?: string | null) => Promise<{ data?: T[]; nextToken?: string | null }>
+  fetchPage: (
+    nextToken?: string | null
+  ) => Promise<{
+    data?: T[] | null;
+    nextToken?: string | null;
+    errors?: Array<{ message?: string }>;
+  }>
 ): Promise<T[]> {
   const all: T[] = [];
   let nextToken: string | null | undefined = undefined;
   do {
     const res = await fetchPage(nextToken);
+    if (Array.isArray(res?.errors) && res.errors.length > 0 && (!Array.isArray(res?.data) || res.data.length === 0)) {
+      const errMsg = res.errors.map((e) => e.message || 'GraphQL query failed').join(', ');
+      throw new Error(errMsg);
+    }
     if (Array.isArray(res?.data)) {
       all.push(...res.data);
     }
     nextToken = res?.nextToken ?? null;
   } while (nextToken);
   return all;
+}
+
+async function collectAllPagesWithSchemaFallback<T>(
+  modelName: string,
+  fetchPage: (
+    nextToken?: string | null,
+    selectionSet?: string[]
+  ) => Promise<{
+    data?: T[] | null;
+    nextToken?: string | null;
+    errors?: Array<{ message?: string }>;
+  }>
+): Promise<T[]> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const hasExclusions = Boolean(excludedModelFields[modelName]?.size);
+    const selectionSet = hasExclusions ? getScalarModelFields(modelName) : undefined;
+    try {
+      return await collectAllPages((nextToken) => fetchPage(nextToken, selectionSet));
+    } catch (err) {
+      const undefinedFields = extractUndefinedFields(err);
+      if (undefinedFields.length === 0) {
+        throw err;
+      }
+      if (!excludedModelFields[modelName]) {
+        excludedModelFields[modelName] = new Set<string>();
+      }
+      let addedNew = false;
+      for (const field of undefinedFields) {
+        if (!excludedModelFields[modelName].has(field)) {
+          excludedModelFields[modelName].add(field);
+          addedNew = true;
+        }
+      }
+      if (!addedNew && hasExclusions) {
+        throw err;
+      }
+    }
+  }
+  return collectAllPages((nextToken) => fetchPage(nextToken, getScalarModelFields(modelName)));
 }
 
 /**
@@ -775,10 +857,13 @@ export const serviceRequestAPI = {
         tenant.role === 'Admin' &&
         typeof (client.models.ServiceRequest as any).listServiceRequestsByOrganizationId === 'function'
       ) {
-        items = await collectAllPages((nextToken) =>
+        items = await collectAllPagesWithSchemaFallback('ServiceRequest', (nextToken, selectionSet) =>
           (client.models.ServiceRequest as any).listServiceRequestsByOrganizationId(
             { organizationId: tenant.organizationId },
-            nextToken ? { nextToken } : undefined
+            {
+              ...(nextToken ? { nextToken } : {}),
+              ...(selectionSet ? { selectionSet } : {}),
+            }
           )
         );
       } else {
@@ -787,10 +872,11 @@ export const serviceRequestAPI = {
         if (tenant.role === 'Technician' && tenant.userSub) {
           filter.assignedTechnicianOwner = { eq: tenant.userSub };
         }
-        items = await collectAllPages((nextToken) =>
+        items = await collectAllPagesWithSchemaFallback('ServiceRequest', (nextToken, selectionSet) =>
           client.models.ServiceRequest.list({
             ...(Object.keys(filter).length > 0 ? { filter } : {}),
             ...(nextToken ? { nextToken } : {}),
+            ...(selectionSet ? { selectionSet } : {}),
           } as any)
         );
       }
@@ -1201,20 +1287,24 @@ export const technicianAPI = {
         tenant.organizationId &&
         typeof (client.models.Technician as any).listTechniciansByOrganizationId === 'function'
       ) {
-        items = await collectAllPages((nextToken) =>
+        items = await collectAllPagesWithSchemaFallback('Technician', (nextToken, selectionSet) =>
           (client.models.Technician as any).listTechniciansByOrganizationId(
             { organizationId: tenant.organizationId },
-            nextToken ? { nextToken } : undefined
+            {
+              ...(nextToken ? { nextToken } : {}),
+              ...(selectionSet ? { selectionSet } : {}),
+            }
           )
         );
       } else {
         const filter = tenant.organizationId
           ? ({ organizationId: { eq: tenant.organizationId } } as any)
           : undefined;
-        items = await collectAllPages((nextToken) =>
+        items = await collectAllPagesWithSchemaFallback('Technician', (nextToken, selectionSet) =>
           client.models.Technician.list({
             ...(filter ? { filter } : {}),
             ...(nextToken ? { nextToken } : {}),
+            ...(selectionSet ? { selectionSet } : {}),
           } as any)
         );
       }

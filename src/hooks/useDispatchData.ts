@@ -21,6 +21,31 @@ import {
   resolveTechnicianForJob,
 } from '../services/mailService';
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  if (typeof err === 'string' && err.trim()) {
+    return err;
+  }
+  if (err && typeof err === 'object') {
+    const record = err as {
+      message?: unknown;
+      errors?: Array<{ message?: unknown }>;
+    };
+    if (typeof record.message === 'string' && record.message.trim()) {
+      return record.message;
+    }
+    if (Array.isArray(record.errors) && record.errors.length > 0) {
+      const firstMsg = record.errors[0]?.message;
+      if (typeof firstMsg === 'string' && firstMsg.trim()) {
+        return firstMsg;
+      }
+    }
+  }
+  return fallback;
+}
+
 /**
  * Hook to fetch service requests with real-time updates
  */
@@ -30,19 +55,32 @@ export function useServiceRequests() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refetch = useCallback(async () => {
+  const refetch = useCallback(async (options?: { isRetry?: boolean }) => {
     if (isAmplifyConfigured && !organizationId) {
       setServiceRequests([]);
+      setError(null);
+      setLoading(false);
       return [];
+    }
+    if (options?.isRetry) {
+      setLoading(true);
+      setError(null);
     }
     try {
       const fresh = await serviceRequestAPI.listServiceRequests({ organizationId, userSub, role });
-      if (Array.isArray(fresh)) {
-        setServiceRequests(fresh);
-      }
-      return fresh || [];
+      const normalized = Array.isArray(fresh) ? fresh : [];
+      setServiceRequests(normalized);
+      setError(null);
+      setLoading(false);
+      return normalized;
     } catch (err) {
-      console.warn('[useServiceRequests] Focus/manual refetch failed:', err);
+      if (options?.isRetry) {
+        const message = extractErrorMessage(err, 'Failed to fetch service requests');
+        setError(message);
+        setLoading(false);
+      } else {
+        console.warn('[useServiceRequests] Focus/manual refetch failed:', err);
+      }
       return null;
     }
   }, [organizationId, userSub, role]);
@@ -52,25 +90,49 @@ export function useServiceRequests() {
     if (isAmplifyConfigured && !organizationId) {
       const resetTimer = setTimeout(() => {
         setServiceRequests([]);
+        setError(null);
         setLoading(false);
       }, 0);
       return () => clearTimeout(resetTimer);
     }
 
+    let isCancelled = false;
     const startTimer = setTimeout(() => {
+      if (isCancelled) return;
       setLoading(true);
       setError(null);
     }, 0);
     const sub = serviceRequestAPI.observeServiceRequests(
       (data) => {
-        setServiceRequests(data || []);
+        if (isCancelled) return;
+        setServiceRequests(Array.isArray(data) ? data : []);
+        setError(null);
         setLoading(false);
       },
       (err) => {
-        const message = err instanceof Error ? err.message : 'Failed to fetch service requests';
-        setError(message);
-        console.error(message);
-        setLoading(false);
+        if (isCancelled) return;
+        void (async () => {
+          try {
+            const fresh = await serviceRequestAPI.listServiceRequests({
+              organizationId,
+              userSub,
+              role,
+            });
+            if (isCancelled) return;
+            setServiceRequests(Array.isArray(fresh) ? fresh : []);
+            setError(null);
+            setLoading(false);
+          } catch (listErr) {
+            if (isCancelled) return;
+            const message = extractErrorMessage(
+              listErr ?? err,
+              'Failed to fetch service requests'
+            );
+            setError(message);
+            console.error(message);
+            setLoading(false);
+          }
+        })();
       },
       { organizationId, userSub, role }
     );
@@ -96,6 +158,7 @@ export function useServiceRequests() {
     }
 
     return () => {
+      isCancelled = true;
       clearTimeout(startTimer);
       sub.unsubscribe();
       if (typeof window !== 'undefined') {
@@ -368,35 +431,90 @@ export function useTechnicians() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const refetch = useCallback(async (options?: { isRetry?: boolean }) => {
+    if (isAmplifyConfigured && !organizationId) {
+      setTechnicians([]);
+      setError(null);
+      setLoading(false);
+      return [];
+    }
+    if (options?.isRetry) {
+      setLoading(true);
+      setError(null);
+    }
+    try {
+      const fresh = await technicianAPI.listTechnicians({ organizationId, userSub, role });
+      const normalized = Array.isArray(fresh) ? fresh : [];
+      setTechnicians(normalized);
+      setError(null);
+      setLoading(false);
+      return normalized;
+    } catch (err) {
+      if (options?.isRetry) {
+        const message = extractErrorMessage(err, 'Failed to fetch technicians');
+        setError(message);
+        setLoading(false);
+      } else {
+        console.warn('[useTechnicians] Refetch failed:', err);
+      }
+      return null;
+    }
+  }, [organizationId, userSub, role]);
+
   useEffect(() => {
     if (roleLoading) return;
     if (isAmplifyConfigured && !organizationId) {
       const resetTimer = setTimeout(() => {
         setTechnicians([]);
+        setError(null);
         setLoading(false);
       }, 0);
       return () => clearTimeout(resetTimer);
     }
 
+    let isCancelled = false;
     const startTimer = setTimeout(() => {
+      if (isCancelled) return;
       setLoading(true);
       setError(null);
     }, 0);
     const sub = technicianAPI.observeTechnicians(
       (data) => {
-        setTechnicians(data || []);
+        if (isCancelled) return;
+        setTechnicians(Array.isArray(data) ? data : []);
+        setError(null);
         setLoading(false);
       },
       (err) => {
-        const message = err instanceof Error ? err.message : 'Failed to fetch technicians';
-        setError(message);
-        console.error(message);
-        setLoading(false);
+        if (isCancelled) return;
+        void (async () => {
+          try {
+            const fresh = await technicianAPI.listTechnicians({
+              organizationId,
+              userSub,
+              role,
+            });
+            if (isCancelled) return;
+            setTechnicians(Array.isArray(fresh) ? fresh : []);
+            setError(null);
+            setLoading(false);
+          } catch (listErr) {
+            if (isCancelled) return;
+            const message = extractErrorMessage(
+              listErr ?? err,
+              'Failed to fetch technicians'
+            );
+            setError(message);
+            console.error(message);
+            setLoading(false);
+          }
+        })();
       },
       { organizationId, userSub, role }
     );
 
     return () => {
+      isCancelled = true;
       clearTimeout(startTimer);
       sub.unsubscribe();
     };
@@ -469,6 +587,7 @@ export function useTechnicians() {
     technicians,
     loading,
     error,
+    refetch,
     createTechnician,
     deleteTechnician,
     updateTechnician,

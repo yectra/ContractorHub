@@ -14,7 +14,7 @@ import {
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthenticator } from '@aws-amplify/ui-react';
 import type { Schema } from '../../amplify/data/resource';
 
@@ -108,6 +108,7 @@ type ExtendedScheduledJob = Schema['ScheduledJob']['type'] & {
  * Principal Dispatch Command Center Dashboard Component
  */
 export const DispatchCenter: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlJobId = searchParams.get('jobId') || searchParams.get('highlight');
   const urlDate = searchParams.get('date');
@@ -174,6 +175,7 @@ export const DispatchCenter: React.FC = () => {
     technicians,
     loading: techLoading,
     error: techError,
+    refetch: refetchTechnicians,
     createTechnician,
   } = useTechnicians();
   const {
@@ -336,7 +338,10 @@ export const DispatchCenter: React.FC = () => {
   const handleCreateTechnician = async (techData: CreateTechnicianData) => {
     try {
       const created = await createTechnician(techData);
-      showNotification_(`Technician "${created.name}" created successfully!`, 'success');
+      showNotification_(
+        `Technician "${created?.name || techData.name}" created successfully!`,
+        'success'
+      );
     } catch (err) {
       console.error('Failed to create technician:', err);
       const msg = err instanceof Error ? err.message : 'Failed to create technician';
@@ -828,6 +833,8 @@ export const DispatchCenter: React.FC = () => {
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onJobSelect={handleJobSelect}
+          onRetryServiceRequests={() => void refetchServiceRequests({ isRetry: true })}
+          onNavigateToCrm={() => navigate('/crm')}
           getPriorityColor={getPriorityColor}
         />
 
@@ -847,6 +854,8 @@ export const DispatchCenter: React.FC = () => {
           onStepDate={handleStepDate}
           onDateChange={handleDateChange}
           onOpenCreateTechModal={() => setCreateTechModalOpen(true)}
+          onRetryTechnicians={() => void refetchTechnicians({ isRetry: true })}
+          onNavigateToCrm={() => navigate('/crm')}
           onDrop={handleDrop}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
