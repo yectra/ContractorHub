@@ -509,7 +509,7 @@
         "...<anonymous> in @aws-amplify\\backend-output-storage...",
         "Array.forEach (:)",
         "...@aws-amplify\\backend-output-storage, Object.addOutput in @aws-amplify\\backend...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:188:9)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:189:9)",
         "...node internals, @aws-amplify/sandbox..."
       ]
     }
@@ -788,7 +788,7 @@
     {
       "type": "aws:cdk:creationStack",
       "data": [
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:183:1)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:184:1)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib, @aws-amplify/sandbox..."
       ]
     }
@@ -1505,7 +1505,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:175:42)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }
@@ -1519,7 +1519,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:175:42)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }
@@ -5932,7 +5932,7 @@
       "type": "aws:cdk:creationStack",
       "data": [
         "...WrappedClass.addFunctionUrl in aws-cdk-lib...",
-        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:174:42)",
+        "<anonymous> (C:\\Projects\\Yectra\\My Yectra Projects\\contractor-saas\\amplify\\backend.ts:175:42)",
         "...node internals, @aws-amplify/sandbox, @aws-cdk\\toolkit-lib..."
       ]
     }

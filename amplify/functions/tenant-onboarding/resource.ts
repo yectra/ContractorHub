@@ -32,6 +32,7 @@ const {
   AdminCreateUserCommand,
   AdminAddUserToGroupCommand,
   AdminUpdateUserAttributesCommand,
+  ListUsersCommand,
 } = require('@aws-sdk/client-cognito-identity-provider');
 
 const ddb = new DynamoDBClient({});
@@ -161,23 +162,26 @@ async function findProfileBySub(tableName, sub) {
   return fallback;
 }
 
-async function findProfileByEmail(tableName, email) {
-  if (!tableName || !email) return null;
+async function findProfilesByEmail(tableName, email) {
+  if (!tableName || !email) return [];
   const cleanEmail = String(email).trim().toLowerCase();
-  let fallback = null;
+  const byId = new Map();
   try {
-    const q = await ddb.send(new QueryCommand({
-      TableName: tableName,
-      IndexName: 'userProfilesByEmail',
-      KeyConditionExpression: 'email = :email',
-      ExpressionAttributeValues: { ':email': { S: cleanEmail } },
-      Limit: 10,
-    }));
-    for (const item of q.Items || []) {
-      const parsed = fromAttr(item);
-      if (hasOrgId(parsed)) return parsed;
-      if (!fallback) fallback = parsed;
-    }
+    let exclusiveStartKey;
+    do {
+      const q = await ddb.send(new QueryCommand({
+        TableName: tableName,
+        IndexName: 'userProfilesByEmail',
+        KeyConditionExpression: 'email = :email',
+        ExpressionAttributeValues: { ':email': { S: cleanEmail } },
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      }));
+      for (const item of q.Items || []) {
+        const parsed = fromAttr(item);
+        if (parsed && parsed.id) byId.set(parsed.id, parsed);
+      }
+      exclusiveStartKey = q.LastEvaluatedKey;
+    } while (exclusiveStartKey);
   } catch {
     // Fallback to paginated scan
   }
@@ -190,14 +194,74 @@ async function findProfileByEmail(tableName, email) {
     for (const item of s.Items || []) {
       const parsed = fromAttr(item);
       const itemEmail = parsed && typeof parsed.email === 'string' ? parsed.email.trim().toLowerCase() : '';
-      if (itemEmail === cleanEmail) {
-        if (hasOrgId(parsed)) return parsed;
-        if (!fallback) fallback = parsed;
+      if (itemEmail === cleanEmail && parsed.id && !byId.has(parsed.id)) {
+        byId.set(parsed.id, parsed);
       }
     }
     exclusiveStartKey = s.LastEvaluatedKey;
   } while (exclusiveStartKey);
-  return fallback;
+  return Array.from(byId.values());
+}
+
+async function findProfileByEmail(tableName, email) {
+  const matches = await findProfilesByEmail(tableName, email);
+  return matches.find(hasOrgId) || matches[0] || null;
+}
+
+async function isCognitoSubActive(userPoolId, sub) {
+  const cleanSub = typeof sub === 'string' ? sub.trim() : '';
+  if (!userPoolId || !cleanSub) return false;
+  try {
+    const escapedSub = cleanSub.replace(/["\\\\]/g, '');
+    const res = await cognito.send(new ListUsersCommand({
+      UserPoolId: userPoolId,
+      Filter: 'sub = "' + escapedSub + '"',
+      Limit: 1,
+    }));
+    return Array.isArray(res.Users) && res.Users.length > 0;
+  } catch (err) {
+    // Fail closed on transient/permission errors so we never detach a live user
+    console.error('[TenantOnboarding] ListUsers sub check failed:', err && err.message ? err.message : err);
+    return true;
+  }
+}
+
+async function deleteStaleProfile(tableName, profileId, contextMeta) {
+  if (!tableName || !profileId || typeof DeleteItemCommand !== 'function') return;
+  try {
+    await ddb.send(new DeleteItemCommand({
+      TableName: tableName,
+      Key: { id: { S: profileId } },
+    }));
+    console.info('[TenantOnboarding] Deleted orphaned UserProfile for removed Cognito user.', contextMeta);
+  } catch (err) {
+    console.warn('[TenantOnboarding] Failed to delete stale UserProfile:', err && err.message ? err.message : err);
+  }
+}
+
+async function findSameOrgTechnicianByEmailOrSub(techTable, orgId, cleanEmail, staleSub) {
+  if (!techTable || !orgId) return null;
+  let exclusiveStartKey;
+  do {
+    const res = await ddb.send(new QueryCommand({
+      TableName: techTable,
+      IndexName: 'techniciansByOrganizationId',
+      KeyConditionExpression: 'organizationId = :org',
+      ExpressionAttributeValues: { ':org': { S: orgId } },
+      ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+    }));
+    for (const raw of res.Items || []) {
+      const t = fromAttr(raw);
+      if (!t || !t.id) continue;
+      const tEmail = typeof t.email === 'string' ? t.email.trim().toLowerCase() : '';
+      const tSub = typeof t.cognitoSub === 'string' ? t.cognitoSub.trim() : '';
+      if ((staleSub && tSub === staleSub) || (cleanEmail && tEmail === cleanEmail)) {
+        return t;
+      }
+    }
+    exclusiveStartKey = res.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return null;
 }
 
 async function resolveCallerEmail(userPoolId, identity) {
@@ -268,19 +332,57 @@ async function handleBootstrapOrganization(event) {
   }
 
   const existingBySub = await findProfileBySub(profileTable, callerSub);
-  const existingByEmail = await findProfileByEmail(profileTable, callerEmail);
-  const existingProfile =
-    (hasOrgId(existingBySub) ? existingBySub : null) ||
-    (hasOrgId(existingByEmail) ? existingByEmail : null) ||
-    existingBySub ||
-    existingByEmail;
-  if (existingProfile && hasOrgId(existingProfile)) {
+  if (existingBySub && hasOrgId(existingBySub)) {
     return {
       success: false,
       error: 'Your account already belongs to an organization.',
-      organizationId: existingProfile.organizationId,
+      organizationId: existingBySub.organizationId,
     };
   }
+
+  const emailMatches = await findProfilesByEmail(profileTable, callerEmail);
+  let reusableUnboundProfile = null;
+  const staleProfileIds = [];
+  for (const candidate of emailMatches) {
+    if (!candidate || candidate.id === callerSub) continue;
+    const candidateSub = typeof candidate.cognitoSub === 'string' ? candidate.cognitoSub.trim() : '';
+    if (!candidateSub) {
+      if (hasOrgId(candidate)) {
+        return {
+          success: false,
+          error: 'Your account already belongs to an organization.',
+          organizationId: candidate.organizationId,
+        };
+      }
+      if (!reusableUnboundProfile) reusableUnboundProfile = candidate;
+      continue;
+    }
+    if (candidateSub === callerSub) {
+      if (hasOrgId(candidate)) {
+        return {
+          success: false,
+          error: 'Your account already belongs to an organization.',
+          organizationId: candidate.organizationId,
+        };
+      }
+      if (!reusableUnboundProfile) reusableUnboundProfile = candidate;
+      continue;
+    }
+    // Different cognitoSub owns this email record; verify whether that old Cognito user still exists
+    const stillActive = await isCognitoSubActive(userPoolId, candidateSub);
+    if (stillActive) {
+      if (hasOrgId(candidate)) {
+        return {
+          success: false,
+          error: 'An active account with this email already belongs to an organization.',
+        };
+      }
+      continue;
+    }
+    staleProfileIds.push({ id: candidate.id, oldSub: candidateSub, oldOrgId: candidate.organizationId || null });
+  }
+
+  const existingProfile = existingBySub || reusableUnboundProfile;
 
   const nowIso = new Date().toISOString();
   const orgId = crypto.randomUUID();
@@ -395,6 +497,20 @@ async function handleBootstrapOrganization(event) {
     email: callerEmail,
   });
 
+  // Clean up orphaned UserProfile rows left behind after prior Cognito deletions
+  for (const stale of staleProfileIds) {
+    if (stale.id && stale.id !== profileId) {
+      await deleteStaleProfile(profileTable, stale.id, {
+        reason: 'bootstrap_re_registration',
+        staleProfileId: stale.id,
+        oldSub: stale.oldSub,
+        oldOrgId: stale.oldOrgId,
+        newSub: callerSub,
+        newOrgId: orgId,
+      });
+    }
+  }
+
   if (userPoolId) {
     const cognitoUsername = identity.username || callerEmail;
     try {
@@ -437,12 +553,16 @@ async function handleInviteOrganizationUser(event) {
     return { success: false, error: 'Authentication required.' };
   }
 
-  // Verify caller is an active Admin/Dispatcher of their organization (by sub, then email fallback)
+  // Verify caller is an active Admin/Dispatcher of their organization (by sub, then unbound email fallback)
   let callerProfile = await findProfileBySub(profileTable, callerSub);
   if (!callerProfile) {
     const callerEmail = await resolveCallerEmail(userPoolId, identity);
     if (callerEmail) {
-      callerProfile = await findProfileByEmail(profileTable, callerEmail);
+      const callerEmailMatches = await findProfilesByEmail(profileTable, callerEmail);
+      callerProfile = callerEmailMatches.find((p) => {
+        const pSub = typeof p.cognitoSub === 'string' ? p.cognitoSub.trim() : '';
+        return !pSub || pSub === callerSub;
+      }) || null;
       if (callerProfile && callerProfile.id && !callerProfile.cognitoSub) {
         try {
           await ddb.send(new UpdateItemCommand({
@@ -502,19 +622,59 @@ async function handleInviteOrganizationUser(event) {
     return { success: false, error: 'Full name must be at least 2 characters.' };
   }
 
-  // Prevent stealing users from another organization
-  const existingProfile = await findProfileByEmail(profileTable, cleanEmail);
-  if (existingProfile && existingProfile.organizationId && existingProfile.organizationId !== callerOrgId) {
-    return {
-      success: false,
-      error: 'A user with this email already belongs to another organization.',
-    };
-  }
-  if (existingProfile && existingProfile.organizationId === callerOrgId) {
-    return {
-      success: false,
-      error: 'A user with this email already exists in your organization.',
-    };
+  // Prevent stealing active users from another org, while allowing re-invite when old Cognito sub was deleted
+  const emailMatches = await findProfilesByEmail(profileTable, cleanEmail);
+  const staleProfilesToClean = [];
+  let reusableUnboundSameOrg = null;
+  let staleSameOrgTechId = null;
+  let staleSameOrgSub = null;
+
+  for (const candidate of emailMatches) {
+    const candidateSub = typeof candidate.cognitoSub === 'string' ? candidate.cognitoSub.trim() : '';
+    const candidateOrgId = typeof candidate.organizationId === 'string' ? candidate.organizationId.trim() : '';
+    if (!candidateSub) {
+      if (candidateOrgId && candidateOrgId !== callerOrgId) {
+        return {
+          success: false,
+          error: 'A user with this email already belongs to another organization.',
+        };
+      }
+      if (candidateOrgId === callerOrgId) {
+        return {
+          success: false,
+          error: 'A user with this email already exists in your organization.',
+        };
+      }
+      if (!reusableUnboundSameOrg) reusableUnboundSameOrg = candidate;
+      continue;
+    }
+
+    const stillActive = await isCognitoSubActive(userPoolId, candidateSub);
+    if (stillActive) {
+      if (candidateOrgId && candidateOrgId !== callerOrgId) {
+        return {
+          success: false,
+          error: 'A user with this email already belongs to another organization.',
+        };
+      }
+      if (candidateOrgId === callerOrgId) {
+        return {
+          success: false,
+          error: 'A user with this email already exists in your organization.',
+        };
+      }
+      continue;
+    }
+
+    staleProfilesToClean.push({
+      id: candidate.id,
+      oldSub: candidateSub,
+      oldOrgId: candidateOrgId || null,
+    });
+    if (candidateOrgId === callerOrgId) {
+      staleSameOrgSub = candidateSub;
+      if (candidate.technicianId) staleSameOrgTechId = candidate.technicianId;
+    }
   }
 
   let targetSub = '';
@@ -566,30 +726,60 @@ async function handleInviteOrganizationUser(event) {
 
   let technicianId = null;
   if (targetRole === 'Technician' && techTable) {
-    technicianId = crypto.randomUUID();
-    await ddb.send(new PutItemCommand({
-      TableName: techTable,
-      Item: marshall({
-        id: technicianId,
-        __typename: 'Technician',
-        organizationId: callerOrgId,
-        orgAdminGroup,
-        orgTechGroup,
-        cognitoSub: targetSub,
-        name: cleanName,
-        email: cleanEmail,
-        ...(cleanPhone ? { phone: cleanPhone } : {}),
-        specialty,
-        avatar: getInitials(cleanName),
-        color: pickColor(cleanName),
-        isAvailable: true,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      }),
-    }));
+    let existingTech = null;
+    if (staleSameOrgTechId) {
+      const directTech = await ddb.send(new GetItemCommand({
+        TableName: techTable,
+        Key: { id: { S: staleSameOrgTechId } },
+      }));
+      if (directTech.Item) existingTech = fromAttr(directTech.Item);
+    }
+    if (!existingTech) {
+      existingTech = await findSameOrgTechnicianByEmailOrSub(techTable, callerOrgId, cleanEmail, staleSameOrgSub);
+    }
+    if (existingTech && existingTech.id && existingTech.organizationId === callerOrgId) {
+      // Re-bind existing same-org Technician record to the new Cognito sub so past jobs stay linked
+      technicianId = existingTech.id;
+      await ddb.send(new UpdateItemCommand({
+        TableName: techTable,
+        Key: { id: { S: technicianId } },
+        UpdateExpression: 'SET cognitoSub = :sub, #nm = :nm, email = :em, specialty = :sp, isAvailable = :av, updatedAt = :ua',
+        ExpressionAttributeNames: { '#nm': 'name' },
+        ExpressionAttributeValues: {
+          ':sub': { S: targetSub },
+          ':nm': { S: cleanName },
+          ':em': { S: cleanEmail },
+          ':sp': { S: specialty },
+          ':av': { BOOL: true },
+          ':ua': { S: nowIso },
+        },
+      }));
+    } else {
+      technicianId = crypto.randomUUID();
+      await ddb.send(new PutItemCommand({
+        TableName: techTable,
+        Item: marshall({
+          id: technicianId,
+          __typename: 'Technician',
+          organizationId: callerOrgId,
+          orgAdminGroup,
+          orgTechGroup,
+          cognitoSub: targetSub,
+          name: cleanName,
+          email: cleanEmail,
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
+          specialty,
+          avatar: getInitials(cleanName),
+          color: pickColor(cleanName),
+          isAvailable: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }),
+      }));
+    }
   }
 
-  const profileId = existingProfile ? existingProfile.id : (targetSub || crypto.randomUUID());
+  const profileId = reusableUnboundSameOrg ? reusableUnboundSameOrg.id : (targetSub || crypto.randomUUID());
   await ddb.send(new PutItemCommand({
     TableName: profileTable,
     Item: marshall({
@@ -611,6 +801,19 @@ async function handleInviteOrganizationUser(event) {
       updatedAt: nowIso,
     }),
   }));
+
+  for (const stale of staleProfilesToClean) {
+    if (stale.id && stale.id !== profileId) {
+      await deleteStaleProfile(profileTable, stale.id, {
+        reason: 'invite_re_registration',
+        staleProfileId: stale.id,
+        oldSub: stale.oldSub,
+        oldOrgId: stale.oldOrgId,
+        newSub: targetSub,
+        newOrgId: callerOrgId,
+      });
+    }
+  }
 
   return {
     success: true,

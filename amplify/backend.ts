@@ -130,6 +130,7 @@ backend.tenantOnboarding.resources.lambda.addToRolePolicy(
       'cognito-idp:AdminCreateUser',
       'cognito-idp:AdminAddUserToGroup',
       'cognito-idp:AdminUpdateUserAttributes',
+      'cognito-idp:ListUsers',
     ],
     resources: [backend.auth.resources.userPool.userPoolArn],
   })

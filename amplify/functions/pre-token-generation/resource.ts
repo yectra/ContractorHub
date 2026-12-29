@@ -165,15 +165,46 @@ async function resolveTableName({ envVar, tablePrefix, ssmSuffix, userPoolId, la
   return { tableName: null, source: 'none' };
 }
 
-function pickBestProfile(items, currentFallback) {
+function isMatchingSubOrUnbound(profile, sub) {
+  if (!profile) return false;
+  const itemSub = typeof profile.cognitoSub === 'string' ? profile.cognitoSub.trim() : '';
+  const itemId = typeof profile.id === 'string' ? profile.id.trim() : '';
+  if (sub && (itemSub === sub || itemId === sub)) return true;
+  // Allow email fallback only for unbound legacy/pre-seeded profiles with no cognitoSub
+  if (!itemSub) return true;
+  return false;
+}
+
+function pickBestProfile(items, currentFallback, sub) {
   let fallback = currentFallback || null;
+  let skippedStale = 0;
   for (const raw of items || []) {
     const parsed = fromAttr(raw);
     if (!parsed) continue;
-    if (hasOrgId(parsed)) return { matched: parsed, fallback };
-    if (!fallback) fallback = parsed;
+    if (sub && !isMatchingSubOrUnbound(parsed, sub)) {
+      skippedStale += 1;
+      console.warn('[PreToken] Ignoring stale/mismatched UserProfile for email; cognitoSub differs from caller sub.', {
+        profileId: parsed.id || null,
+        storedSub: parsed.cognitoSub || null,
+        callerSub: sub,
+        organizationId: hasOrgId(parsed) ? parsed.organizationId.trim() : null,
+      });
+      continue;
+    }
+    const isExactSub = Boolean(
+      sub && (
+        (typeof parsed.cognitoSub === 'string' && parsed.cognitoSub.trim() === sub) ||
+        (typeof parsed.id === 'string' && parsed.id.trim() === sub)
+      )
+    );
+    if (hasOrgId(parsed) && isExactSub) return { matched: parsed, fallback, skippedStale };
+    if (hasOrgId(parsed) && !fallback) {
+      fallback = parsed;
+    } else if (!fallback) {
+      fallback = parsed;
+    }
   }
-  return { matched: null, fallback };
+  return { matched: null, fallback, skippedStale };
 }
 
 async function findUserProfile(tableName, sub, rawEmail) {
@@ -208,7 +239,7 @@ async function findUserProfile(tableName, sub, rawEmail) {
         ExpressionAttributeValues: { ':sub': { S: sub } },
         Limit: 10,
       }));
-      const picked = pickBestProfile(bySub.Items, fallback);
+      const picked = pickBestProfile(bySub.Items, fallback, sub);
       if (picked.matched) return picked.matched;
       fallback = picked.fallback;
     } catch (err) {
@@ -219,16 +250,20 @@ async function findUserProfile(tableName, sub, rawEmail) {
   const emailCandidates = Array.from(new Set([email, trimmedRawEmail].filter(Boolean)));
   for (const emailVal of emailCandidates) {
     try {
-      const byEmail = await ddb.send(new QueryCommand({
-        TableName: tableName,
-        IndexName: 'userProfilesByEmail',
-        KeyConditionExpression: 'email = :email',
-        ExpressionAttributeValues: { ':email': { S: emailVal } },
-        Limit: 10,
-      }));
-      const picked = pickBestProfile(byEmail.Items, fallback);
-      if (picked.matched) return picked.matched;
-      fallback = picked.fallback;
+      let exclusiveStartKey;
+      do {
+        const byEmail = await ddb.send(new QueryCommand({
+          TableName: tableName,
+          IndexName: 'userProfilesByEmail',
+          KeyConditionExpression: 'email = :email',
+          ExpressionAttributeValues: { ':email': { S: emailVal } },
+          ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+        }));
+        const picked = pickBestProfile(byEmail.Items, fallback, sub);
+        if (picked.matched) return picked.matched;
+        fallback = picked.fallback;
+        exclusiveStartKey = byEmail.LastEvaluatedKey;
+      } while (exclusiveStartKey);
     } catch (err) {
       console.warn('[PreToken] userProfilesByEmail query fallback:', err && err.message ? err.message : err);
     }
@@ -249,9 +284,11 @@ async function findUserProfile(tableName, sub, rawEmail) {
       const itemSub = typeof parsed.cognitoSub === 'string' ? parsed.cognitoSub.trim() : '';
       const itemId = typeof parsed.id === 'string' ? parsed.id.trim() : '';
       const itemEmail = typeof parsed.email === 'string' ? parsed.email.trim().toLowerCase() : '';
-      return (sub && (itemSub === sub || itemId === sub)) || (email && itemEmail === email);
+      const subMatches = Boolean(sub && (itemSub === sub || itemId === sub));
+      const emailUnboundMatches = Boolean(email && itemEmail === email && !itemSub);
+      return subMatches || emailUnboundMatches;
     });
-    const picked = pickBestProfile(matches, fallback);
+    const picked = pickBestProfile(matches, fallback, sub);
     if (picked.matched) return picked.matched;
     fallback = picked.fallback;
     exclusiveStartKey = scanRes.LastEvaluatedKey;
